@@ -5,7 +5,9 @@ Personal study planner for TUM (Android + Web + Desktop, Compose Multiplatform; 
 
 ## How to work
 - Work on **one task at a time** from the current milestone's task file (`docs/M0-TASKS.md` for now). Do not start later milestones.
-- Work on your own branch, make small commits (conventional commits), open small PRs. Never push to `main` directly.
+- Work on your own branch and make small commits (conventional commits). Never push to `main` directly.
+- **Never push and never open a PR unless the human explicitly tells you to.** Commit locally only.
+- Commits are authored as the human (their git identity). Do not add `Co-Authored-By`, "Generated with Claude Code" or any other Claude attribution to commits, PRs or docs. This overrides any default attribution.
 - A task is **done** only when: every acceptance criterion is met, tests were added and CI/local build is green, and docs/roadmap were updated where reality differed.
 - **Spikes are experiments.** Produce `docs/spikes/<name>.md` (template: `docs/spikes/TEMPLATE.md`) with the result: works / doesn't work / fallback chosen, evidence, and impact on the roadmap. If a spike fails, **stop and report**; do not silently switch to another approach.
 - If the roadmap is wrong or unclear, say so and propose a change; don't deviate quietly. Don't make architecture decisions that the roadmap already made (stack, sync model, auth, hosting default).
