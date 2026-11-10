@@ -27,7 +27,7 @@ Personal study planner for TUM (Android + Web + Desktop, Compose Multiplatform; 
 10. Never invent API responses. If you can't reach a real service, say so and use a clearly labelled stub.
 
 ## Conventions
-- Kotlin 2.x, Gradle version catalog (`gradle/libs.versions.toml`), modules: `shared`, `composeApp` (android, wasmJs, desktop), `server`.
+- Kotlin 2.x, Gradle version catalog (`gradle/libs.versions.toml`), modules: `shared`, `composeApp` (KMP UI library: android, wasmJs, desktop), `androidApp` (thin Android application, required by AGP 9), `server`.
 - Style: ktlint + detekt, warnings as errors. Tests: JUnit/Kotest, Ktor `testApplication`, Testcontainers Postgres.
 - API: REST/JSON under `/v1`, OpenAPI contract, RFC 9457 problem+json errors, cursor pagination, idempotency keys on writes, ISO-8601 UTC.
 - DB: Flyway forward-only migrations in `server/src/main/resources/db/migration`. Every schema change is reviewed for sync impact.
@@ -39,4 +39,11 @@ Personal study planner for TUM (Android + Web + Desktop, Compose Multiplatform; 
 Create Google Cloud / Supabase projects and OAuth client IDs, generate Artemis/Moodle/Zulip tokens, provide the TUMonline iCal link and a sample vault, set up the VPS and developer accounts, answer open decisions. When blocked on one of these, write down exactly what is needed (see `.env.example`) and continue with what doesn't depend on it.
 
 ## Commands
-(Filled in as the Gradle skeleton lands: build, test, run server, run web, run desktop, lint.)
+Use JDK 25 (`JAVA_HOME=/usr/lib/jvm/java-25-temurin`); Android SDK platform 37 must be installed.
+- Build + test + lint: `./gradlew build`
+- Format: `./gradlew ktlintFormat`
+- Server: `./gradlew :server:run` (port from `SERVER_PORT`, default 8080)
+- Web: `./gradlew :composeApp:wasmJsBrowserDevelopmentRun`
+- Desktop: `./gradlew :composeApp:run`
+- Android: `./gradlew :androidApp:assembleDebug`
+- Enable the secret-scan hook once per clone: `git config core.hooksPath .githooks`
