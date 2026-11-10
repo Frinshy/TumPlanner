@@ -11,7 +11,7 @@ Single user first (just you). Multi-user is out of scope until the end.
 
 | Topic | Decision | Why |
 |---|---|---|
-| Project layout | Gradle multi-module: `shared` (models, API client, domain), `composeApp` (UI; targets `android`, `wasmJs`, `desktop`/JVM), `server` (Ktor). ~90% of code in `commonMain`; platform code only behind `expect/actual` (storage, notifications, sign-in, file access) | One set of DTOs, UI and API client for everything |
+| Project layout | Gradle multi-module: `shared` (models, API client, domain), `composeApp` (UI; targets `android`, `wasmJs`, `desktop`/JVM), `androidApp` (thin Android application module; AGP 9 forbids the Android application plugin in a multiplatform module, so `composeApp` is a KMP library), `server` (Ktor). ~90% of code in `commonMain`; platform code only behind `expect/actual` (storage, notifications, sign-in, file access) | One set of DTOs, UI and API client for everything |
 | Keeping clients in sync | **The server is the single source of truth.** All three clients talk to the same Ktor API and the same DB, so data is identical everywhere. Real-time updates via a server-sent-events/WebSocket channel (or polling fallback) so a change on one device shows on the others within seconds. Offline clients (Android, desktop) queue changes and replay them, with the conflict rules from "Sync strategy" below | Edit on phone, see it on the laptop |
 | Keeping versions in sync | One repo and one `shared` module, so UI and logic changes land on all platforms together. Web updates instantly on deploy; Android and desktop need releases, so the API is versioned (`/v1`) and the server supports the previous version for a while; clients show "please update" when too old. Feature flags from the server for staged rollouts | Old app builds must not break when the server changes |
 | Platform parity | Same features everywhere by default. Intentional differences, listed in "Platform matrix" below | Avoid three diverging apps |
@@ -154,7 +154,7 @@ Goal: look like a current Google app (Material 3 Expressive), on Android and web
 Legend: 🟢 MVP · 🔵 v1 · 🟣 later/nice-to-have
 
 ### Phase 0 — Foundations & spikes
-- 🟢 Gradle multi-module setup (version catalog, `shared`, `composeApp`, `server`)
+- 🟢 Gradle multi-module setup (version catalog, `shared`, `composeApp`, `androidApp`, `server`)
 - 🟢 CI (build all targets, tests, ktlint/detekt)
 - 🟢 Testing foundation: unit tests in `shared`, Ktor `testApplication`, Testcontainers Postgres, recorded HTTP fixtures (Artemis/Moodle/Zulip/iCal) for connector tests
 - 🟢 **Decide hosting** (VPS vs. home server), set up the server box, domain + TLS, so phones can reach the backend from Phase 1 on
