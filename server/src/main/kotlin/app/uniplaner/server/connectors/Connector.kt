@@ -26,6 +26,9 @@ interface Connector {
     val source: Source
     val interval: Duration get() = 3.hours
 
+    /** Bump when the output of [sync] changes shape or meaning; stored rows from older versions re-sync on startup. */
+    val version: Int get() = 1
+
     /** Returns why [secret] cannot be accepted, or null. Called before the secret is stored. */
     fun validate(secret: String): String?
 

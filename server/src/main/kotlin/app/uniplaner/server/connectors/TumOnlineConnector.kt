@@ -39,6 +39,9 @@ class TumOnlineConnector(
 ) : Connector {
     override val source = Source.TUMONLINE
     override val interval: Duration = 3.hours
+
+    // 2: emits courses and module codes.
+    override val version = 2
     private val ical = TumOnlineIcalConnector(http)
 
     override fun validate(secret: String): String? =

@@ -170,6 +170,22 @@ class ApiTest {
             assertEquals(HttpStatusCode.BadRequest, bad.status)
         }
 
+    @Test
+    fun olderConnectorVersionsResyncOnStartup() =
+        runBlocking {
+            sync.ensureUser(me, "me@example.com")
+            fake.output = mapOf("t1" to buildJsonObject { put("origin", "MOODLE") })
+            connectors.connect(me, Source.MOODLE, "ok")
+            assertEquals(0, connectors.scheduleOutdated(), "a fresh sync stores the current version")
+            db.tx { c ->
+                c
+                    .prepareStatement(
+                        "UPDATE app.connector SET version = 0, next_run_at = now() + interval '3 hours'",
+                    ).use { it.executeUpdate() }
+            }
+            assertEquals(1, connectors.scheduleOutdated())
+        }
+
     /** The simulation from the shared tests, shortened, against the real Postgres repository. */
     @Test
     fun enginesConvergeThroughPostgres() =

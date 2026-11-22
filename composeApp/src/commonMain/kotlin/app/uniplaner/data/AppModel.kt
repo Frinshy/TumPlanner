@@ -96,7 +96,8 @@ class AppModel(
         scope.launch {
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
-            auth.load()
+            // Never show one account's data to another, even if a past switch did not finish.
+            auth.load()?.let { if (blobs.read(OWNER) != it.userId) claim(it) }
             refresh()
             _ready.value = true
             syncLoop()

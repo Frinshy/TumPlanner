@@ -171,8 +171,21 @@ class ConnectorService(
         }
     }
 
+    /** Makes rows synced by an older connector version due now, so a server update refreshes existing data. */
+    fun scheduleOutdated(): Int =
+        db.tx { c ->
+            bySource.values.sumOf { connector ->
+                c.prepareStatement(OUTDATED_SQL).use {
+                    it.setString(1, connector.source.name)
+                    it.setInt(2, connector.version)
+                    it.executeUpdate()
+                }
+            }
+        }
+
     fun start(scope: CoroutineScope): Job =
         scope.launch {
+            scheduleOutdated().takeIf { it > 0 }?.let { log.info("re-syncing {} connector(s) from older versions", it) }
             while (isActive) {
                 runCatching {
                     runDue()
@@ -216,7 +229,8 @@ class ConnectorService(
                 .prepareStatement(
                     """
                     UPDATE app.connector SET state = ?, failures = ?, next_run_at = ?, last_error = ?,
-                        last_success = CASE WHEN ? THEN now() ELSE last_success END
+                        last_success = CASE WHEN ? THEN now() ELSE last_success END,
+                        version = CASE WHEN ? THEN ? ELSE version END
                     WHERE user_id = ? AND source = ?
                     """.trimIndent(),
                 ).use {
@@ -225,8 +239,10 @@ class ConnectorService(
                     it.setTimestamp(3, Timestamp(nextRun))
                     it.setString(4, message)
                     it.setBoolean(5, error == null)
-                    it.setObject(6, user)
-                    it.setString(7, source.name)
+                    it.setBoolean(6, error == null)
+                    it.setInt(7, connector.version)
+                    it.setObject(8, user)
+                    it.setString(9, source.name)
                     it.executeUpdate()
                 }
         }
@@ -273,6 +289,8 @@ class ConnectorService(
 
     companion object {
         private const val DUE_SQL = "SELECT user_id, source FROM app.connector WHERE next_run_at <= now() AND state <> 'NEEDS_REAUTH'"
+        private const val OUTDATED_SQL =
+            "UPDATE app.connector SET next_run_at = now() WHERE source = ? AND version <> ? AND state <> 'NEEDS_REAUTH'"
         private val TICK = 30.seconds
         private val PENDING_CHECK = 2.minutes
         private const val TOKEN_NAME = "UniPlaner"
