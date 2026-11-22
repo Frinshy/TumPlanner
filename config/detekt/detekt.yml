@@ -1,0 +1,19 @@
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+
+style:
+  # Same limit as ktlint (ktlint_official), so the two tools never disagree.
+  MaxLineLength:
+    maxLineLength: 140
+  # JDBC parameter indexes (1..9) are positions, not magic.
+  MagicNumber:
+    ignoreNumbers: ['-1', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+  ReturnCount:
+    max: 4
+    excludeGuardClauses: true
+
+complexity:
+  TooManyFunctions:
+    allowedFunctionsPerClass: 20
+    allowedFunctionsPerFile: 25

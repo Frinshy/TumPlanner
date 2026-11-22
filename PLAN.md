@@ -1,0 +1,319 @@
+# UniPlaner: feature plan
+
+A personal study app for the TUM Informatik B.Sc. It brings TUMonline, Moodle, Artemis, TUM Live and your notes (Obsidian, GoodNotes) into one place: see your lectures, watch recordings, track what you watched and see what you still need to do.
+
+- **Clients:** Android, Web (wasmJs) and Desktop (JVM), all from one Compose Multiplatform codebase.
+- **Backend:** Ktor on an EU VPS. It runs the connectors and serves one REST API to all clients.
+- **Auth and database:** Supabase (Google sign-in, managed Postgres in the EU).
+- **Offline:** full offline sync on Android and desktop; web later.
+- **Design:** Material 3 Expressive.
+- **Users:** only you at first.
+
+This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API findings were checked on 2026-11-22. Each finding is marked **verified** (checked against a live server, official docs or current source code) or **unverified** (still to be proven in a spike).
+
+---
+
+## 1. Decisions
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Scope | This plan replaces the old roadmap. The Zulip connector is dropped for now. Obsidian stays, GoodNotes is new |
+| 2 | Sign-in to UniPlaner | Supabase Auth with Google. Ktor checks the Supabase JWT (JWKS) |
+| 3 | Database | Supabase Postgres (EU region). Ktor is the only DB client. Local Postgres in Docker for dev and tests |
+| 4 | Hosting | EU VPS with Docker Compose: Ktor, Caddy (TLS), Syncthing (Obsidian vault copy), WebDAV (GoodNotes backups) |
+| 5 | Offline | Full offline sync on Android and desktop (local DB, outbox, server change log). Web is online-only at first |
+| 6 | TUM password | **Never stored.** TUM's rules forbid it (see §3). Use tokens where they exist; otherwise keep only session cookies |
+| 7 | Moodle | Deadlines from the official calendar export only. **No scraping.** Files and announcements are skipped until TUM offers an allowed way |
+
+---
+
+## 2. Integration research
+
+### Summary
+
+| Source | API for students? | How we connect | What we store | Re-login | Verdict |
+|---|---|---|---|---|---|
+| TUMonline | Yes: token web services (`wbservicesbasic.*`) | Server calls the XML API | TUMonline token you confirm in TUMonline | No (until you revoke it) | ✅ Best one |
+| TUMonline (alternative) | Personal iCal feed ("Veröffentlichen") | Server imports the feed | Secret feed URL | No | ✅ Fallback |
+| TUM Live | Yes: GoCast API v2 (JSON) | Server calls the API; clients play video | Session cookie (7 days) | About weekly (spike: does the session renew?) | ✅ Has watch progress built in |
+| Artemis | No public API, but a stable REST API used by the Artemis mobile apps | Server calls the REST API | Session cookie (10 days; with passkey 30 days, renewable up to 180) | Every 10 days; with passkey maybe every 6 months | ✅ Works |
+| Moodle | No: the mobile web service is disabled at TUM | Official calendar export | Secret export URL | No | ⚠️ Deadlines only |
+| Obsidian | Plain files | Syncthing copy on the VPS; desktop reads the local vault | Index and text | n/a | ✅ |
+| GoodNotes | No API, but Auto Backup as PDF to WebDAV, Google Drive, Dropbox or OneDrive | Auto Backup to a WebDAV folder on our VPS | PDFs and an index | n/a | ✅ Read-only |
+
+### TUMonline (campus.tum.de)
+
+- **API (verified in source):** `https://campus.tum.de/tumonline/wbservicesbasic.<name>?pToken=<token>`, XML responses. The current TUM Campus App (`TUM-Dev/campus_flutter`) uses it today.
+- **Token flow:** `wbservicesbasic.requestToken?pUsername=<TUM ID>&pTokenName=<name>` creates a token. You then confirm it in TUMonline (token management) and choose which data it may read. No password, no 2FA prompt.
+- **Useful endpoints:**
+  - `kalender` (personal calendar: lectures, tutorials, exams)
+  - `veranstaltungenEigene` (your courses)
+  - `veranstaltungenDetails` / `veranstaltungenTermine` (`pLVNr`)
+  - `noten` (grades)
+  - `id` (identity)
+- **Fallback (verified):** the personal iCal feed from the calendar's "Veröffentlichen" button. `cal.tum.app` (TUM-Dev CalendarProxy) shows useful clean-ups: short course names, one event per slot instead of one per room, better locations.
+- **Risk:** this API is not documented for third parties. Keep the iCal path working as a fallback.
+
+### TUM Live (live.rbg.tum.de, open-source GoCast)
+
+- **API (verified in source, `TUM-Dev/gocast` branch `dev`):** v1 REST is deleted. The current API is v2 (Protobuf/Connect, JSON under `/api/v2`). Endpoints we need:
+  - `GET /courses/enrolled`: your courses for a semester.
+  - `getCourseBySlug`: the lectures of a course.
+  - `GET /streams/{slug}/{id}/watch`: signed HLS playlist URLs, downloads, attachments and your progress.
+  - `GET /progress`: your watch progress for many streams at once.
+  - `PATCH /progress/{stream_id}` with `{progress, watched?}`: saves progress and sets or clears the watched mark.
+  - Bookmarks, video sections (chapters), subtitles and subtitle search.
+- **Big win:** TUM Live already stores progress and a "watched" flag per lecture. The app and the TUM Live website stay in sync.
+- **Auth (verified in source):**
+  - Login is the TUM ID + password form, or TUM SSO (SAML, with your 2FA).
+  - Either sets a `jwt` session cookie valid for **7 days**.
+  - A `POST` token endpoint turns the session into a 15-minute bearer token.
+  - API keys exist only for integrations a course admin approves, so they don't work for us.
+- **How we log in:** an in-app login window (TUM SSO, so 2FA works). The app takes only the session cookie and hands it to the server. Unverified: whether the session renews when used. If not, you reconnect about once a week with one tap.
+- **Playback:**
+  - Android: Media3/ExoPlayer.
+  - Desktop: a VLC-based or native player library.
+  - Web: hls.js.
+  - KMP libraries to evaluate: `kdroidFilter/ComposeMediaPlayer`, `Chaintech-Network/ComposeMultiplatformMediaPlayer`.
+  - **Unverified:** whether the video server allows playback from our web app's domain (CORS). Fallback: embed TUM Live's player, or open TUM Live.
+
+### Artemis (artemis.tum.de)
+
+- **Instance (verified via `/management/info`):** Artemis 10.7. Login options: LDAP (TUM ID + password), OIDC "TUM Login" and passkeys. Artemis' own Android/iOS apps are supported.
+- **Session lifetime (verified, Artemis security docs, TUM settings):** 3 days by default, 10 days with "remember me", **30 days with a passkey**, renewable up to 180 days.
+- **No personal access tokens** for students.
+- **How we log in:** an in-app login window. Passkey login gives the longest session; TUM SSO with 2FA also works. The app takes only the session cookie and hands it to the server, which uses it for syncing. Unverified: whether a passkey login can run in an in-app window on every platform, and how the renewal works.
+- **API:** REST under `/api/...`, not versioned and not public; paths move between releases. Hide it behind one `ArtemisClient` and record real responses as test fixtures.
+- **Data we want (paths unverified):**
+  - Courses with dashboard data.
+  - Exercises with release and due dates, submission state and score.
+  - Lectures and lecture units (slides, video units that often link to TUM Live).
+  - Lecture-unit completion.
+  - Exams and tutorial groups.
+
+### Moodle (www.moodle.tum.de)
+
+- **Verified:** `tool_mobile_get_public_config` reports `enablewebservices: 1` but `enablemobilewebservice: 0`. Students cannot get a Moodle app token, so the Moodle REST API is closed to us. Login is Shibboleth only.
+- **What we use:** the calendar export (Moodle calendar → "Export calendar"). This is a built-in Moodle feature, not scraping. The URL carries its own `authtoken`, so no session or password is involved. It contains deadlines (assignments, quizzes, other dated activities). Unverified: exactly which events TUM courses put in it.
+- **What we skip: files and announcements.** The only way would be to read Moodle's HTML pages with your login session (scraping). TUM switched off the API on purpose, the session needs your SSO login, and it would break whenever the Moodle theme changes. **Not doing it.**
+  - The course hub links straight to the Moodle course page instead.
+  - To revisit later, ask `moodle@tum.de` whether personal API access (mobile web service) can be enabled, or whether automated reading is allowed.
+
+### Obsidian
+
+- The vault syncs to the VPS with **Syncthing**. The server only reads it: it builds an index (title, tags, links, headings, text) for search and links notes to courses by folder.
+- The desktop app can also read the local vault folder directly.
+- **Read-only.** The server never writes into the vault, so Syncthing never sees two writers.
+- Folders listed in a `.uniplanerignore` file are skipped.
+
+### GoodNotes
+
+- **Verified (GoodNotes support docs):** Auto Backup copies your notebooks one way to WebDAV, Google Drive, Dropbox or OneDrive, as PDF and/or GoodNotes files.
+  - It runs on iOS/iPadOS only.
+  - It runs about every 12 h in the background, or every 1–2 min with "Increase Auto Backup frequency" while GoodNotes is open.
+  - Deleting a notebook does not delete its backup.
+- **Plan:** point Auto Backup at a **WebDAV folder on our VPS** (format: PDF). No Google or Dropbox API is needed.
+  - The server indexes the PDFs (name, folder, pages, modified date) and links them to courses by folder name.
+  - The apps show a course's notebooks in the course hub and open the PDF.
+- **Later:** searchable handwriting through OCR of the PDFs.
+- **Unverified:** that GoodNotes accepts our WebDAV server (spike with a test folder first).
+
+### Free extras (no auth)
+
+- **NavigaTUM API:** room to building, map and directions.
+- **TUM Eat API:** Mensa menus (optional).
+
+### Rules
+
+- Poll gently: TUMonline and Moodle iCal every 1–6 h, Artemis and TUM Live every 15–60 min, plus a manual "sync now".
+- Personal use only. Never share downloaded videos, slides or notes.
+
+---
+
+## 3. Credentials
+
+**TUM's rule (verified, TUM IT "Weitergabe von Zugangsdaten"):** storing your TUM password in third-party apps or services is not allowed (Benutzungsrichtlinien §4 (3) 3 a). Only local storage in your browser or mail app is OK. Silent re-login would also fail as soon as 2FA asks for a code. So **UniPlaner never stores your TUM password.**
+
+| Source | Credential | How you connect |
+|---|---|---|
+| TUMonline | API token | The app requests the token; you confirm it once in TUMonline |
+| Moodle | Calendar export URL | Paste it once |
+| TUM Live | Session cookie | In-app login window (TUM SSO with 2FA) |
+| Artemis | Session cookie | In-app login window (passkey preferred, or TUM SSO with 2FA) |
+| Obsidian, GoodNotes | None (files on our VPS) | One-time Syncthing and WebDAV setup |
+
+- **In-app login window:** Android and desktop open a login window (Android WebView or Custom Tab; desktop embedded browser) and take only the session cookie. The password goes straight to TUM, never through our code.
+  - The web client cannot read another site's cookies. On the web you connect TUM Live and Artemis from the Android or desktop app once; the web app then uses the same server-side session.
+- **Storage:** all tokens and cookies are encrypted with AES-GCM before they reach the database. The key lives only in the VPS environment, never in Supabase.
+- **Connector status:** `ok` → `degraded` (errors, back off) → `needs_reauth`. When a session expires you get a notification with a one-tap reconnect. All data stays visible meanwhile.
+- **Data safety:** items that disappear at the source are archived, never deleted. A sync that suddenly returns almost nothing (for example, 0 courses) counts as an error.
+
+---
+
+## 4. Features
+
+### F1 Today (home)
+- Today's lectures and tutorials with room (NavigaTUM link) and "starts in 12 min".
+- The next deadlines across Artemis and Moodle.
+- "Continue watching": recordings you started but did not finish.
+- Backlog counter: "5 recorded lectures not watched yet".
+- Connector status chips.
+
+### F2 Calendar
+- Agenda, day and week views.
+- Event types: lectures, tutorials and exams from TUMonline; deadlines from Artemis and Moodle; your own events.
+- Filter or hide courses.
+- Cleaned-up titles (short course names) and one event per slot instead of one per room.
+
+### F3 Course hub
+- One page per course that merges TUMonline, Artemis, Moodle (link and deadlines), TUM Live and your notes (Obsidian notes, GoodNotes notebooks).
+- Automatic matching by TUMonline course number and name, with manual override.
+- Course colour, ECTS, links out to each source.
+
+### F4 Lectures and recordings
+- Per course: every lecture with date, title and status (upcoming, live now, recorded, watched, partly watched with %).
+- In-app player:
+  - Resume position, playback speed and chapters.
+  - Subtitles and keyboard shortcuts.
+  - Progress is written back to TUM Live.
+- Mark as watched or unwatched; bookmarks with notes at a timestamp.
+- **Backlog view:** recorded lectures you have not watched, oldest first, with total hours.
+- Lecture slides from Artemis next to the video; your notes for that lecture one tap away.
+
+### F5 To-do (what to work on)
+- One list built from:
+  - Artemis exercises (due date, submitted or not, score).
+  - Moodle deadlines.
+  - Lectures to catch up on.
+  - Your own tasks.
+- **Source-owned** fields (title, due date, score) come from sync and are read-only.
+- **User-owned** fields (priority, estimate, notes, done, tags) are never touched by sync.
+- Views: due soon, by course, overdue, done.
+
+### F6 Notes
+- Search across Obsidian notes and GoodNotes notebook names (handwriting search later).
+- Per-course list of notes and notebooks; open Obsidian notes rendered as Markdown, GoodNotes notebooks as PDFs.
+- Link a note to a lecture or task.
+
+### F7 Progress and grades
+- Artemis scores per course and exercise, with the points still possible.
+- TUMonline grades.
+- ECTS tracker towards 180 ECTS for the B.Sc. Informatik, with a weighted grade average.
+
+### F8 Notifications
+- Deadline reminders (default 24 h and 2 h before). These are also scheduled on the device, so they fire offline.
+- New recording available.
+- New Artemis exercise.
+- Connector needs reconnect.
+
+### Later
+- Weekly planner: suggests time blocks for the backlog and exercises around your timetable, plus a weekly review.
+- OCR search in GoodNotes PDFs.
+- Moodle files and announcements, only if TUM allows a way.
+- Zulip.
+- Mensa.
+- Offline video download, only where TUM Live allows downloads.
+
+---
+
+## 5. Architecture
+
+### Modules
+- `shared`: models, sync engine, API client.
+- `composeApp`: UI for Android, desktop and wasmJs.
+- `androidApp`: thin Android application module (AGP 9 rule).
+- `server`: Ktor.
+
+### Server
+- Ktor 3, kotlinx.serialization, plain JDBC with HikariCP, Flyway.
+- All tables live in schema `app`, with RLS on and no policies. Supabase exposes only `public` through its Data API, so the app data stays reachable only through Ktor.
+- Supabase Postgres through the session-mode pooler.
+- Job scheduler for connector polling.
+- REST `/v1` with `application/problem+json` errors.
+
+### Connectors
+- One interface (`sync()`, `status()`).
+- They emit normalized `Course`, `Event`, `Lecture`, `Recording`, `Task`, `Grade` and `Note` records.
+- Each record carries an `ExternalRef(source, externalId, url)` used for upserts.
+
+### Offline sync (full)
+- **Model:** server-authoritative change log plus a client outbox (no CRDTs).
+- **Records:** every record has a client-generated UUID, a server sequence number (`server_seq`) and a tombstone instead of a hard delete.
+- **Writes:**
+  - Every user edit is saved as a field-level patch in the outbox, in the same transaction as the local change.
+  - Patches are sent in order, idempotent by mutation id, and retried with backoff.
+- **Sync cycle:** push the outbox → pull `GET /v1/changes?since=<cursor>` → apply.
+  - Triggers: app start, reconnect, a server "changed" ping (SSE), a timer, "sync now".
+- **Conflicts (field-level):**
+  - Source-owned fields can only be changed by connectors.
+  - User fields: last write wins, ordered by a hybrid logical clock (device clocks are not trusted).
+  - Tags: concurrent adds from two devices both survive.
+  - "Done" is sticky.
+  - Delete beats edit, with restore for 30 days.
+  - Long text keeps a conflict copy instead of losing an edit.
+- **Long offline periods:**
+  - An old cursor or an incompatible schema triggers a full snapshot plus a replay of the outbox.
+  - An expired login keeps the outbox and asks you to sign in again.
+- **Proof:** a deterministic simulation test runs in CI: many simulated clients, random edits, network splits, clock skew, duplicate and dropped requests. All clients must end up identical with no lost edit.
+- **Reuse:** the earlier sync prototype and simulation are in git history (`4682cd2`).
+- **Watch progress:** saved locally and in the outbox, then forwarded by the server to TUM Live.
+
+### Video
+Clients stream directly from TUM Live using signed URLs that the server fetches.
+
+### Design
+- Material 3 Expressive through CMP `material3` `1.13.0-beta02`. The earlier spike showed the components compile on all targets; it is in git history at `0df582a`.
+- Adaptive layout with `NavigationSuiteScaffold` and list-detail.
+- Dynamic colour on Android 12+, one colour per course, dark mode, reduced motion.
+
+### Platform differences
+
+| | Android | Desktop | Web |
+|---|---|---|---|
+| Offline + local DB | ✅ SQLDelight | ✅ SQLDelight | Later |
+| Connect TUM Live / Artemis | In-app login window | In-app login window | Via Android/desktop |
+| Obsidian | Server index | Local vault + server index | Server index |
+| Notifications | Local + push | OS notifications | Web Notifications |
+
+---
+
+## 6. Order of work
+
+### Phase 0: spikes (each with your real account; record fixtures; each ends with go / no-go / fallback)
+1. **TUM Live:** log in through an in-app window, take the cookie, mint a bearer token, list courses and lectures, read and write progress. Find out whether the session renews.
+2. **Artemis:** passkey and SSO login through an in-app window, session lifetime and renewal, the real endpoint paths for courses, exercises, lectures, units and completion.
+3. **TUMonline:** request, confirm and use a token (`kalender`, `veranstaltungenEigene`, `noten`); compare with the iCal feed.
+4. **Moodle:** check what the calendar export contains this semester.
+5. **Video playback:** one HLS URL on Android, desktop and web (CORS); choose a player library.
+6. **GoodNotes:** Auto Backup to a test WebDAV folder on the VPS.
+7. **Supabase:** Google sign-in on Android, desktop (loopback redirect) and wasmJs; JWT checks in Ktor.
+8. **Course matching:** match your current courses across all sources.
+
+### Phase 1: MVP
+
+Done so far:
+- Skeleton: Gradle, CI, ktlint, detekt.
+- Sync engine in `shared`:
+  - Generic records: a connector-owned `source` part and a user-owned CRDT part.
+  - HLC, outbox, pull cursor.
+  - Simulation test: 3,000 seeded runs with dropped requests, lost responses, duplicates, offline clients, restarts and connector writes, plus a negative control.
+- Server:
+  - Supabase JWT check via JWKS (ES256), with an email allow-list.
+  - `/v1/sync/push` and `/v1/sync/changes`.
+  - Connector service: AES-GCM secrets, scheduler with backoff, `NEEDS_REAUTH` state, archive-not-delete, and a guard against empty results.
+  - Moodle iCal and TUMonline iCal connectors.
+  - Tests against real Postgres (Testcontainers).
+
+Still to do in Phase 1:
+- Clients: API client, Supabase sign-in, persistent local store (SQLDelight) on Android and desktop.
+- Connectors: TUMonline token API, TUM Live, Artemis (each after its Phase 0 spike).
+- Course matching across sources.
+- Conflict copy for long text fields (notes); for now they are last-write-wins.
+- F1 Today, F2 Calendar, F3 Course hub, F4 Recordings, F5 To-do.
+- VPS deploy; Android and web first, then desktop.
+
+### Phase 2
+- Obsidian and GoodNotes connectors, F6 Notes, F7 Progress and grades, F8 Notifications, desktop installers.
+
+### Phase 3
+- Weekly planner and the "Later" list.

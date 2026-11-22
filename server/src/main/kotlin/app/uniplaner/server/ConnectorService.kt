@@ -1,0 +1,247 @@
+package app.uniplaner.server
+
+import app.uniplaner.server.connectors.Connector
+import app.uniplaner.server.connectors.NeedsReauth
+import app.uniplaner.shared.api.ConnectorInfo
+import app.uniplaner.shared.model.Collections
+import app.uniplaner.shared.model.ConnectorSource
+import app.uniplaner.shared.model.ConnectorState
+import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.model.encodeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.slf4j.LoggerFactory
+import java.sql.Timestamp
+import java.util.UUID
+import javax.sql.DataSource
+import kotlin.math.min
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class BadRequest(
+    msg: String,
+) : Exception(msg)
+
+/**
+ * Stores connector credentials (encrypted), runs syncs and keeps one `connector` status record per source.
+ * Failure handling: `DEGRADED` with exponential backoff; 401/403 means `NEEDS_REAUTH` and no retries.
+ */
+class ConnectorService(
+    private val db: DataSource,
+    private val sync: SyncRepository,
+    private val box: SecretBox,
+    connectors: List<Connector>,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val log = LoggerFactory.getLogger(ConnectorService::class.java)
+    private val bySource = connectors.associateBy { it.source }
+
+    fun supported(): Set<Source> = bySource.keys
+
+    fun list(user: UUID): List<ConnectorInfo> {
+        val rows =
+            db.tx { c ->
+                c.prepareStatement("SELECT source, state, last_success, last_error FROM app.connector WHERE user_id = ?").use { st ->
+                    st.setObject(1, user)
+                    st.executeQuery().use { rs ->
+                        buildMap {
+                            while (rs.next()) {
+                                put(
+                                    Source.valueOf(rs.getString(1)),
+                                    ConnectorInfo(
+                                        Source.valueOf(rs.getString(1)),
+                                        ConnectorState.valueOf(rs.getString(2)),
+                                        rs.getTimestamp(3)?.time,
+                                        rs.getString(4),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        return bySource.keys.sorted().map { rows[it] ?: ConnectorInfo(it, ConnectorState.NOT_CONNECTED) }
+    }
+
+    /** Validates and stores [secret], then syncs once right away. */
+    suspend fun connect(
+        user: UUID,
+        source: Source,
+        secret: String,
+    ): ConnectorInfo {
+        val connector = bySource[source] ?: throw BadRequest("unsupported source $source")
+        connector.validate(secret)?.let { throw BadRequest(it) }
+        val sealed = box.seal(secret.trim(), aad(user, source))
+        db.tx { c ->
+            c
+                .prepareStatement(
+                    """
+                    INSERT INTO app.connector (user_id, source, secret, state, failures, next_run_at, last_error)
+                    VALUES (?, ?, ?, 'OK', 0, now(), NULL)
+                    ON CONFLICT (user_id, source) DO UPDATE
+                    SET secret = EXCLUDED.secret, state = 'OK', failures = 0, next_run_at = now(), last_error = NULL
+                    """.trimIndent(),
+                ).use {
+                    it.setObject(1, user)
+                    it.setString(2, source.name)
+                    it.setBytes(3, sealed)
+                    it.executeUpdate()
+                }
+        }
+        run(user, source)
+        return list(user).first { it.source == source }
+    }
+
+    fun disconnect(
+        user: UUID,
+        source: Source,
+    ) {
+        db.tx { c ->
+            c.prepareStatement("DELETE FROM app.connector WHERE user_id = ? AND source = ?").use {
+                it.setObject(1, user)
+                it.setString(2, source.name)
+                it.executeUpdate()
+            }
+        }
+        publish(user, ConnectorInfo(source, ConnectorState.NOT_CONNECTED))
+    }
+
+    /** Runs one sync now. Never throws; the outcome is stored in the connector row and status record. */
+    suspend fun run(
+        user: UUID,
+        source: Source,
+    ) {
+        val connector = bySource[source] ?: return
+        val sealed = secretOf(user, source) ?: return
+        val outcome =
+            runCatching {
+                val out = connector.sync(box.open(sealed, aad(user, source)))
+                out.collections.forEach { (collection, records) ->
+                    sync.replaceSource(user, collection, source.name, records)
+                }
+            }
+        outcome.exceptionOrNull()?.let { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
+        record(user, connector, outcome.exceptionOrNull())
+    }
+
+    /** Runs every connector whose `next_run_at` has passed, one at a time. */
+    suspend fun runDue() {
+        val due =
+            db.tx { c ->
+                c.prepareStatement(DUE_SQL).use { st ->
+                    st.executeQuery().use { rs ->
+                        buildList { while (rs.next()) add(rs.getObject(1, UUID::class.java) to rs.getString(2)) }
+                    }
+                }
+            }
+        for ((user, name) in due) {
+            val source = runCatching { Source.valueOf(name) }.getOrNull() ?: continue
+            run(user, source)
+        }
+    }
+
+    fun start(scope: CoroutineScope): Job =
+        scope.launch {
+            while (isActive) {
+                runCatching {
+                    runDue()
+                }.onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it else log.error("scheduler", it) }
+                delay(TICK)
+            }
+        }
+
+    private fun secretOf(
+        user: UUID,
+        source: Source,
+    ): ByteArray? =
+        db.tx { c ->
+            c.prepareStatement("SELECT secret FROM app.connector WHERE user_id = ? AND source = ?").use { st ->
+                st.setObject(1, user)
+                st.setString(2, source.name)
+                st.executeQuery().use { rs -> if (rs.next()) rs.getBytes(1) else null }
+            }
+        }
+
+    private fun record(
+        user: UUID,
+        connector: Connector,
+        error: Throwable?,
+    ) {
+        val source = connector.source
+        val failures = if (error == null) 0 else failuresOf(user, source) + 1
+        val state =
+            when (error) {
+                null -> ConnectorState.OK
+                is NeedsReauth -> ConnectorState.NEEDS_REAUTH
+                else -> ConnectorState.DEGRADED
+            }
+        val nextRun = now() + if (error == null) connector.interval.inWholeMilliseconds else backoff(failures).inWholeMilliseconds
+        val message = error?.let { (it.message ?: it::class.simpleName ?: "error").take(MAX_ERROR) }
+        if (error != null) log.warn("connector {} failed for {}: {}", source, user, message)
+        db.tx { c ->
+            c
+                .prepareStatement(
+                    """
+                    UPDATE app.connector SET state = ?, failures = ?, next_run_at = ?, last_error = ?,
+                        last_success = CASE WHEN ? THEN now() ELSE last_success END
+                    WHERE user_id = ? AND source = ?
+                    """.trimIndent(),
+                ).use {
+                    it.setString(1, state.name)
+                    it.setInt(2, failures)
+                    it.setTimestamp(3, Timestamp(nextRun))
+                    it.setString(4, message)
+                    it.setBoolean(5, error == null)
+                    it.setObject(6, user)
+                    it.setString(7, source.name)
+                    it.executeUpdate()
+                }
+        }
+        list(user).firstOrNull { it.source == source }?.let { publish(user, it) }
+    }
+
+    private fun failuresOf(
+        user: UUID,
+        source: Source,
+    ): Int =
+        db.tx { c ->
+            c.prepareStatement("SELECT failures FROM app.connector WHERE user_id = ? AND source = ?").use { st ->
+                st.setObject(1, user)
+                st.setString(2, source.name)
+                st.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+            }
+        }
+
+    /** Status goes out through sync too, so offline clients show the last known state. */
+    private fun publish(
+        user: UUID,
+        info: ConnectorInfo,
+    ) {
+        sync.putSource(
+            user,
+            Collections.CONNECTOR,
+            info.source.name,
+            encodeSource(ConnectorSource.serializer(), ConnectorSource(info.source, info.state, info.lastSuccess, info.lastError)),
+        )
+    }
+
+    private fun aad(
+        user: UUID,
+        source: Source,
+    ) = "$user/${source.name}"
+
+    companion object {
+        private const val DUE_SQL = "SELECT user_id, source FROM app.connector WHERE next_run_at <= now() AND state <> 'NEEDS_REAUTH'"
+        private val TICK = 30.seconds
+        private val BASE_BACKOFF = 5.minutes
+        private const val MAX_BACKOFF_MIN = 360L
+        private const val MAX_SHIFT = 6
+        private const val MAX_ERROR = 500
+
+        fun backoff(failures: Int): Duration = min(BASE_BACKOFF.inWholeMinutes shl min(failures - 1, MAX_SHIFT), MAX_BACKOFF_MIN).minutes
+    }
+}

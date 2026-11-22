@@ -1,0 +1,297 @@
+package app.uniplaner.server
+
+import app.uniplaner.server.connectors.Connector
+import app.uniplaner.server.connectors.NeedsReauth
+import app.uniplaner.server.connectors.SyncOutput
+import app.uniplaner.shared.api.ConnectRequest
+import app.uniplaner.shared.api.ConnectorInfo
+import app.uniplaner.shared.api.Paths
+import app.uniplaner.shared.model.Collections
+import app.uniplaner.shared.model.ConnectorState
+import app.uniplaner.shared.model.ModelJson
+import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.sync.ChangesPage
+import app.uniplaner.shared.sync.Edit
+import app.uniplaner.shared.sync.MemorySyncStore
+import app.uniplaner.shared.sync.Mutation
+import app.uniplaner.shared.sync.PushRequest
+import app.uniplaner.shared.sync.PushResponse
+import app.uniplaner.shared.sync.RecordKey
+import app.uniplaner.shared.sync.RecordState
+import app.uniplaner.shared.sync.SyncApi
+import app.uniplaner.shared.sync.SyncEngine
+import app.uniplaner.shared.sync.SyncResult
+import app.uniplaner.shared.sync.merge
+import com.auth0.jwk.Jwk
+import com.auth0.jwk.JwkProvider
+import com.auth0.jwt.JWT
+import com.auth0.jwt.algorithms.Algorithm
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.testcontainers.postgresql.PostgreSQLContainer
+import java.security.KeyPairGenerator
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.Date
+import java.util.UUID
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ApiTest {
+    private val pg = PostgreSQLContainer("postgres:17-alpine").apply { start() }
+    private val db = dataSource(pg.jdbcUrl, pg.username, pg.password).also(::migrate)
+    private val sync = SyncRepository(db)
+    private val fake = FakeConnector()
+    private val connectors = ConnectorService(db, sync, SecretBox("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), listOf(fake))
+    private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    private val jwks = JwkProvider { kid -> jwk(kid, keys.public as ECPublicKey) }
+    private val services = Services(sync, connectors, AuthSettings(jwks, ISSUER, "authenticated", setOf("me@example.com")))
+    private val me = UUID.randomUUID()
+
+    @AfterTest
+    fun stop() {
+        db.close()
+        pg.stop()
+    }
+
+    private fun token(
+        email: String = "me@example.com",
+        audience: String = "authenticated",
+        sub: UUID = me,
+    ): String =
+        JWT
+            .create()
+            .withKeyId("k1")
+            .withIssuer(ISSUER)
+            .withAudience(audience)
+            .withSubject(sub.toString())
+            .withClaim("email", email)
+            .withExpiresAt(Date(System.currentTimeMillis() + 60_000))
+            .sign(Algorithm.ECDSA256(null, keys.private as ECPrivateKey))
+
+    private fun api(block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) =
+        testApplication {
+            application { module(services) }
+            block(createClient { install(ContentNegotiation) { json(ModelJson) } })
+        }
+
+    @Test
+    fun rejectsMissingWrongAudienceAndForeignAccounts() =
+        api { c ->
+            assertEquals(HttpStatusCode.OK, c.get(Paths.HEALTH).status)
+            assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME).status)
+            assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(audience = "anon")) }.status)
+            assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(email = "other@example.com")) }.status)
+            assertEquals(HttpStatusCode.OK, c.get(Paths.ME) { bearerAuth(token()) }.status)
+        }
+
+    @Test
+    fun pushIsIdempotentAndConnectorsKeepUserFields() =
+        api { c ->
+            val t = token()
+            c.get(Paths.ME) { bearerAuth(t) }
+            val m = Mutation("m1", "task", "x", RecordState(mapOf("priority" to reg(2))))
+            repeat(2) {
+                val res: PushResponse =
+                    c
+                        .post(Paths.PUSH) {
+                            bearerAuth(t)
+                            contentType(ContentType.Application.Json)
+                            setBody(PushRequest(listOf(m)))
+                        }.body()
+                assertEquals(listOf("m1"), res.acked)
+            }
+            sync.replaceSource(me, "task", "MOODLE", mapOf("x" to buildJsonObject { put("origin", "MOODLE") }))
+            val page: ChangesPage = c.get("${Paths.CHANGES}?since=0") { bearerAuth(t) }.body()
+            assertEquals(2L, page.cursor, "one seq for the edit, one for the connector write; the duplicate push adds none")
+            assertEquals(
+                JsonPrimitive(2),
+                page.records
+                    .single()
+                    .user.fields["priority"]
+                    ?.value,
+            )
+            val reset: ChangesPage = c.get("${Paths.CHANGES}?since=99") { bearerAuth(t) }.body()
+            assertTrue(reset.reset)
+        }
+
+    @Test
+    fun connectorArchivesMissingAndGuardsEmptyResults() =
+        api { c ->
+            val t = token()
+            fake.output = (1..4).associate { "t$it" to buildJsonObject { put("origin", "MOODLE") } }
+            val info: ConnectorInfo =
+                c
+                    .put("${Paths.CONNECTORS}/moodle") {
+                        bearerAuth(t)
+                        contentType(ContentType.Application.Json)
+                        setBody(ConnectRequest("ok"))
+                    }.body()
+            assertEquals(ConnectorState.OK, info.state)
+            fake.output = (1..3).associate { "t$it" to buildJsonObject { put("origin", "MOODLE") } }
+            connectors.run(me, Source.MOODLE)
+            val archived = sync.changes(me, 0, 100).records.single { it.id == "t4" }
+            assertEquals(JsonPrimitive(true), archived.source?.get("archived"))
+            fake.output = emptyMap()
+            connectors.run(me, Source.MOODLE)
+            assertEquals(ConnectorState.DEGRADED, connectors.list(me).single().state)
+            assertEquals(3, sync.changes(me, 0, 100).records.count { it.collection == "task" && it.source?.get("archived") == null })
+            fake.fail = NeedsReauth("expired")
+            connectors.run(me, Source.MOODLE)
+            assertEquals(ConnectorState.NEEDS_REAUTH, connectors.list(me).single().state)
+            assertTrue(sync.changes(me, 0, 100).records.any { it.collection == Collections.CONNECTOR })
+            val bad =
+                c.put("${Paths.CONNECTORS}/moodle") {
+                    bearerAuth(t)
+                    contentType(ContentType.Application.Json)
+                    setBody(ConnectRequest("bad"))
+                }
+            assertEquals(HttpStatusCode.BadRequest, bad.status)
+        }
+
+    /** The simulation from the shared tests, shortened, against the real Postgres repository. */
+    @Test
+    fun enginesConvergeThroughPostgres() =
+        runBlocking {
+            sync.ensureUser(me, "me@example.com")
+            val rnd = Random(1)
+            val created = mutableListOf<Mutation>()
+            val clients =
+                List(3) { i ->
+                    var n = 0
+                    val api = RepoApi(sync, me, rnd)
+                    api to
+                        SyncEngine(
+                            MemorySyncStore().also { stores += it },
+                            api,
+                            "n$i",
+                            { 1_000L + rnd.nextLong(-50, 50) },
+                            { "c$i-${n++}" },
+                        )
+                }
+            repeat(STEPS) {
+                val (api, engine) = clients.random(rnd)
+                when (rnd.nextInt(4)) {
+                    0, 1 ->
+                        created +=
+                            engine.edit(
+                                "task",
+                                "r${rnd.nextInt(5)}",
+                                Edit(set = mapOf("f${rnd.nextInt(3)}" to JsonPrimitive(rnd.nextInt()))),
+                            )
+                    2 -> engine.sync()
+                    else -> api.online = !api.online
+                }
+            }
+            clients.forEach { it.first.online = true }
+            repeat(2) { clients.forEach { assertTrue(it.second.sync() is SyncResult.Ok) } }
+            val oracle = mutableMapOf<RecordKey, RecordState>()
+            created.forEach { oracle[it.key] = merge(oracle[it.key] ?: RecordState(), it.patch) }
+            val server = sync.changes(me, 0, 1000).records.associate { it.key to it.user }
+            assertEquals(oracle, server)
+            stores.forEach { s -> assertEquals(server, s.records("task").associate { it.key to it.user }) }
+        }
+
+    private val stores = mutableListOf<MemorySyncStore>()
+
+    private class RepoApi(
+        val repo: SyncRepository,
+        val user: UUID,
+        val rnd: Random,
+    ) : SyncApi {
+        var online = true
+
+        override suspend fun push(request: PushRequest): PushResponse {
+            check(online) { "offline" }
+            val res = repo.push(user, request.mutations)
+            check(rnd.nextInt(5) != 0) { "response lost" }
+            return res
+        }
+
+        override suspend fun changes(
+            since: Long,
+            limit: Int,
+        ): ChangesPage {
+            check(online) { "offline" }
+            return repo.changes(user, since, 2)
+        }
+    }
+
+    private class FakeConnector : Connector {
+        override val source = Source.MOODLE
+        var output = emptyMap<String, kotlinx.serialization.json.JsonObject>()
+        var fail: Exception? = null
+
+        override fun validate(secret: String) = if (secret == "ok") null else "bad secret"
+
+        override suspend fun sync(secret: String): SyncOutput {
+            fail?.let { throw it }
+            return SyncOutput(mapOf("task" to output))
+        }
+    }
+
+    private companion object {
+        const val ISSUER = "https://test.supabase.co/auth/v1"
+        const val STEPS = 300
+
+        fun reg(v: Int) =
+            app.uniplaner.shared.sync
+                .Reg(
+                    JsonPrimitive(v),
+                    app.uniplaner.shared.sync
+                        .Hlc(1, 0, "n"),
+                )
+
+        fun jwk(
+            kid: String,
+            key: ECPublicKey,
+        ): Jwk {
+            val enc = Base64.getUrlEncoder().withoutPadding()
+
+            fun coord(b: java.math.BigInteger) =
+                enc.encodeToString(
+                    b.toByteArray().let {
+                        if (it.size >
+                            32
+                        ) {
+                            it.copyOfRange(it.size - 32, it.size)
+                        } else {
+                            ByteArray(32 - it.size) + it
+                        }
+                    },
+                )
+            return Jwk.fromValues(
+                mapOf(
+                    "kid" to kid,
+                    "kty" to "EC",
+                    "alg" to "ES256",
+                    "crv" to "P-256",
+                    "use" to "sig",
+                    "x" to coord(key.w.affineX),
+                    "y" to coord(key.w.affineY),
+                ),
+            )
+        }
+    }
+}

@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+local.properties
+google-services.json
+
+# Build
+build/
+.gradle/
+.kotlin/
+*.class
+*.log
+out/
+dist/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local data
+*.db
+*.sqlite
+pgdata/
+backups/
+sample-vault/
+fixtures-raw/
+
+# Tooling output
+graphify-out/
