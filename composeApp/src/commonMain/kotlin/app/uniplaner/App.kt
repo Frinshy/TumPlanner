@@ -1,24 +1,36 @@
 package app.uniplaner
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import app.uniplaner.ui.gallery.Gallery
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import app.uniplaner.data.AppModel
+import app.uniplaner.shared.client.BlobStore
+import app.uniplaner.ui.MainScreen
+import app.uniplaner.ui.SignInScreen
 import app.uniplaner.ui.theme.AppTheme
 
+/** Builds the app model with the build-time [AppConfig]. Each platform supplies its own storage. */
+fun createModel(blobs: BlobStore): AppModel = AppModel(blobs, AppConfig.SUPABASE_URL, AppConfig.SUPABASE_PUBLISHABLE_KEY, AppConfig.API_URL)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun App() {
+fun App(model: AppModel) {
     AppTheme {
-        var gallery by remember { mutableStateOf(false) }
-        Column {
-            Text("Hello UniPlaner")
-            Button(onClick = { gallery = !gallery }) { Text(if (gallery) "Hide gallery" else "Debug gallery") }
-            if (gallery) Gallery()
+        Surface(Modifier.fillMaxSize()) {
+            val ready by model.ready.collectAsState()
+            val session by model.session.collectAsState()
+            when {
+                !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                session == null -> SignInScreen(model)
+                else -> MainScreen(model)
+            }
         }
     }
 }

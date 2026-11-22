@@ -18,10 +18,20 @@ kotlin {
         commonMain.dependencies {
             api(libs.kotlinx.serialization.json)
             api(libs.kotlinx.coroutines.core)
+            api(libs.ktor.client.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
         }
+        // Code for both JVM targets (desktop and Android): java.nio files, CIO engine.
+        val jvmSharedMain by creating {
+            dependsOn(commonMain.get())
+            dependencies { implementation(libs.ktor.client.cio) }
+        }
+        jvmMain.get().dependsOn(jvmSharedMain)
+        androidMain.get().dependsOn(jvmSharedMain)
+        wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
     }
 }

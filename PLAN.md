@@ -303,9 +303,14 @@ Done so far:
   - Connector service: AES-GCM secrets, scheduler with backoff, `NEEDS_REAUTH` state, archive-not-delete, and a guard against empty results.
   - Moodle iCal and TUMonline iCal connectors.
   - Tests against real Postgres (Testcontainers).
+- Clients:
+  - Ktor API client and Supabase email/password sign-in with token refresh; the session survives restarts.
+  - Offline store: a JSON snapshot written atomically after every change (file on Android and desktop, localStorage on web).
+    Enough for a few thousand records; SQLDelight only if that stops being true.
+  - Screens: sign-in, F1 Today, F2 Calendar (week agenda), F5 To-do (open, overdue, done, own tasks, important), Connections.
 
 Still to do in Phase 1:
-- Clients: API client, Supabase sign-in, persistent local store (SQLDelight) on Android and desktop.
+- Google sign-in (needs OAuth client IDs).
 - Connectors: TUMonline token API, TUM Live, Artemis (each after its Phase 0 spike).
 - Course matching across sources.
 - Conflict copy for long text fields (notes); for now they are last-write-wins.

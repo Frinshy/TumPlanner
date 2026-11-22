@@ -1,0 +1,284 @@
+package app.uniplaner.data
+
+import app.uniplaner.shared.client.AuthClient
+import app.uniplaner.shared.client.AuthError
+import app.uniplaner.shared.client.BlobStore
+import app.uniplaner.shared.client.PersistentSyncStore
+import app.uniplaner.shared.client.ServerApi
+import app.uniplaner.shared.client.Session
+import app.uniplaner.shared.client.SignedOut
+import app.uniplaner.shared.model.Collections
+import app.uniplaner.shared.model.ConnectorSource
+import app.uniplaner.shared.model.ConnectorState
+import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.model.TaskView
+import app.uniplaner.shared.model.UserFields
+import app.uniplaner.shared.model.sourceAs
+import app.uniplaner.shared.model.toEventView
+import app.uniplaner.shared.model.toTaskView
+import app.uniplaner.shared.sync.Edit
+import app.uniplaner.shared.sync.SyncEngine
+import app.uniplaner.shared.sync.SyncResult
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+data class SyncStatus(
+    val running: Boolean = false,
+    val pending: Int = 0,
+    val lastSuccess: Long? = null,
+    val error: String? = null,
+)
+
+data class ConnectorStatus(
+    val source: Source,
+    val state: ConnectorState,
+    val lastSuccess: Long?,
+    val lastError: String?,
+)
+
+/** UI-facing state and actions. One instance per app process; screens only read its flows and call its methods. */
+class AppModel(
+    private val blobs: BlobStore,
+    supabaseUrl: String,
+    publishableKey: String,
+    serverUrl: String,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
+    private val auth = AuthClient(http, supabaseUrl, publishableKey, blobs, ::now)
+    val api = ServerApi(http, serverUrl, auth::accessToken)
+    private val kick = Channel<Unit>(Channel.CONFLATED)
+    private lateinit var store: PersistentSyncStore
+    private lateinit var engine: SyncEngine
+
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+    val session: StateFlow<Session?> = auth.session
+
+    private val _tasks = MutableStateFlow(emptyList<TaskView>())
+    val tasks: StateFlow<List<TaskView>> = _tasks.asStateFlow()
+    private val _events = MutableStateFlow(emptyList<EventView>())
+    val events: StateFlow<List<EventView>> = _events.asStateFlow()
+    private val _connectors = MutableStateFlow(emptyList<ConnectorStatus>())
+    val connectors: StateFlow<List<ConnectorStatus>> = _connectors.asStateFlow()
+    private val _sync = MutableStateFlow(SyncStatus())
+    val sync: StateFlow<SyncStatus> = _sync.asStateFlow()
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** One-off messages for a snackbar. */
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    init {
+        scope.launch {
+            store = PersistentSyncStore.open(blobs)
+            engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
+            auth.load()
+            refresh()
+            _ready.value = true
+            syncLoop()
+        }
+    }
+
+    suspend fun signIn(
+        email: String,
+        password: String,
+    ) {
+        claim(auth.signIn(email, password))
+    }
+
+    /** Returns false when Supabase wants the email confirmed first. */
+    suspend fun signUp(
+        email: String,
+        password: String,
+    ): Boolean = auth.signUp(email, password)?.also { claim(it) } != null
+
+    /** Local data belongs to one account. Signing in as someone else starts from an empty store. */
+    private suspend fun claim(s: Session) {
+        if (blobs.read(OWNER) != s.userId) {
+            store.clear()
+            blobs.write(OWNER, s.userId)
+            refresh()
+        }
+        requestSync()
+    }
+
+    fun signOut() =
+        launchCatching {
+            auth.signOut()
+            // Unsent edits are lost here; the next account must not see this one's data.
+            store.clear()
+            refresh()
+        }
+
+    fun requestSync() {
+        kick.trySend(Unit)
+    }
+
+    fun setDone(
+        task: TaskView,
+        done: Boolean,
+    ) = edit(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done))))
+
+    fun setPriority(
+        task: TaskView,
+        priority: Int,
+    ) = edit(task.id, Edit(set = mapOf(UserFields.PRIORITY to JsonPrimitive(priority))))
+
+    fun addTask(
+        title: String,
+        due: Long?,
+    ) {
+        val set =
+            buildMap {
+                put(UserFields.TITLE, JsonPrimitive(title.trim()))
+                due?.let { put(UserFields.DUE, JsonPrimitive(it)) }
+            }
+        edit("user:${newId()}", Edit(set = set))
+    }
+
+    /** Own tasks only; connector tasks come back on the next sync anyway, so they get marked done instead. */
+    fun deleteTask(task: TaskView) =
+        launchCatching {
+            engine.delete(Collections.TASK, task.id)
+            afterEdit()
+        }
+
+    fun connect(
+        source: Source,
+        secret: String,
+    ) = launchCatching {
+        val info = api.connect(source, secret)
+        _messages.emit(if (info.state == ConnectorState.OK) "${source.label} connected" else "${source.label}: ${info.lastError}")
+        requestSync()
+    }
+
+    fun disconnect(source: Source) =
+        launchCatching {
+            api.disconnect(source)
+            requestSync()
+        }
+
+    fun syncConnector(source: Source) =
+        launchCatching {
+            api.syncNow(source)
+            requestSync()
+        }
+
+    private fun edit(
+        id: String,
+        edit: Edit,
+    ) = launchCatching {
+        engine.edit(Collections.TASK, id, edit)
+        afterEdit()
+    }
+
+    private suspend fun afterEdit() {
+        refresh()
+        requestSync()
+    }
+
+    private suspend fun syncLoop() {
+        while (true) {
+            // Wake on demand, else every few minutes. A small delay batches quick successive edits.
+            withTimeoutOrNull(PERIOD_MS) { kick.receive() }
+            delay(DEBOUNCE_MS)
+            if (auth.session.value != null) syncOnce()
+        }
+    }
+
+    private suspend fun syncOnce() {
+        _sync.value = _sync.value.copy(running = true)
+        val res = engine.sync()
+        val error =
+            when (res) {
+                is SyncResult.Ok -> null
+                is SyncResult.Failed -> if (res.error is SignedOut) "Signed out, please sign in again" else "Offline or server unreachable"
+            }
+        _sync.value =
+            SyncStatus(
+                running = false,
+                pending = store.pendingCount(),
+                lastSuccess = if (error == null) now() else _sync.value.lastSuccess,
+                error = error,
+            )
+        refresh()
+    }
+
+    private suspend fun refresh() {
+        _tasks.value = store.records(Collections.TASK).mapNotNull { it.toTaskView() }
+        _events.value = store.records(Collections.EVENT).mapNotNull { it.toEventView() }
+        val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
+        _connectors.value =
+            CONNECTABLE.map { s ->
+                known[s]?.let { ConnectorStatus(s, it.state, it.lastSuccess, it.lastError) }
+                    ?: ConnectorStatus(s, ConnectorState.NOT_CONNECTED, null, null)
+            }
+        _sync.value = _sync.value.copy(pending = store.pendingCount())
+    }
+
+    private fun launchCatching(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                _messages.emit(e.message ?: "Something went wrong")
+            }
+        }
+    }
+
+    /** Stable per install; the HLC node id. */
+    private suspend fun deviceId(): String = blobs.read(DEVICE) ?: newId().take(DEVICE_ID_LEN).also { blobs.write(DEVICE, it) }
+
+    private companion object {
+        const val TIMEOUT_MS = 30_000L
+        const val PERIOD_MS = 5 * 60_000L
+        const val DEBOUNCE_MS = 800L
+        const val DEVICE = "device.txt"
+        const val OWNER = "owner.txt"
+        const val DEVICE_ID_LEN = 12
+        val CONNECTABLE = listOf(Source.TUMONLINE, Source.MOODLE)
+
+        fun now(): Long = Clock.System.now().toEpochMilliseconds()
+
+        @OptIn(ExperimentalUuidApi::class)
+        fun newId(): String = Uuid.random().toHexString()
+    }
+}
+
+val Source.label: String
+    get() =
+        when (this) {
+            Source.TUMONLINE -> "TUMonline"
+            Source.MOODLE -> "Moodle"
+            Source.ARTEMIS -> "Artemis"
+            Source.TUMLIVE -> "TUM Live"
+            Source.OBSIDIAN -> "Obsidian"
+            Source.GOODNOTES -> "GoodNotes"
+            Source.USER -> "Own"
+        }
+
+/** Turns sign-in failures into text for the form. */
+fun authMessage(e: Throwable): String =
+    if (e is AuthError) e.message ?: "Sign-in failed" else "Can't reach Supabase. Check your connection."

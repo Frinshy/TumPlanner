@@ -24,8 +24,14 @@ set -a; . ./.env; set +a; ./gradlew :server:run
 ```
 
 - Desktop: `./gradlew :composeApp:run`
-- Web: `./gradlew :composeApp:wasmJsBrowserDevelopmentRun`
-- Android: `./gradlew :androidApp:installDebug`
+- Web: `./gradlew :composeApp:wasmJsBrowserDevelopmentRun` (serves on http://localhost:8081, the origin in `ALLOWED_ORIGINS`)
+- Android: `./gradlew :androidApp:installDebug`, then `adb reverse tcp:8080 tcp:8080` so the device reaches the local server
+
+The apps read `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `APP_API_URL` from the environment or `.env` at build time
+(`composeApp/build/generated/appConfig`). Sign-in is Supabase email and password; Google sign-in follows once the OAuth client IDs exist.
+
+Local data: one JSON snapshot plus the session in `~/.local/share/uniplaner` (Linux), `%APPDATA%\UniPlaner` (Windows),
+`~/Library/Application Support/UniPlaner` (macOS), app-private storage on Android, `localStorage` on the web.
 
 ## API
 

@@ -1,0 +1,92 @@
+package app.uniplaner.shared.client
+
+import app.uniplaner.shared.api.ConnectRequest
+import app.uniplaner.shared.api.ConnectorInfo
+import app.uniplaner.shared.api.Paths
+import app.uniplaner.shared.api.Problem
+import app.uniplaner.shared.model.ModelJson
+import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.sync.ChangesPage
+import app.uniplaner.shared.sync.PushRequest
+import app.uniplaner.shared.sync.PushResponse
+import app.uniplaner.shared.sync.SyncApi
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+
+/** The server said no. [problem] is its RFC 9457 body when it sent one. */
+class ApiError(
+    val status: Int,
+    val problem: Problem?,
+) : Exception(problem?.detail ?: problem?.title ?: "HTTP $status")
+
+/** Client for the UniPlaner server. Every call gets a fresh Supabase access token from [token]. */
+class ServerApi(
+    private val http: HttpClient,
+    serverUrl: String,
+    private val token: suspend () -> String,
+) : SyncApi {
+    private val base = serverUrl.trimEnd('/')
+
+    override suspend fun push(request: PushRequest): PushResponse =
+        call(HttpMethod.Post, Paths.PUSH, PushResponse.serializer()) { json(PushRequest.serializer(), request) }
+
+    override suspend fun changes(
+        since: Long,
+        limit: Int,
+    ): ChangesPage = call(HttpMethod.Get, "${Paths.CHANGES}?since=$since&limit=$limit", ChangesPage.serializer())
+
+    suspend fun connectors(): List<ConnectorInfo> = call(HttpMethod.Get, Paths.CONNECTORS, ListSerializer(ConnectorInfo.serializer()))
+
+    suspend fun connect(
+        source: Source,
+        secret: String,
+    ): ConnectorInfo =
+        call(HttpMethod.Put, connector(source), ConnectorInfo.serializer()) { json(ConnectRequest.serializer(), ConnectRequest(secret)) }
+
+    suspend fun disconnect(source: Source) {
+        call<Unit>(HttpMethod.Delete, connector(source), null)
+    }
+
+    suspend fun syncNow(source: Source): ConnectorInfo = call(HttpMethod.Post, connector(source) + "/sync", ConnectorInfo.serializer())
+
+    private fun connector(source: Source) = "${Paths.CONNECTORS}/${source.name.lowercase()}"
+
+    private fun <T> HttpRequestBuilder.json(
+        serializer: KSerializer<T>,
+        value: T,
+    ) {
+        contentType(ContentType.Application.Json)
+        setBody(ModelJson.encodeToString(serializer, value))
+    }
+
+    private suspend fun <T> call(
+        method: HttpMethod,
+        path: String,
+        serializer: KSerializer<T>?,
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): T {
+        val res =
+            http.request(base + path) {
+                this.method = method
+                bearerAuth(token())
+                configure()
+            }
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) {
+            throw ApiError(res.status.value, runCatching { ModelJson.decodeFromString(Problem.serializer(), text) }.getOrNull())
+        }
+        @Suppress("UNCHECKED_CAST")
+        return if (serializer == null || res.status == HttpStatusCode.NoContent) Unit as T else ModelJson.decodeFromString(serializer, text)
+    }
+}
