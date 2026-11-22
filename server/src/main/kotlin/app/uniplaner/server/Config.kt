@@ -1,6 +1,13 @@
 package app.uniplaner.server
 
-/** Server settings, read once from the environment (see `.env.example`). */
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * Server settings, read once from the environment (see `.env.example`).
+ * For local runs (IDE, `./gradlew :server:run`) a `.env` in the working directory or a parent fills in
+ * whatever the environment does not set. Real environment variables always win.
+ */
 data class Config(
     val port: Int,
     val databaseUrl: String,
@@ -15,7 +22,7 @@ data class Config(
     val schedulerEnabled: Boolean,
 ) {
     companion object {
-        fun fromEnv(env: Map<String, String> = System.getenv()): Config {
+        fun fromEnv(env: Map<String, String> = dotEnv(Path.of("").toAbsolutePath()) + System.getenv()): Config {
             fun req(name: String) = env[name]?.takeIf { it.isNotBlank() } ?: error("Missing env var $name (see .env.example)")
             val supabaseUrl = req("SUPABASE_URL").trimEnd('/')
             return Config(
@@ -32,6 +39,29 @@ data class Config(
                 schedulerEnabled = env["SCHEDULER_ENABLED"] != "false",
             )
         }
+
+        /** `KEY=value` lines of the nearest `.env` at or above [dir]; comments and other lines are skipped. */
+        fun dotEnv(dir: Path): Map<String, String> {
+            val file =
+                generateSequence(dir) { it.parent }.map { it.resolve(".env") }.firstOrNull { Files.isRegularFile(it) }
+                    ?: return emptyMap()
+            return parseDotEnv(Files.readString(file))
+        }
+
+        fun parseDotEnv(text: String): Map<String, String> =
+            text
+                .lines()
+                .map { it.trim() }
+                .filter { !it.startsWith("#") && KEY_LINE.matches(it) }
+                .associate { it.substringBefore('=').trim() to unquote(it.substringAfter('=').trim()) }
+
+        private fun unquote(v: String): String {
+            val quoted = v.length >= 2 && v.first() in QUOTES && v.last() == v.first()
+            return if (quoted) v.substring(1, v.length - 1) else v
+        }
+
+        private const val QUOTES = "\"'"
+        private val KEY_LINE = Regex("""[A-Za-z_][A-Za-z0-9_]*\s*=.*""")
 
         private fun csv(v: String?) =
             v

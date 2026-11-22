@@ -108,4 +108,10 @@ class IcalTest {
         assertEquals("token", box.open(sealed, "u1/MOODLE"))
         assertTrue(runCatching { box.open(sealed, "u2/MOODLE") }.isFailure)
     }
+
+    @Test
+    fun dotEnvSkipsCommentsAndJunkAndUnquotes() {
+        val env = Config.parseDotEnv("# c\nA=1\nB = \"two words\"\nnot a setting: x\nC='3'\n\nD=")
+        assertEquals(mapOf("A" to "1", "B" to "two words", "C" to "3", "D" to ""), env)
+    }
 }
