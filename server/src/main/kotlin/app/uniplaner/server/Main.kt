@@ -1,11 +1,12 @@
 package app.uniplaner.server
 
 import app.uniplaner.server.connectors.MoodleIcalConnector
-import app.uniplaner.server.connectors.TumOnlineIcalConnector
+import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.Me
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
+import app.uniplaner.shared.api.TumOnlineTokenRequest
 import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.sync.PushRequest
@@ -79,7 +80,7 @@ fun main() {
         }
     val sync = SyncRepository(db)
     val connectors =
-        ConnectorService(db, sync, SecretBox(config.encryptionKey), listOf(MoodleIcalConnector(http), TumOnlineIcalConnector(http)))
+        ConnectorService(db, sync, SecretBox(config.encryptionKey), listOf(MoodleIcalConnector(http), TumOnlineConnector(http)))
     val jwks =
         JwkProviderBuilder(URI(config.jwksUrl).toURL())
             .cached(JWKS_CACHE_SIZE, JWKS_CACHE_HOURS, TimeUnit.HOURS)
@@ -163,6 +164,10 @@ private fun Route.syncRoutes(s: Services) {
 }
 
 private fun Route.connectorRoutes(s: Services) {
+    post(Paths.TUMONLINE_TOKEN) {
+        val body = call.receive<TumOnlineTokenRequest>()
+        call.respond(s.connectors.requestTumOnlineToken(call.user().id, body.tumId))
+    }
     route(Paths.CONNECTORS) {
         get { call.respond(s.connectors.list(call.user().id)) }
         route("/{source}") {

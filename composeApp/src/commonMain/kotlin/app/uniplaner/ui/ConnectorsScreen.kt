@@ -37,7 +37,8 @@ private fun Source.howTo(): String =
             "Moodle: Calendar, then Export calendar. Choose \"All events\" and a time range, then copy the calendar URL " +
                 "(https://www.moodle.tum.de/calendar/export_execute.php?...)."
         Source.TUMONLINE ->
-            "TUMonline: My calendar, then Publish (Veröffentlichen). Copy the iCal link (https://campus.tum.de/tumonline/...)."
+            "Paste a TUMonline token, or the iCal link from My calendar, then Publish (Veröffentlichen) " +
+                "(https://campus.tum.de/tumonline/...)."
         else -> ""
     }
 
@@ -86,17 +87,22 @@ private fun ConnectorCard(
                 color = if (c.state.isProblem()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             c.lastError?.takeIf { c.state.isProblem() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (!connected || editing || c.state == ConnectorState.NEEDS_REAUTH) {
+            if (c.state == ConnectorState.PENDING) PendingToken(model)
+            val tumOnlineToken = c.source == Source.TUMONLINE && !editing
+            if (tumOnlineToken && (!connected || c.state == ConnectorState.NEEDS_REAUTH)) {
+                TokenRequest(model)
+                TextButton(onClick = { editing = true }) { Text("Use a token or iCal link instead") }
+            } else if (!connected || editing || c.state == ConnectorState.NEEDS_REAUTH) {
                 Text(c.source.howTo(), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Calendar URL") },
+                    label = { Text(if (c.source == Source.TUMONLINE) "Token or calendar URL" else "Calendar URL") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "The link works like a password for your calendar. It is stored encrypted on your server.",
+                    "This works like a password for your data. It is stored encrypted on your server.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Button(
@@ -119,6 +125,37 @@ private fun ConnectorCard(
     }
 }
 
+/** TUMonline: the server requests a token for the TUM ID; nothing secret is typed in here. */
+@Composable
+private fun TokenRequest(model: AppModel) {
+    var tumId by rememberSaveable { mutableStateOf("") }
+    Text(
+        "Enter your TUM ID. UniPlaner asks TUMonline for a read-only token, which you then confirm in TUMonline. " +
+            "No password needed.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedTextField(
+        value = tumId,
+        onValueChange = { tumId = it.trim().lowercase() },
+        label = { Text("TUM ID (e.g. ab12cde)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = { model.requestTumOnlineToken(tumId) }, enabled = TUM_ID.matches(tumId)) { Text("Request token") }
+}
+
+@Composable
+private fun PendingToken(model: AppModel) {
+    Text(
+        "Open TUMonline, then your business card (Visitenkarte), then Token-Verwaltung. Activate the token \"UniPlaner\" " +
+            "and allow at least Kalender. UniPlaner checks every 2 minutes, or tap Check now.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Button(onClick = { model.syncConnector(Source.TUMONLINE) }) { Text("Check now") }
+}
+
+private val TUM_ID = Regex("[a-z]{2}[0-9]{2}[a-z]{3}")
+
 private fun ConnectorState.isProblem() = this == ConnectorState.DEGRADED || this == ConnectorState.NEEDS_REAUTH
 
 private fun stateText(c: ConnectorStatus): String {
@@ -126,7 +163,8 @@ private fun stateText(c: ConnectorStatus): String {
     return when (c.state) {
         ConnectorState.OK -> "Connected$last"
         ConnectorState.DEGRADED -> "Having trouble, retrying$last"
-        ConnectorState.NEEDS_REAUTH -> "The link stopped working. Paste a new one."
+        ConnectorState.NEEDS_REAUTH -> "Access stopped working. Connect again."
         ConnectorState.NOT_CONNECTED -> "Not connected"
+        ConnectorState.PENDING -> "Waiting for you to confirm the token in TUMonline"
     }
 }

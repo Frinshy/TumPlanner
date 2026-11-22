@@ -4,6 +4,7 @@ import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
+import app.uniplaner.shared.api.TumOnlineTokenRequest
 import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.sync.ChangesPage
@@ -53,6 +54,11 @@ class ServerApi(
         secret: String,
     ): ConnectorInfo =
         call(HttpMethod.Put, connector(source), ConnectorInfo.serializer()) { json(ConnectRequest.serializer(), ConnectRequest(secret)) }
+
+    suspend fun requestTumOnlineToken(tumId: String): ConnectorInfo =
+        call(HttpMethod.Post, Paths.TUMONLINE_TOKEN, ConnectorInfo.serializer()) {
+            json(TumOnlineTokenRequest.serializer(), TumOnlineTokenRequest(tumId))
+        }
 
     suspend fun disconnect(source: Source) {
         call<Unit>(HttpMethod.Delete, connector(source), null)

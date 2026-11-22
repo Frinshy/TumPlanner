@@ -170,6 +170,14 @@ class AppModel(
         requestSync()
     }
 
+    /** The server asks TUMonline for a token; the user confirms it there, and the connector turns OK on its own. */
+    fun requestTumOnlineToken(tumId: String) =
+        launchCatching {
+            api.requestTumOnlineToken(tumId)
+            _messages.emit("Token requested. Confirm \"UniPlaner\" in TUMonline (Token-Verwaltung).")
+            requestSync()
+        }
+
     fun disconnect(source: Source) =
         launchCatching {
             api.disconnect(source)

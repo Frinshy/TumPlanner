@@ -45,6 +45,15 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 
 - **API (verified in source):** `https://campus.tum.de/tumonline/wbservicesbasic.<name>?pToken=<token>`, XML responses. The current TUM Campus App (`TUM-Dev/campus_flutter`) uses it today.
 - **Token flow:** `wbservicesbasic.requestToken?pUsername=<TUM ID>&pTokenName=<name>` creates a token. You then confirm it in TUMonline (token management) and choose which data it may read. No password, no 2FA prompt.
+- **Verified live (2026-11-22, spike 3):**
+  - `requestToken` returns `<token>` (32 hex) plus a note that it is inactive. `isTokenConfirmed` returns `<confirmed>false|true</confirmed>`.
+  - `kalender` covers the current semester (Oct to Feb). Each `<event>` has `nr`, `status` (`FT`), `url` (`lv.detail?cLvNr=<LV number>`), `title`, `description`, `dtstart`/`dtend` (`yyyy-MM-dd HH:mm:ss`, Berlin time) and `location`.
+  - Title format: `<name> (<module code>) <type>`, for example `Diskrete Strukturen (IN0015) VO`. Tutorials carry `Übungen zu …` and group suffixes. Exams carry type `FA` and no module code.
+  - `description` holds `fix; Abhaltung;` (a normal session) or `fix; Prüfungstermin;` (an exam). An optional third part is free text such as `Videoübertragung aus MW 0001`.
+  - One slot appears once per room: video overflow rooms, and up to 7 halls for an exam. 178 rows became 135 events.
+  - `location` ends with the room code in parentheses (`5602.EG.001`), usable for NavigaTUM.
+  - `noten` returned an empty `<rowset>` (no grades yet). `veranstaltungenEigene` returned `<error>`: "Kalenderabruf temporär nicht möglich". Retry later.
+  - Errors are `<error><message>…</message></error>` with HTTP 200.
 - **Useful endpoints:**
   - `kalender` (personal calendar: lectures, tutorials, exams)
   - `veranstaltungenEigene` (your courses)
@@ -312,10 +321,13 @@ Done so far:
 - Deploy stack in `deploy/`: Caddy (TLS, web app and API on one origin), server, WebDAV for GoodNotes, Syncthing.
   `deploy/deploy.sh` builds locally and rsyncs to the VPS. The whole stack passed a smoke test against a local Postgres.
 
+- TUMonline token connector: the server requests the token from the TUM ID, and a `PENDING` state polls until the user confirms it.
+  It merges room copies and reads the module code, LV number, room codes and session type. The iCal link stays as a fallback.
+
 Still to do in Phase 1:
 - First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
-- Connectors: TUMonline token API, TUM Live, Artemis (each after its Phase 0 spike).
+- Connectors: TUM Live, Artemis (each after its Phase 0 spike); TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
 - Course matching across sources.
 - Conflict copy for long text fields (notes); for now they are last-write-wins.
 - F1 Today, F2 Calendar, F3 Course hub, F4 Recordings, F5 To-do.

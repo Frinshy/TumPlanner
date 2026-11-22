@@ -39,10 +39,14 @@ data class EventSource(
     val allDay: Boolean = false,
     val kind: EventKind = EventKind.OTHER,
     val location: String? = null,
+    /** TUM room codes like `5602.EG.001`, for NavigaTUM links. */
+    val roomCodes: List<String> = emptyList(),
     val description: String? = null,
     val courseId: String? = null,
     /** Course name as the source spells it; used for matching until [courseId] is set. */
     val courseName: String? = null,
+    /** Module code like `IN0015`, when the source has one. */
+    val courseCode: String? = null,
     val url: String? = null,
     /** Gone at the source. Kept, never deleted. */
     val archived: Boolean = false,
@@ -74,7 +78,15 @@ data class TaskSource(
 )
 
 @Serializable
-enum class ConnectorState { OK, DEGRADED, NEEDS_REAUTH, NOT_CONNECTED }
+enum class ConnectorState {
+    OK,
+    DEGRADED,
+    NEEDS_REAUTH,
+    NOT_CONNECTED,
+
+    /** Credential stored, waiting for the user to confirm it at the source (TUMonline token). */
+    PENDING,
+}
 
 @Serializable
 data class ConnectorSource(

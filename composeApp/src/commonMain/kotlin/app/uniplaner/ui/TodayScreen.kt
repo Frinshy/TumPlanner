@@ -89,6 +89,7 @@ private fun ConnectorChips(connectors: List<ConnectorStatus>) {
                     ConnectorState.DEGRADED -> "retrying" to true
                     ConnectorState.NEEDS_REAUTH -> "reconnect" to true
                     ConnectorState.NOT_CONNECTED -> "not connected" to false
+                    ConnectorState.PENDING -> "confirm token" to true
                 }
             AssistChip(
                 onClick = {},

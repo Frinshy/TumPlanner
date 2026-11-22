@@ -2,6 +2,8 @@ package app.uniplaner.server
 
 import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
+import app.uniplaner.server.connectors.Pending
+import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ConnectorSource
@@ -75,7 +77,34 @@ class ConnectorService(
     ): ConnectorInfo {
         val connector = bySource[source] ?: throw BadRequest("unsupported source $source")
         connector.validate(secret)?.let { throw BadRequest(it) }
-        val sealed = box.seal(secret.trim(), aad(user, source))
+        store(user, source, secret.trim())
+        run(user, source)
+        return list(user).first { it.source == source }
+    }
+
+    /**
+     * Asks TUMonline for a token for [tumId] and stores it as `PENDING`. The scheduler keeps checking it;
+     * once the user confirms it in TUMonline the next run succeeds. The token never leaves the server.
+     */
+    suspend fun requestTumOnlineToken(
+        user: UUID,
+        tumId: String,
+    ): ConnectorInfo {
+        val id = tumId.trim().lowercase()
+        if (!TumOnlineConnector.TUM_ID.matches(id)) throw BadRequest("TUM ID looks like ab12cde")
+        val connector = bySource[Source.TUMONLINE] as? TumOnlineConnector ?: throw BadRequest("TUMonline token API not enabled")
+        val token = connector.requestToken(id, TOKEN_NAME)
+        store(user, Source.TUMONLINE, token)
+        record(user, connector, Pending("Confirm the token \"$TOKEN_NAME\" in TUMonline (Token-Verwaltung)"))
+        return list(user).first { it.source == Source.TUMONLINE }
+    }
+
+    private fun store(
+        user: UUID,
+        source: Source,
+        secret: String,
+    ) {
+        val sealed = box.seal(secret, aad(user, source))
         db.tx { c ->
             c
                 .prepareStatement(
@@ -92,8 +121,6 @@ class ConnectorService(
                     it.executeUpdate()
                 }
         }
-        run(user, source)
-        return list(user).first { it.source == source }
     }
 
     fun disconnect(
@@ -172,14 +199,16 @@ class ConnectorService(
         error: Throwable?,
     ) {
         val source = connector.source
-        val failures = if (error == null) 0 else failuresOf(user, source) + 1
-        val state =
-            when (error) {
-                null -> ConnectorState.OK
-                is NeedsReauth -> ConnectorState.NEEDS_REAUTH
-                else -> ConnectorState.DEGRADED
+        // Waiting for confirmation is not a failure: no backoff growth, check again soon.
+        val failures = if (error == null || error is Pending) 0 else failuresOf(user, source) + 1
+        val state = stateFor(error)
+        val wait =
+            when (state) {
+                ConnectorState.OK -> connector.interval
+                ConnectorState.PENDING -> PENDING_CHECK
+                else -> backoff(failures)
             }
-        val nextRun = now() + if (error == null) connector.interval.inWholeMilliseconds else backoff(failures).inWholeMilliseconds
+        val nextRun = now() + wait.inWholeMilliseconds
         val message = error?.let { (it.message ?: it::class.simpleName ?: "error").take(MAX_ERROR) }
         if (error != null) log.warn("connector {} failed for {}: {}", source, user, message)
         db.tx { c ->
@@ -203,6 +232,14 @@ class ConnectorService(
         }
         list(user).firstOrNull { it.source == source }?.let { publish(user, it) }
     }
+
+    private fun stateFor(error: Throwable?) =
+        when (error) {
+            null -> ConnectorState.OK
+            is Pending -> ConnectorState.PENDING
+            is NeedsReauth -> ConnectorState.NEEDS_REAUTH
+            else -> ConnectorState.DEGRADED
+        }
 
     private fun failuresOf(
         user: UUID,
@@ -237,6 +274,8 @@ class ConnectorService(
     companion object {
         private const val DUE_SQL = "SELECT user_id, source FROM app.connector WHERE next_run_at <= now() AND state <> 'NEEDS_REAUTH'"
         private val TICK = 30.seconds
+        private val PENDING_CHECK = 2.minutes
+        private const val TOKEN_NAME = "UniPlaner"
         private val BASE_BACKOFF = 5.minutes
         private const val MAX_BACKOFF_MIN = 360L
         private const val MAX_SHIFT = 6
