@@ -1,4 +1,4 @@
-# Local dev Postgres. The VPS stack (Ktor, Caddy, Syncthing, WebDAV) comes with the deploy step.
+# Local dev Postgres only. The VPS stack is in deploy/docker-compose.yml.
 services:
   postgres:
     image: postgres:17-alpine

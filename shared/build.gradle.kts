@@ -10,7 +10,8 @@ kotlin {
         compileSdk = 37
         minSdk = 26
     }
-    jvm()
+    // Same bytecode level as the server and desktop app; otherwise it follows the build JDK and breaks older runtimes.
+    jvm { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     // Browser tests run in Karma; karma.config.d/ raises Mocha's 2 s timeout for the sync simulation.
     wasmJs { browser() }
 

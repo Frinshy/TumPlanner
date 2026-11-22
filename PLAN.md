@@ -309,13 +309,16 @@ Done so far:
     Enough for a few thousand records; SQLDelight only if that stops being true.
   - Screens: sign-in, F1 Today, F2 Calendar (week agenda), F5 To-do (open, overdue, done, own tasks, important), Connections.
 
+- Deploy stack in `deploy/`: Caddy (TLS, web app and API on one origin), server, WebDAV for GoodNotes, Syncthing.
+  `deploy/deploy.sh` builds locally and rsyncs to the VPS. The whole stack passed a smoke test against a local Postgres.
+
 Still to do in Phase 1:
+- First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
 - Connectors: TUMonline token API, TUM Live, Artemis (each after its Phase 0 spike).
 - Course matching across sources.
 - Conflict copy for long text fields (notes); for now they are last-write-wins.
 - F1 Today, F2 Calendar, F3 Course hub, F4 Recordings, F5 To-do.
-- VPS deploy; Android and web first, then desktop.
 
 ### Phase 2
 - Obsidian and GoodNotes connectors, F6 Notes, F7 Progress and grades, F8 Notifications, desktop installers.

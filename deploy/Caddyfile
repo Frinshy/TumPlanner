@@ -1,0 +1,28 @@
+{$APP_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	@api path /v1/* /health
+	handle @api {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy server:8080
+	}
+
+	# Web app (Compose wasm build).
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$DAV_DOMAIN} {
+	reverse_proxy webdav:8080
+}

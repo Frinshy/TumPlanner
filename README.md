@@ -33,6 +33,10 @@ The apps read `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `APP_API_URL` from 
 Local data: one JSON snapshot plus the session in `~/.local/share/uniplaner` (Linux), `%APPDATA%\UniPlaner` (Windows),
 `~/Library/Application Support/UniPlaner` (macOS), app-private storage on Android, `localStorage` on the web.
 
+## Deploy
+
+See [deploy/README.md](deploy/README.md): Docker Compose on the VPS with Caddy, the server, WebDAV and Syncthing.
+
 ## API
 
 All `/v1` routes need `Authorization: Bearer <Supabase access token>`. Errors are `application/problem+json`.
