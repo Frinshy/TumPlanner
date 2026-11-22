@@ -324,11 +324,14 @@ Done so far:
 - TUMonline token connector: the server requests the token from the TUM ID, and a `PENDING` state polls until the user confirms it.
   It merges room copies and reads the module code, LV number, room codes and session type. The iCal link stays as a fallback.
 
+- Course matching: TUMonline emits one `course` per module code. The shared `CourseMatcher` links events and tasks by code,
+  code in the name, normalised name, acronym (Moodle's `DS 26/27`) and word overlap, and only when exactly one course fits.
+  The user can override per task (a course, none, or back to automatic). Courses screen (F3, first cut) shows sessions and open tasks per course.
+
 Still to do in Phase 1:
 - First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
 - Connectors: TUM Live, Artemis (each after its Phase 0 spike); TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
-- Course matching across sources.
 - Conflict copy for long text fields (notes); for now they are last-write-wins.
 - F1 Today, F2 Calendar, F3 Course hub, F4 Recordings, F5 To-do.
 

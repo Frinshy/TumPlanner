@@ -4,6 +4,7 @@ import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.Pending
 import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.model.Collections
+import app.uniplaner.shared.model.CourseSource
 import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventSource
 import app.uniplaner.shared.model.ModelJson
@@ -71,8 +72,16 @@ class TumOnlineTest {
                     lv = 950952520,
                 ) +
                 "</events>"
-        val out = connector { "" }.map(TumOnlineConnector.parseXml(xml)).collections.getValue(Collections.EVENT)
+        val all = connector { "" }.map(TumOnlineConnector.parseXml(xml)).collections
+        val out = all.getValue(Collections.EVENT)
         assertEquals(2, out.size)
+        val course =
+            ModelJson.decodeFromJsonElement(
+                CourseSource.serializer(),
+                all.getValue(Collections.COURSE).getValue("course:CIT123001"),
+            )
+        assertEquals("Einführung in die Informatik und das Programmieren", course.title)
+        assertEquals(1, all.getValue(Collections.COURSE).size, "exams carry no module code, so they add no course")
         val lecture =
             out.values
                 .map {

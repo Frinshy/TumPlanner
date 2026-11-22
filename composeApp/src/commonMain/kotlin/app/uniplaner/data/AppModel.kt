@@ -10,11 +10,14 @@ import app.uniplaner.shared.client.SignedOut
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ConnectorSource
 import app.uniplaner.shared.model.ConnectorState
+import app.uniplaner.shared.model.CourseMatcher
+import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
+import app.uniplaner.shared.model.toCourseView
 import app.uniplaner.shared.model.toEventView
 import app.uniplaner.shared.model.toTaskView
 import app.uniplaner.shared.sync.Edit
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -75,6 +79,8 @@ class AppModel(
 
     private val _tasks = MutableStateFlow(emptyList<TaskView>())
     val tasks: StateFlow<List<TaskView>> = _tasks.asStateFlow()
+    private val _courses = MutableStateFlow(emptyList<CourseView>())
+    val courses: StateFlow<List<CourseView>> = _courses.asStateFlow()
     private val _events = MutableStateFlow(emptyList<EventView>())
     val events: StateFlow<List<EventView>> = _events.asStateFlow()
     private val _connectors = MutableStateFlow(emptyList<ConnectorStatus>())
@@ -141,6 +147,12 @@ class AppModel(
         task: TaskView,
         priority: Int,
     ) = edit(task.id, Edit(set = mapOf(UserFields.PRIORITY to JsonPrimitive(priority))))
+
+    /** [courseId] null: back to automatic matching. Empty string: explicitly no course. */
+    fun setCourse(
+        task: TaskView,
+        courseId: String?,
+    ) = edit(task.id, Edit(set = mapOf(UserFields.COURSE_ID to (courseId?.let(::JsonPrimitive) ?: JsonNull))))
 
     fun addTask(
         title: String,
@@ -231,8 +243,11 @@ class AppModel(
     }
 
     private suspend fun refresh() {
-        _tasks.value = store.records(Collections.TASK).mapNotNull { it.toTaskView() }
-        _events.value = store.records(Collections.EVENT).mapNotNull { it.toEventView() }
+        val courses = store.records(Collections.COURSE).mapNotNull { it.toCourseView() }.sortedBy { it.title }
+        val refs = courses.map { it.ref }
+        _courses.value = courses
+        _tasks.value = store.records(Collections.TASK).mapNotNull { it.toTaskView()?.matched(refs) }
+        _events.value = store.records(Collections.EVENT).mapNotNull { it.toEventView()?.matched(refs) }
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
         _connectors.value =
             CONNECTABLE.map { s ->
@@ -241,6 +256,13 @@ class AppModel(
             }
         _sync.value = _sync.value.copy(pending = store.pendingCount())
     }
+
+    /** Fills in the course by matching, unless the source already knows it or the user picked one. */
+    private fun TaskView.matched(refs: List<CourseMatcher.Course>) =
+        if (courseManual || courseId != null) this else copy(courseId = CourseMatcher.match(refs, null, courseName))
+
+    private fun EventView.matched(refs: List<CourseMatcher.Course>) =
+        if (courseManual || courseId != null) this else copy(courseId = CourseMatcher.match(refs, source.courseCode, source.courseName))
 
     private fun launchCatching(block: suspend () -> Unit) {
         scope.launch {

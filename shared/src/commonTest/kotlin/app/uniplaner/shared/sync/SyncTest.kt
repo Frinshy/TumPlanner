@@ -38,6 +38,14 @@ class SyncTest {
     }
 
     @Test
+    fun jsonNullFieldSurvivesTheWire() {
+        val m = Mutation("m", "task", "r", RecordState(mapOf("courseId" to Reg(kotlinx.serialization.json.JsonNull, Hlc(1, 0, "a")))))
+        val json = app.uniplaner.shared.model.ModelJson
+        val back = json.decodeFromString(Mutation.serializer(), json.encodeToString(Mutation.serializer(), m))
+        assertEquals(m, back)
+    }
+
+    @Test
     fun farFutureClockIsRejected() {
         val m = Mutation("m", "task", "r", RecordState.deletion(Hlc(SyncLimits.MAX_FUTURE_MS + 10, 0, "a")))
         assertEquals("clock too far ahead", SyncLimits.problem(m, serverNow = 0))

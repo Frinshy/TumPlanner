@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -41,6 +42,7 @@ private enum class Dest(
     TODAY("Today", Icons.Filled.Home),
     CALENDAR("Calendar", Icons.Filled.DateRange),
     TASKS("To-do", Icons.Filled.CheckCircle),
+    COURSES("Courses", Icons.AutoMirrored.Filled.List),
     CONNECT("Connections", Icons.Filled.Settings),
 }
 
@@ -84,6 +86,7 @@ fun MainScreen(model: AppModel) {
                 Dest.TODAY -> TodayScreen(model, m)
                 Dest.CALENDAR -> CalendarScreen(model, m)
                 Dest.TASKS -> TasksScreen(model, m)
+                Dest.COURSES -> CoursesScreen(model, m)
                 Dest.CONNECT -> ConnectorsScreen(model, m)
             }
         }

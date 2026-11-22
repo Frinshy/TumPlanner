@@ -13,10 +13,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -27,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +41,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.label
+import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
 
@@ -112,11 +119,13 @@ fun TaskRow(
     model: AppModel,
     task: TaskView,
 ) {
+    val courses by model.courses.collectAsState()
     val overdue = !task.done && (task.due ?: Long.MAX_VALUE) < Fmt.now()
+    val course = courses.firstOrNull { it.id == task.courseId }
     val details =
         listOfNotNull(
             task.due?.let { "due ${Fmt.dueText(it)}" },
-            task.courseName,
+            course?.title ?: task.courseName,
             task.origin.takeIf { it != Source.USER }?.label,
             task.score?.let { s -> task.maxScore?.let { "$s / $it" } ?: "$s" },
         ).joinToString(" · ")
@@ -136,10 +145,48 @@ fun TaskRow(
                         tint = if (important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     )
                 }
-                if (task.origin == Source.USER) IconButton(onClick = { model.deleteTask(task) }) { Icon(Icons.Filled.Delete, "Delete") }
+                TaskMenu(model, task, courses)
             }
         },
     ) { Text(task.title, textDecoration = if (task.done) TextDecoration.LineThrough else null) }
+}
+
+/** Course assignment (manual override wins over matching) and delete for own tasks. */
+@Composable
+private fun TaskMenu(
+    model: AppModel,
+    task: TaskView,
+    courses: List<CourseView>,
+) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More") }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        fun pick(id: String?) {
+            model.setCourse(task, id)
+            open = false
+        }
+        Text("Course", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        courses.forEach { c ->
+            DropdownMenuItem(
+                text = { Text(c.title) },
+                onClick = { pick(c.id) },
+                trailingIcon = { if (task.courseId == c.id) Icon(Icons.Filled.Check, "Current") },
+            )
+        }
+        DropdownMenuItem(text = { Text("No course") }, onClick = { pick("") })
+        if (task.courseManual) DropdownMenuItem(text = { Text("Match automatically") }, onClick = { pick(null) })
+        if (task.origin == Source.USER) {
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                onClick = {
+                    model.deleteTask(task)
+                    open = false
+                },
+            )
+        }
+    }
 }
 
 @Composable

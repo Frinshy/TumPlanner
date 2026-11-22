@@ -1,6 +1,7 @@
 package app.uniplaner.server.connectors
 
 import app.uniplaner.shared.model.Collections
+import app.uniplaner.shared.model.CourseSource
 import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventSource
 import app.uniplaner.shared.model.Source
@@ -93,39 +94,58 @@ class TumOnlineConnector(
     fun map(root: Element): SyncOutput {
         val events = root.children("event").mapNotNull(::parseEvent)
         // TUMonline repeats a slot once per room (overflow rooms with video, exams in many halls): merge them.
-        val out =
+        val merged =
             events
                 .groupBy { Triple(it.lvNr ?: it.rawTitle, it.start, it.end) }
                 .values
-                .associate { copies ->
+                .map { copies ->
                     val rooms = copies.sortedWith(compareBy({ it.isStream }, { it.nr }))
                     val e = rooms.first()
                     val t = parseTitle(e.rawTitle, e.isExam)
                     "tumonline:${e.lvNr ?: e.nr}:${e.start}" to
-                        encodeSource(
-                            EventSource.serializer(),
-                            EventSource(
-                                origin = Source.TUMONLINE,
-                                title = t.title,
-                                start = e.start,
-                                end = e.end,
-                                kind = t.kind,
-                                location =
-                                    rooms
-                                        .mapNotNull { it.location }
-                                        .distinct()
-                                        .joinToString(" · ")
-                                        .ifEmpty { null },
-                                roomCodes = rooms.mapNotNull { it.roomCode }.distinct(),
-                                description = rooms.firstNotNullOfOrNull { it.note },
-                                courseName = t.courseName,
-                                courseCode = t.code,
-                                url = e.url,
-                            ),
+                        EventSource(
+                            origin = Source.TUMONLINE,
+                            title = t.title,
+                            start = e.start,
+                            end = e.end,
+                            kind = t.kind,
+                            location =
+                                rooms
+                                    .mapNotNull { it.location }
+                                    .distinct()
+                                    .joinToString(" · ")
+                                    .ifEmpty { null },
+                            roomCodes = rooms.mapNotNull { it.roomCode }.distinct(),
+                            description = rooms.firstNotNullOfOrNull { it.note },
+                            courseName = t.courseName,
+                            courseCode = t.code,
+                            url = e.url,
                         )
                 }
-        return SyncOutput(mapOf(Collections.EVENT to out))
+        val out = merged.associate { (id, e) -> id to encodeSource(EventSource.serializer(), e) }
+        return SyncOutput(mapOf(Collections.EVENT to out, Collections.COURSE to courses(merged.map { it.second })))
     }
+
+    /** One course per module code. The title is the name most sessions use; the link is the lecture's TUMonline page. */
+    private fun courses(events: List<EventSource>) =
+        events
+            .filter { it.courseCode != null }
+            .groupBy { it.courseCode!! }
+            .mapKeys { "course:${it.key}" }
+            .mapValues { (_, list) ->
+                val lecture = list.firstOrNull { it.kind == EventKind.LECTURE } ?: list.first()
+                val title =
+                    list
+                        .mapNotNull { it.courseName }
+                        .groupingBy { it }
+                        .eachCount()
+                        .maxBy { it.value }
+                        .key
+                encodeSource(
+                    CourseSource.serializer(),
+                    CourseSource(origin = Source.TUMONLINE, title = title, code = lecture.courseCode, url = lecture.url),
+                )
+            }
 
     private data class RawEvent(
         val nr: String,

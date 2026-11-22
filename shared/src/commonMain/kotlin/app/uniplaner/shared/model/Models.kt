@@ -5,6 +5,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -61,6 +62,7 @@ data class CourseSource(
     val semester: String? = null,
     val ects: Double? = null,
     val url: String? = null,
+    val archived: Boolean = false,
 )
 
 @Serializable
@@ -142,6 +144,8 @@ data class TaskView(
     val title: String,
     val due: Long?,
     val courseId: String?,
+    /** The user picked the course (or "none"); automatic matching must not override it. */
+    val courseManual: Boolean,
     val courseName: String?,
     val origin: Source,
     val url: String?,
@@ -163,7 +167,8 @@ fun SyncRecord.toTaskView(): TaskView? {
         id = id,
         title = title,
         due = s?.due ?: userLong(UserFields.DUE),
-        courseId = s?.courseId ?: userString(UserFields.COURSE_ID),
+        courseId = userCourse() ?: s?.courseId,
+        courseManual = courseIsManual(),
         courseName = s?.courseName,
         origin = s?.origin ?: Source.USER,
         url = s?.url,
@@ -181,10 +186,40 @@ data class EventView(
     val id: String,
     val source: EventSource,
     val hidden: Boolean,
+    val courseId: String? = null,
+    val courseManual: Boolean = false,
 )
 
 fun SyncRecord.toEventView(): EventView? {
     if (user.deleted) return null
     val s = sourceAs(EventSource.serializer())?.takeIf { !it.archived } ?: return null
-    return EventView(id, s, userBool(UserFields.HIDDEN) == true)
+    return EventView(
+        id,
+        s,
+        userBool(UserFields.HIDDEN) == true,
+        userCourse() ?: s.courseId,
+        courseIsManual(),
+    )
+}
+
+/** A JSON null in the course field means "back to automatic". */
+private fun SyncRecord.courseIsManual(): Boolean = user.fields[UserFields.COURSE_ID]?.value.let { it != null && it !is JsonNull }
+
+/** User override of the course. An empty string means "no course". */
+private fun SyncRecord.userCourse(): String? = userString(UserFields.COURSE_ID)?.takeIf { it.isNotEmpty() }
+
+data class CourseView(
+    val id: String,
+    val title: String,
+    val code: String?,
+    val url: String?,
+    val hidden: Boolean,
+) {
+    val ref get() = CourseMatcher.Course(id, title, code)
+}
+
+fun SyncRecord.toCourseView(): CourseView? {
+    if (user.deleted) return null
+    val s = sourceAs(CourseSource.serializer())?.takeIf { !it.archived } ?: return null
+    return CourseView(id, userString(UserFields.TITLE) ?: s.shortTitle ?: s.title, s.code, s.url, userBool(UserFields.HIDDEN) == true)
 }
