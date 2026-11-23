@@ -3,8 +3,10 @@ package app.uniplaner.server
 import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.Pending
+import app.uniplaner.server.connectors.TumLiveConnector
 import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.api.ConnectorInfo
+import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ConnectorSource
 import app.uniplaner.shared.model.ConnectorState
@@ -23,6 +25,13 @@ import kotlin.math.min
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+/** An on-demand call to a source failed. [reauth]: the user has to log in there again. */
+class SourceUnavailable(
+    message: String,
+    val reauth: Boolean,
+    cause: Throwable? = null,
+) : Exception(message, cause)
 
 class BadRequest(
     msg: String,
@@ -170,6 +179,36 @@ class ConnectorService(
             val done = connector.writeBack(secret, edited)
             sync.clearUserFields(user, edited.filter { it.id in done }, fields)
         }
+    }
+
+    /**
+     * Signed stream URLs for the player. A dead session also flips the connector to `NEEDS_REAUTH`, so the app
+     * asks for a new login.
+     */
+    @Suppress("ThrowsCount")
+    suspend fun tumLiveWatch(
+        user: UUID,
+        slug: String,
+        streamId: Long,
+    ): Watch {
+        val connector = bySource[Source.TUMLIVE] as? TumLiveConnector ?: throw BadRequest("TUM Live is not enabled")
+        val result =
+            runCatching {
+                val sealed = secretOf(user, Source.TUMLIVE) ?: throw NeedsReauth("TUM Live is not connected")
+                connector.watch(box.open(sealed, aad(user, Source.TUMLIVE)), slug, streamId)
+            }
+        val error = result.exceptionOrNull() ?: return result.getOrThrow()
+        if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+        if (error is NeedsReauth && secretOf(user, Source.TUMLIVE) != null) {
+            record(user, connector, error)
+        } else if (error !is NeedsReauth) {
+            log.warn("TUM Live watch failed for {}: {}", user, error.message)
+        }
+        throw SourceUnavailable(
+            if (error is NeedsReauth) error.message ?: "TUM Live session ended" else "TUM Live did not answer: ${error.message}",
+            reauth = error is NeedsReauth,
+            cause = error,
+        )
     }
 
     /** A renewed credential replaces the old one without touching the connector state. */

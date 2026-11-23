@@ -32,6 +32,14 @@ class CourseMatcherTest {
     }
 
     @Test
+    fun realArtemisAndTumLiveNames() {
+        // As the live servers spelled them on 2026-11-23.
+        assertEquals("course:CIT123001", match("Einführung in die Informatik und Programmierung 2026/27"))
+        assertEquals("course:IN0004", match("Einführung in die Rechnerarchitektur (WS26/27)"))
+        assertEquals("course:IN0015", match("Diskrete Strukturen (IN0015)"))
+    }
+
+    @Test
     fun examsAndLongNamesByName() {
         assertEquals("course:CIT123001", match("Einführung in die Informatik und das Programmieren"))
         assertEquals("course:IN0004", match("Rechnerarchitektur WiSe 26/27"))

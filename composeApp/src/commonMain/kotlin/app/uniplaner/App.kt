@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.client.BlobStore
 import app.uniplaner.ui.MainScreen
+import app.uniplaner.ui.PlayerScreen
 import app.uniplaner.ui.SignInScreen
 import app.uniplaner.ui.theme.AppTheme
 
@@ -29,7 +30,14 @@ fun App(model: AppModel) {
             when {
                 !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 session == null -> SignInScreen(model)
-                else -> MainScreen(model)
+                else -> {
+                    val playing by model.playing.collectAsState()
+                    // The player covers the main screen, which stays composed so its tab and scroll survive.
+                    Box(Modifier.fillMaxSize()) {
+                        MainScreen(model)
+                        playing?.let { id -> Surface(Modifier.fillMaxSize()) { PlayerScreen(model, id) } }
+                    }
+                }
             }
         }
     }

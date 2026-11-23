@@ -99,10 +99,21 @@ kotlin {
             implementation(libs.kotlinx.datetime)
         }
         commonMain { kotlin.srcDir(generateAppConfig) }
+        androidMain.dependencies {
+            // Recording player (TUM Live HLS).
+            implementation(libs.media3.exoplayer)
+            implementation(libs.media3.hls)
+            implementation(libs.media3.ui)
+        }
+        wasmJsMain.dependencies {
+            // HLS for browsers without native support (Chrome, Firefox); Safari plays it natively.
+            implementation(npm("hls.js", libs.versions.hlsjs.get()))
+        }
         val desktopMain by getting
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
-            // JavaFX WebView for the TUM login window (Artemis, TUM Live). Platform jars, so nothing downloads at runtime.
+            // JavaFX WebView for the TUM login window (Artemis, TUM Live) and JavaFX Media for the recording player.
+            // Platform jars, so nothing downloads at runtime.
             val javafxVersion = libs.versions.javafx.get()
             listOf("base", "graphics", "controls", "media", "web", "swing").forEach {
                 implementation("org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform")
@@ -114,12 +125,6 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "app.uniplaner.MainKt"
-        // JCEF (login window) reaches into AWT internals.
-        jvmArgs += listOf("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED", "--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED")
-        if (System.getProperty("os.name").contains("Mac")) {
-            jvmArgs +=
-                listOf("--add-opens", "java.desktop/sun.lwawt=ALL-UNNAMED", "--add-opens", "java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
-        }
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "UniPlaner"

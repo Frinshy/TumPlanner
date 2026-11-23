@@ -355,16 +355,26 @@ Done so far:
   `OIDCAuthenticationSuccessHandler`) and `live.rbg.tum.de/saml/out`. Both render TUM's Shibboleth page fine
   (checked 2026-11-23); passkeys don't work there, password plus 2FA does. Live TUM Live runs GoCast `v1.17.4`. The web app cannot read other sites' cookies, so it keeps the paste
   fallback and points to the apps. Paths and fields are checked against the source code (GoCast `dev`,
-  Artemis `10.7`), not yet against the live servers.
+  Artemis `10.7`) and, after the first real login on 2026-11-23, against the live servers.
+- Recording player (F4, first cut): tapping a recording opens it in the app. The server fetches signed stream URLs
+  with the stored session (`GET /v1/tumlive/watch/{slug}/{streamId}` → GoCast `/streams/{slug}/{id}/watch` and
+  `/sections`); clients stream straight from `edge.live.rbg.tum.de` (HLS, MPEG-TS H.264/AAC, signature in the query,
+  about 7 h, `Access-Control-Allow-Origin: *`). Players: Media3 ExoPlayer on Android, JavaFX Media on desktop (no new
+  dependency; checked with a real 1080p recording, seeking included), `<video>` plus hls.js on the web (native HLS
+  where the browser has it). Own controls: resume, ±10 s, speed 1–2× (remembered), chapters, view switch
+  (combined/slides/camera), "skip silence" from TUM Live's silence list, the lecturer's cut, keys Space/K, ←/→, J/L.
+  The position is saved every 15 s, on pause and on close as user field `position`, forwarded to TUM Live with
+  `PATCH /progress/{id}` like `watched`; past 90 % the recording counts as watched.
 - The server cannot run this login itself: TUM login would need the password and 2FA on our side, which TUM
   rules forbid. It stores the sessions encrypted, keeps Artemis' renewed cookie and flags expiry as `NEEDS_REAUTH`.
 
 Still to do in Phase 1:
 - First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
-- Check TUM Live and Artemis against the live servers (first real login through the window).
 - TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
-- Artemis lectures and lecture units (slides, completion); TUM Live playback in the app (F4).
+- Artemis lectures and lecture units (slides, completion).
+- Player extras: subtitles (`/streams/{slug}/{id}/subtitles/{lang}`, none offered yet for current courses),
+  bookmarks with notes, seek thumbnails; Android back button closes the player.
 
 ### Phase 2
 - Obsidian and GoodNotes connectors, F6 Notes, F7 Progress and grades, F8 Notifications, desktop installers.

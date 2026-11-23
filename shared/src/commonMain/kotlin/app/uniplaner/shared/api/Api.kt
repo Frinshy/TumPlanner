@@ -14,6 +14,14 @@ object Paths {
 
     /** POST [TumOnlineTokenRequest]: the server asks TUMonline for a token; the user then confirms it there. */
     const val TUMONLINE_TOKEN = "/v1/connectors/tumonline/token-request"
+
+    /** GET [Watch]: freshly signed stream URLs for one TUM Live recording. */
+    const val TUMLIVE_WATCH = "/v1/tumlive/watch/{slug}/{streamId}"
+
+    fun tumLiveWatch(
+        slug: String,
+        streamId: Long,
+    ) = "/v1/tumlive/watch/$slug/$streamId"
 }
 
 @Serializable
@@ -49,4 +57,43 @@ data class Problem(
     val status: Int,
     val detail: String? = null,
     val type: String = "about:blank",
+)
+
+/**
+ * What the player needs for one recording. Clients stream straight from TUM Live's edge; the URLs carry a
+ * signature that lasts about seven hours ([expiresAt]), so fetch a new one rather than storing it.
+ */
+@Serializable
+data class Watch(
+    val views: List<WatchView>,
+    /** The lecturer's cut, in seconds into the recording: play from here, stop at [endSec]. */
+    val startSec: Int? = null,
+    val endSec: Int? = null,
+    val durationSec: Int? = null,
+    /** Stretches without speech the player offers to skip. */
+    val silences: List<Span> = emptyList(),
+    val chapters: List<Chapter> = emptyList(),
+    /** TUM Live's saved position, 0 to 1. */
+    val progress: Double = 0.0,
+    val expiresAt: Long,
+)
+
+@Serializable
+data class WatchView(
+    val kind: Kind,
+    val url: String,
+) {
+    enum class Kind { COMBINED, PRESENTATION, CAMERA }
+}
+
+@Serializable
+data class Span(
+    val startSec: Int,
+    val endSec: Int,
+)
+
+@Serializable
+data class Chapter(
+    val title: String,
+    val startSec: Int,
 )

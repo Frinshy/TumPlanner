@@ -5,6 +5,7 @@ import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
 import app.uniplaner.shared.api.TumOnlineTokenRequest
+import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.sync.ChangesPage
@@ -65,6 +66,11 @@ class ServerApi(
     }
 
     suspend fun syncNow(source: Source): ConnectorInfo = call(HttpMethod.Post, connector(source) + "/sync", ConnectorInfo.serializer())
+
+    suspend fun tumLiveWatch(
+        slug: String,
+        streamId: Long,
+    ): Watch = call(HttpMethod.Get, Paths.tumLiveWatch(slug, streamId), Watch.serializer())
 
     private fun connector(source: Source) = "${Paths.CONNECTORS}/${source.name.lowercase()}"
 

@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -157,6 +158,12 @@ object UserFields {
      */
     const val WATCHED = "watched"
 
+    /**
+     * Lectures: where the user stopped, as a fraction of the recording from 0 to 1. Saved while playing in the app,
+     * forwarded to TUM Live like [WATCHED] and then cleared.
+     */
+    const val POSITION = "position"
+
     /** Long text: concurrent edits keep a conflict copy instead of last-write-wins (see `Conflicts`). */
     val TEXT = setOf(NOTES)
 }
@@ -187,6 +194,8 @@ fun SyncRecord.userBool(name: String): Boolean? = userField(name)?.jsonPrimitive
 fun SyncRecord.userLong(name: String): Long? = userField(name)?.jsonPrimitive?.longOrNull
 
 fun SyncRecord.userInt(name: String): Int? = userField(name)?.jsonPrimitive?.intOrNull
+
+fun SyncRecord.userDouble(name: String): Double? = userField(name)?.jsonPrimitive?.doubleOrNull
 
 /** A to-do item as the UI sees it: source data with user fields on top. */
 data class TaskView(
@@ -308,10 +317,21 @@ data class LectureView(
     val source: LectureSource,
     val watched: Boolean,
     val courseId: String? = null,
+    /** Fraction watched, 0 to 1: the app's own position until TUM Live has it, else TUM Live's. */
+    val progress: Double = source.progress,
 ) {
     /** Minutes still to watch. */
     val remainingMin: Int
-        get() = if (watched) 0 else (((source.durationSec ?: 0) * (1 - source.progress.coerceIn(0.0, 1.0))) / SECONDS_PER_MIN).toInt()
+        get() = if (watched) 0 else (((source.durationSec ?: 0) * (1 - progress.coerceIn(0.0, 1.0))) / SECONDS_PER_MIN).toInt()
+
+    /** TUM Live's `/w/{slug}/{streamId}` parts, needed to fetch the playable stream. */
+    val stream: Pair<String, Long>?
+        get() {
+            val parts = source.url?.substringAfter("/w/", "")?.split('/') ?: return null
+            val slug = parts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: return null
+            val streamId = parts.getOrNull(1)?.toLongOrNull() ?: return null
+            return slug to streamId
+        }
 }
 
 private const val SECONDS_PER_MIN = 60
@@ -319,7 +339,7 @@ private const val SECONDS_PER_MIN = 60
 fun SyncRecord.toLectureView(): LectureView? {
     if (user.deleted) return null
     val s = sourceAs(LectureSource.serializer())?.takeIf { !it.archived } ?: return null
-    return LectureView(id, s, userBool(UserFields.WATCHED) ?: s.watched, s.courseId)
+    return LectureView(id, s, userBool(UserFields.WATCHED) ?: s.watched, s.courseId, userDouble(UserFields.POSITION) ?: s.progress)
 }
 
 data class CourseView(

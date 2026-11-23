@@ -108,6 +108,7 @@ fun Application.module(s: Services) {
     install(StatusPages) {
         exception<BadRequest> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
         exception<BadRequestException> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
+        exception<SourceUnavailable> { call, e -> call.problem(e.status, e.message) }
         exception<Throwable> { call, e ->
             log.error("unhandled", e)
             call.problem(HttpStatusCode.InternalServerError, null)
@@ -153,6 +154,7 @@ fun Application.module(s: Services) {
             get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
             syncRoutes(s)
             connectorRoutes(s)
+            playerRoutes(s)
         }
     }
 }
@@ -196,6 +198,17 @@ private fun Route.connectorRoutes(s: Services) {
     }
 }
 
+private fun Route.playerRoutes(s: Services) {
+    get(Paths.TUMLIVE_WATCH) {
+        val slug = call.parameters["slug"]?.takeIf { SLUG.matches(it) } ?: throw BadRequest("bad course slug")
+        val streamId = call.parameters["streamId"]?.toLongOrNull() ?: throw BadRequest("bad stream id")
+        call.respond(s.connectors.tumLiveWatch(call.user().id, slug, streamId))
+    }
+}
+
+/** 409: log in to the source again; 502: the source failed. */
+private val SourceUnavailable.status get() = if (reauth) HttpStatusCode.Conflict else HttpStatusCode.BadGateway
+
 private fun ApplicationCall.user(): User = requireNotNull(principal<User>())
 
 private fun ApplicationCall.source(s: Services): Source =
@@ -214,6 +227,7 @@ private suspend fun ApplicationCall.problem(
 
 private val PROBLEM_JSON = ContentType.parse("application/problem+json")
 private const val AUTH = "supabase"
+private val SLUG = Regex("[A-Za-z0-9_-]{1,64}")
 private const val LEEWAY_S = 30L
 private const val DEFAULT_PAGE = 500
 private const val MAX_PAGE = 1000

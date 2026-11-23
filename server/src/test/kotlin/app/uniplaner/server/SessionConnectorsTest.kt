@@ -4,6 +4,9 @@ import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.SessionCookie
 import app.uniplaner.server.connectors.TumLiveConnector
+import app.uniplaner.shared.api.Chapter
+import app.uniplaner.shared.api.Span
+import app.uniplaner.shared.api.WatchView
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.LectureSource
 import app.uniplaner.shared.model.ModelJson
@@ -144,6 +147,53 @@ class SessionConnectorsTest {
         }
 
     @Test
+    fun tumLiveSendsThePlayerPositionBack(): Unit =
+        runBlocking {
+            val tl = TumLiveConnector(client { json("{}") }, now = { now })
+            val source = encodeSource(LectureSource.serializer(), LectureSource(Source.TUMLIVE, "VL 4", progress = 0.1))
+            val record =
+                SyncRecord(
+                    Collections.LECTURE,
+                    "tumlive:56790",
+                    source,
+                    RecordState(mapOf("position" to Reg(JsonPrimitive(0.5), Hlc(1, 0, "n")))),
+                )
+            assertEquals(setOf("tumlive:56790"), tl.writeBack(cookie(), listOf(record)))
+            assertEquals("""{"progress":0.5,"watched":false}""", (requests.single().body as TextContent).text)
+        }
+
+    @Test
+    fun tumLiveWatchGivesSignedViewsCutSilencesAndChapters() =
+        runBlocking {
+            val tl =
+                TumLiveConnector(
+                    client { req ->
+                        when (req.url.encodedPath) {
+                            "/api/v2/streams/era26w/75570/watch" -> json(WATCH)
+                            "/api/v2/streams/era26w/75570/sections" -> json(SECTIONS)
+                            else -> error("unexpected ${req.url}")
+                        }
+                    },
+                    now = { now },
+                )
+            val w = tl.watch(cookie(), "era26w", 75570)
+            assertEquals(listOf(WatchView.Kind.COMBINED), w.views.map { it.kind }, "unknown kinds are dropped")
+            assertTrue(
+                w.views
+                    .single()
+                    .url
+                    .endsWith("playlist.m3u8?jwt=fake"),
+            )
+            assertEquals(5784, w.durationSec)
+            assertEquals(60, w.startSec)
+            assertNull(w.endSec)
+            assertEquals(listOf(Span(0, 618), Span(5691, 5784)), w.silences)
+            assertEquals(listOf(Chapter("Intro", 0), Chapter("Caches", 3723)), w.chapters)
+            assertEquals(0.25, w.progress)
+            assertTrue(w.expiresAt > now)
+        }
+
+    @Test
     fun artemisMapsExercisesAndKeepsTheRenewedCookie() =
         runBlocking {
             val c = cookie()
@@ -185,6 +235,25 @@ class SessionConnectorsTest {
         }
 
     private companion object {
+        // Shaped like the live answer (GoCast v1.17.4, 2026-11-23), signature replaced.
+        val WATCH =
+            """
+            {"stream":{"id":75570,"name":"","displayName":"Lecture: Nov 20, 2026","duration":5784,"recording":true},
+             "course":{"id":2440,"slug":"era26w"},
+             "views":[{"kind":"WATCH_VIEW_KIND_COMBINED",
+                       "playlistUrl":"https://edge.live.rbg.tum.de/vod/75570/STREAM_VERSION_COMBINED/playlist.m3u8?jwt=fake",
+                       "sprite":{"fileId":1,"intervalSeconds":30}},
+                      {"kind":"WATCH_VIEW_KIND_SOMETHING_NEW","playlistUrl":"https://edge.live.rbg.tum.de/x.m3u8"}],
+             "startOffset":60,
+             "silences":[{"start":0,"end":618},{"start":5691,"end":5784}],
+             "progress":{"streamId":75570,"progress":0.25,"watched":false},
+             "viewer":{"signedIn":true},"subtitleLanguages":[]}
+            """.trimIndent()
+        val SECTIONS =
+            """
+            {"sections":[{"description":"Caches","startHours":1,"startMinutes":2,"startSeconds":3,"streamId":75570},
+                         {"description":"Intro","startHours":0,"startMinutes":0,"startSeconds":0,"streamId":75570}]}
+            """.trimIndent()
         val STREAM =
             """
             {"id":56789,"name":"VL 3","description":"","courseId":1234,"start":"2025-10-28T09:15:00Z","end":"2025-10-28T10:45:00Z",

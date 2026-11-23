@@ -1,5 +1,7 @@
 package app.uniplaner.data
 
+import app.uniplaner.shared.api.Watch
+import app.uniplaner.shared.client.ApiError
 import app.uniplaner.shared.client.AuthClient
 import app.uniplaner.shared.client.AuthError
 import app.uniplaner.shared.client.BlobStore
@@ -101,6 +103,11 @@ class AppModel(
 
     /** Recordings (TUM Live), oldest first. */
     val lectures: StateFlow<List<LectureView>> = _lectures.asStateFlow()
+    private val _playing = MutableStateFlow<String?>(null)
+
+    /** Id of the recording open in the player, if any. */
+    val playing: StateFlow<String?> = _playing.asStateFlow()
+    private val watchCache = mutableMapOf<String, Watch>()
     private val _connectors = MutableStateFlow(emptyList<ConnectorStatus>())
     val connectors: StateFlow<List<ConnectorStatus>> = _connectors.asStateFlow()
     private val _sync = MutableStateFlow(SyncStatus())
@@ -138,6 +145,7 @@ class AppModel(
     /** Local data belongs to one account. Signing in as someone else starts from an empty store. */
     private suspend fun claim(s: Session) {
         if (blobs.read(OWNER) != s.userId) {
+            watchCache.clear()
             store.clear()
             blobs.write(OWNER, s.userId)
             refresh()
@@ -148,6 +156,8 @@ class AppModel(
     fun signOut() =
         launchCatching {
             auth.signOut()
+            _playing.value = null
+            watchCache.clear()
             // Unsent edits are lost here; the next account must not see this one's data.
             store.clear()
             refresh()
@@ -220,6 +230,52 @@ class AppModel(
         lecture: LectureView,
         watched: Boolean,
     ) = edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+
+    fun openPlayer(lecture: LectureView) {
+        _playing.value = lecture.id
+    }
+
+    fun closePlayer() {
+        _playing.value = null
+    }
+
+    /**
+     * Signed stream URLs, fetched through the server (it holds the TUM Live session). Reused until shortly
+     * before the signature runs out. A 409 means the session ended; the next sync shows that on Connections.
+     */
+    suspend fun watch(lecture: LectureView): Watch {
+        watchCache[lecture.id]?.takeIf { it.expiresAt > now() + WATCH_MARGIN_MS }?.let { return it }
+        val (slug, streamId) = lecture.stream ?: error("This recording has no TUM Live link")
+        return try {
+            api.tumLiveWatch(slug, streamId).also { watchCache[lecture.id] = it }
+        } catch (e: ApiError) {
+            if (e.status == HTTP_CONFLICT) requestSync()
+            throw e
+        }
+    }
+
+    /**
+     * Saves where playback stopped, as a fraction of the recording. Works offline; the server forwards it to
+     * TUM Live on its next run. Near the end the recording also counts as watched.
+     */
+    fun savePosition(
+        lecture: LectureView,
+        fraction: Double,
+    ) {
+        val f = fraction.coerceIn(0.0, 1.0)
+        val set =
+            buildMap {
+                put(UserFields.POSITION, JsonPrimitive(f))
+                if (f >= WATCHED_AT && !lecture.watched) put(UserFields.WATCHED, JsonPrimitive(true))
+            }
+        edit(lecture.id, Edit(set = set), Collections.LECTURE)
+    }
+
+    suspend fun playerRate(): Float = blobs.read(RATE)?.toFloatOrNull() ?: 1f
+
+    fun setPlayerRate(rate: Float) {
+        scope.launch { blobs.write(RATE, rate.toString()) }
+    }
 
     /** Minutes of work; null clears it. */
     fun setEstimate(
@@ -451,6 +507,12 @@ class AppModel(
         const val DEBOUNCE_MS = 800L
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"
+        const val RATE = "player-rate.txt"
+        const val WATCH_MARGIN_MS = 10 * 60_000L
+        const val HTTP_CONFLICT = 409
+
+        /** Playback past this fraction marks the recording watched (the closing minutes are often empty). */
+        const val WATCHED_AT = 0.9
         const val DEVICE_ID_LEN = 12
         val CONNECTABLE = listOf(Source.TUMONLINE, Source.MOODLE, Source.ARTEMIS, Source.TUMLIVE)
 
