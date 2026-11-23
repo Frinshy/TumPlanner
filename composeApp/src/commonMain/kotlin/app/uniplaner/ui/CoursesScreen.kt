@@ -122,6 +122,7 @@ private fun CourseDetail(
 ) {
     val uri = LocalUriHandler.current
     val lectures by model.lectures.collectAsState()
+    val units by model.units.collectAsState()
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -152,6 +153,21 @@ private fun CourseDetail(
             item { Section("Recordings") }
             item { Empty(if (backlog.isEmpty()) "All ${recordings.size} watched." else "Not watched yet: ${backlog.backlogText()}") }
             items(backlog, key = { it.id }) { LectureRow(model, it, listOf(c)) }
+        }
+        val material = units.filter { it.courseId == c.id }
+        if (material.isNotEmpty()) {
+            item { Section("Lecture material (Artemis)") }
+            material.byLecture().forEach { (title, list) ->
+                item(key = "lecture-${list.first().source.lectureId}") {
+                    val done = list.count { it.completed }
+                    Text(
+                        "$title · $done of ${list.size} done",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                    )
+                }
+                items(list, key = { it.id }) { UnitRow(model, it) }
+            }
         }
     }
 }

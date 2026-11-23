@@ -365,6 +365,13 @@ Done so far:
   (combined/slides/camera), "skip silence" from TUM Live's silence list, the lecturer's cut, keys Space/K, ←/→, J/L.
   The position is saved every 15 s, on pause and on close as user field `position`, forwarded to TUM Live with
   `PATCH /progress/{id}` like `watched`; past 90 % the recording counts as watched.
+- Artemis lectures (F3/F4): the Artemis sync also reads `lectures-for-overview` and each lecture's `details` and emits
+  one `unit` record per released unit (slides, text, link; exercise units are already tasks), with Artemis'
+  `completed` mark. Ticking it in the app is forwarded with `POST …/lecture-units/{id}/completion` and then cleared.
+  Slides are the student PDF (`/api/core/files/attachments/attachment-video-units/{id}/student/…`, checked live);
+  the app asks the server for a 10-minute link (`POST /v1/artemis/units/{id}/link` → `GET /v1/files/{token}`, no
+  login, token in memory only) and opens it in the system PDF viewer or browser. Courses lists units per lecture;
+  the player shows the slides of the lecture week the recording falls in.
 - The server cannot run this login itself: TUM login would need the password and 2FA on our side, which TUM
   rules forbid. It stores the sessions encrypted, keeps Artemis' renewed cookie and flags expiry as `NEEDS_REAUTH`.
 
@@ -372,7 +379,6 @@ Still to do in Phase 1:
 - First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
 - TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
-- Artemis lectures and lecture units (slides, completion).
 - Player extras: subtitles (`/streams/{slug}/{id}/subtitles/{lang}`, none offered yet for current courses),
   bookmarks with notes, seek thumbnails; Android back button closes the player.
 

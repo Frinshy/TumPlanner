@@ -62,6 +62,7 @@ import app.uniplaner.data.AppModel
 import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.api.WatchView
 import app.uniplaner.shared.model.LectureView
+import app.uniplaner.shared.model.slidesFor
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -320,6 +321,12 @@ private fun PlayerBody(
                 Checkbox(checked = lecture.watched, onCheckedChange = { model.setWatched(lecture, it) })
                 Text("Watched", Modifier.weight(1f))
                 lecture.source.url?.let { TextButton(onClick = { uri.openUri(it) }) { Text("Open in TUM Live") } }
+            }
+            val units by model.units.collectAsState()
+            val slides = units.slidesFor(lecture.courseId, lecture.source.start)
+            if (slides.isNotEmpty()) {
+                Text("Slides for this lecture", style = MaterialTheme.typography.titleSmall)
+                slides.forEach { UnitRow(model, it) }
             }
             if (w.chapters.isNotEmpty()) {
                 Text("Chapters", style = MaterialTheme.typography.titleSmall)

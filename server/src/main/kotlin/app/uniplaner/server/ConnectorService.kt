@@ -1,5 +1,6 @@
 package app.uniplaner.server
 
+import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.Pending
@@ -32,6 +33,10 @@ class SourceUnavailable(
     val reauth: Boolean,
     cause: Throwable? = null,
 ) : Exception(message, cause)
+
+class NotFound(
+    msg: String,
+) : Exception(msg)
 
 class BadRequest(
     msg: String,
@@ -209,6 +214,21 @@ class ConnectorService(
             reauth = error is NeedsReauth,
             cause = error,
         )
+    }
+
+    /** The PDF of an Artemis slides unit, fetched with the user's session. */
+    @Suppress("ThrowsCount")
+    suspend fun artemisUnitFile(
+        user: UUID,
+        unitId: Long,
+    ): ByteArray {
+        val connector = bySource[Source.ARTEMIS] as? ArtemisConnector ?: throw BadRequest("Artemis is not enabled")
+        val sealed = secretOf(user, Source.ARTEMIS) ?: throw SourceUnavailable("Artemis is not connected", reauth = true)
+        val result = runCatching { connector.unitFile(box.open(sealed, aad(user, Source.ARTEMIS)), unitId) }
+        val error = result.exceptionOrNull() ?: return result.getOrThrow()
+        if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+        if (error is NeedsReauth) record(user, connector, error)
+        throw SourceUnavailable(error.message ?: "Artemis did not answer", reauth = error is NeedsReauth, cause = error)
     }
 
     /** A renewed credential replaces the old one without touching the connector state. */

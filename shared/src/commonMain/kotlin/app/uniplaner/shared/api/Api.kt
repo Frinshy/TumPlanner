@@ -15,6 +15,14 @@ object Paths {
     /** POST [TumOnlineTokenRequest]: the server asks TUMonline for a token; the user then confirms it there. */
     const val TUMONLINE_TOKEN = "/v1/connectors/tumonline/token-request"
 
+    /** POST → [FileLink]: a short-lived link to an Artemis unit's PDF, fetched through the server. */
+    const val ARTEMIS_UNIT_LINK = "/v1/artemis/units/{unitId}/link"
+
+    fun artemisUnitLink(unitId: Long) = "/v1/artemis/units/$unitId/link"
+
+    /** GET, no login: the file behind a [FileLink]. The token in the path is the credential. */
+    const val FILE = "/v1/files/{token}"
+
     /** GET [Watch]: freshly signed stream URLs for one TUM Live recording. */
     const val TUMLIVE_WATCH = "/v1/tumlive/watch/{slug}/{streamId}"
 
@@ -96,4 +104,11 @@ data class Span(
 data class Chapter(
     val title: String,
     val startSec: Int,
+)
+
+/** [url] works without login for a few minutes, so the system browser or PDF viewer can open it. */
+@Serializable
+data class FileLink(
+    val url: String,
+    val expiresAt: Long,
 )
