@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,8 +41,19 @@ private fun Source.howTo(): String =
         Source.TUMONLINE ->
             "Paste a TUMonline token, or the iCal link from My calendar, then Publish (Veröffentlichen) " +
                 "(https://campus.tum.de/tumonline/...)."
+        Source.TUMLIVE ->
+            "Log in at https://live.rbg.tum.de in your browser. Open the developer tools (F12), then Application (Chrome) " +
+                "or Storage (Firefox), then Cookies, then live.rbg.tum.de, and copy the value of \"jwt\". " +
+                "It lasts 7 days; after that you paste a new one."
+        Source.ARTEMIS ->
+            "Log in at https://artemis.tum.de in your browser, with \"Remember me\" or a passkey for a longer session. " +
+                "Open the developer tools (F12), then Application (Chrome) or Storage (Firefox), then Cookies, " +
+                "then artemis.tum.de, and copy the value of \"jwt\". Artemis renews it while UniPlaner uses it."
         else -> ""
     }
+
+/** Sources whose secret is a pasted browser session cookie. */
+private val Source.usesCookie get() = this == Source.TUMLIVE || this == Source.ARTEMIS
 
 @Composable
 fun ConnectorsScreen(
@@ -50,9 +63,24 @@ fun ConnectorsScreen(
     val connectors by model.connectors.collectAsState()
     val session by model.session.collectAsState()
     val sync by model.sync.collectAsState()
+    var login by remember { mutableStateOf<List<LoginSite>?>(null) }
+    login?.let { sites ->
+        SessionLoginFlow(model, sites, onClose = { login = null })
+        return
+    }
+    // Sites whose session is missing or dead: one login run connects them all.
+    val needLogin =
+        LoginSite.entries.filter { site ->
+            connectors.firstOrNull { it.source == site.source }?.state.let {
+                it == null || it == ConnectorState.NOT_CONNECTED || it == ConnectorState.NEEDS_REAUTH
+            }
+        }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (embeddedLoginSupported && needLogin.isNotEmpty()) {
+            item { TumLoginCard(needLogin) { login = needLogin } }
+        }
         item { Section("Sources") }
-        items(connectors, key = { it.source.name }) { ConnectorCard(model, it) }
+        items(connectors, key = { it.source.name }) { c -> ConnectorCard(model, c) { site -> login = listOf(site) } }
         item { Section("Account") }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -71,11 +99,36 @@ fun ConnectorsScreen(
     }
 }
 
+/** One login window for every TUM-login site that needs it. */
+@Composable
+private fun TumLoginCard(
+    sites: List<LoginSite>,
+    onStart: () -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val names = sites.joinToString(" and ") { it.source.label }
+            Text("Connect $names", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Log in with TUM login in a window here. You type your password on TUM's own page; " +
+                    "UniPlaner only keeps the session it gets afterwards.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = onStart) { Text("Log in with TUM") }
+        }
+    }
+}
+
 @Composable
 private fun ConnectorCard(
     model: AppModel,
     c: ConnectorStatus,
+    onLogin: (LoginSite) -> Unit,
 ) {
+    val site = LoginSite.entries.firstOrNull { it.source == c.source }?.takeIf { embeddedLoginSupported }
     var url by rememberSaveable(c.source) { mutableStateOf("") }
     var editing by rememberSaveable(c.source) { mutableStateOf(false) }
     val connected = c.state != ConnectorState.NOT_CONNECTED
@@ -92,12 +145,29 @@ private fun ConnectorCard(
             if (tumOnlineToken && (!connected || c.state == ConnectorState.NEEDS_REAUTH)) {
                 TokenRequest(model)
                 TextButton(onClick = { editing = true }) { Text("Use a token or iCal link instead") }
+            } else if (site != null && !editing && (!connected || c.state == ConnectorState.NEEDS_REAUTH)) {
+                Button(onClick = { onLogin(site) }) { Text("Log in with TUM") }
+                TextButton(onClick = { editing = true }) { Text("Paste a cookie instead") }
             } else if (!connected || editing || c.state == ConnectorState.NEEDS_REAUTH) {
                 Text(c.source.howTo(), style = MaterialTheme.typography.bodySmall)
+                if (c.source.usesCookie && !embeddedLoginSupported) {
+                    Text(
+                        "Easier: use \"Log in with TUM\" in the UniPlaner desktop or Android app. The web app then uses that connection too.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text(if (c.source == Source.TUMONLINE) "Token or calendar URL" else "Calendar URL") },
+                    label = {
+                        Text(
+                            when {
+                                c.source == Source.TUMONLINE -> "Token or calendar URL"
+                                c.source.usesCookie -> "Session cookie (jwt)"
+                                else -> "Calendar URL"
+                            },
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -117,7 +187,17 @@ private fun ConnectorCard(
             if (connected) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { model.syncConnector(c.source) }) { Text("Sync now") }
-                    TextButton(onClick = { editing = !editing }) { Text(if (editing) "Cancel" else "Change URL") }
+                    TextButton(onClick = { editing = !editing }) {
+                        Text(
+                            if (editing) {
+                                "Cancel"
+                            } else if (c.source.usesCookie) {
+                                "New cookie"
+                            } else {
+                                "Change URL"
+                            },
+                        )
+                    }
                     TextButton(onClick = { model.disconnect(c.source) }) { Text("Disconnect") }
                 }
             }

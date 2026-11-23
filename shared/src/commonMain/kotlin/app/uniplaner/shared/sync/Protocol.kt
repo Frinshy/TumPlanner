@@ -26,13 +26,17 @@ data class RecordKey(
     val id: String,
 )
 
-/** A user edit. [id] is unique per mutation and makes pushes idempotent. */
+/**
+ * A user edit. [id] is unique per mutation and makes pushes idempotent.
+ * [bases]: per set field, the stamp of the value the editor saw. Lets the server spot concurrent text edits ([Conflicts]).
+ */
 @Serializable
 data class Mutation(
     val id: String,
     val collection: String,
     val recordId: String,
     val patch: RecordState,
+    val bases: Map<String, Hlc> = emptyMap(),
 ) {
     val key: RecordKey get() = RecordKey(collection, recordId)
 }
@@ -92,7 +96,7 @@ object SyncLimits {
             !COLLECTION.matches(m.collection) -> "bad collection"
             m.recordId.isEmpty() || m.recordId.length > MAX_ID -> "bad record id"
             m.id.isEmpty() || m.id.length > MAX_ID -> "bad mutation id"
-            m.patch.fields.size > MAX_FIELDS -> "too many fields"
+            m.patch.fields.size > MAX_FIELDS || m.bases.size > MAX_FIELDS -> "too many fields"
             m.patch.fields.keys
                 .any { !FIELD.matches(it) } -> "bad field name"
             m.patch.fields.values

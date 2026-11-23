@@ -77,7 +77,7 @@ class ConnectorService(
     ): ConnectorInfo {
         val connector = bySource[source] ?: throw BadRequest("unsupported source $source")
         connector.validate(secret)?.let { throw BadRequest(it) }
-        store(user, source, secret.trim())
+        store(user, source, connector.normalize(secret))
         run(user, source)
         return list(user).first { it.source == source }
     }
@@ -146,13 +146,47 @@ class ConnectorService(
         val sealed = secretOf(user, source) ?: return
         val outcome =
             runCatching {
-                val out = connector.sync(box.open(sealed, aad(user, source)))
+                val secret = box.open(sealed, aad(user, source))
+                writeBack(user, connector, secret)
+                val out = connector.sync(secret)
+                out.secret?.takeIf { it != secret }?.let { updateSecret(user, source, it) }
                 out.collections.forEach { (collection, records) ->
-                    sync.replaceSource(user, collection, source.name, records)
+                    sync.replaceSource(user, collection, source.name, records, allowEmpty = collection in out.mayBeEmpty)
                 }
             }
         outcome.exceptionOrNull()?.let { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
         record(user, connector, outcome.exceptionOrNull())
+    }
+
+    /** Forwards user edits (e.g. "watched") to the source, then clears them so the source's answer counts again. */
+    private suspend fun writeBack(
+        user: UUID,
+        connector: Connector,
+        secret: String,
+    ) {
+        for ((collection, fields) in connector.writeBack) {
+            val edited = sync.withUserFields(user, collection, connector.source.name, fields)
+            if (edited.isEmpty()) continue
+            val done = connector.writeBack(secret, edited)
+            sync.clearUserFields(user, edited.filter { it.id in done }, fields)
+        }
+    }
+
+    /** A renewed credential replaces the old one without touching the connector state. */
+    private fun updateSecret(
+        user: UUID,
+        source: Source,
+        secret: String,
+    ) {
+        val sealed = box.seal(secret, aad(user, source))
+        db.tx { c ->
+            c.prepareStatement("UPDATE app.connector SET secret = ? WHERE user_id = ? AND source = ?").use {
+                it.setBytes(1, sealed)
+                it.setObject(2, user)
+                it.setString(3, source.name)
+                it.executeUpdate()
+            }
+        }
     }
 
     /** Runs every connector whose `next_run_at` has passed, one at a time. */

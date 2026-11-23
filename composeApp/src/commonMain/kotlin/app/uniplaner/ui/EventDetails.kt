@@ -21,15 +21,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
+import app.uniplaner.data.EventDraft
+import app.uniplaner.data.label
+import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.navigaTumUrl
 import app.uniplaner.shared.model.rooms
 
-/** Details of one session: rooms with NavigaTUM links, links out, and hiding (this one, the series, the course). */
+/**
+ * Details of one session: rooms with NavigaTUM links, links out, notes, and hiding (this one, the series, the course).
+ * Own events get edit and delete instead of hiding.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventDetailsSheet(
@@ -49,6 +58,7 @@ fun EventDetailsSheet(
     val s = e.source
     val course = courses.firstOrNull { it.id == e.courseId }
     val uri = LocalUriHandler.current
+    var editing by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -66,16 +76,33 @@ fun EventDetailsSheet(
                 ) { Text(name) }
             }
             s.url?.let { url ->
-                TextButton(onClick = { uri.openUri(url) }, Modifier.padding(horizontal = 12.dp)) { Text("Open in TUMonline") }
+                TextButton(onClick = { uri.openUri(url) }, Modifier.padding(horizontal = 12.dp)) { Text("Open in ${s.origin.label}") }
             }
+            NotesField(
+                model,
+                e.id,
+                Collections.EVENT,
+                e.notes,
+                e.notesStamp,
+                e.noteConflicts,
+                Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            HideButton(if (e.hidden) "Show this session" else "Hide this session") { model.setHidden(e, !e.hidden) }
-            val kind =
-                s.kind.label
-                    ?.lowercase()
-                    ?.let { "${it}s" } ?: "sessions"
-            HideButton(if (e.seriesHidden) "Show all $kind of ${s.title}" else "Hide all $kind of ${s.title}") {
-                model.setSeriesHidden(e.series, !e.seriesHidden)
+            if (e.own) {
+                HideButton("Edit") { editing = true }
+                HideButton("Delete") {
+                    model.deleteEvent(e)
+                    onDismiss()
+                }
+            } else {
+                HideButton(if (e.hidden) "Show this session" else "Hide this session") { model.setHidden(e, !e.hidden) }
+                val kind =
+                    s.kind.label
+                        ?.lowercase()
+                        ?.let { "${it}s" } ?: "sessions"
+                HideButton(if (e.seriesHidden) "Show all $kind of ${s.title}" else "Hide all $kind of ${s.title}") {
+                    model.setSeriesHidden(e.series, !e.seriesHidden)
+                }
             }
             course?.let { c ->
                 HideButton(if (c.hidden) "Show ${c.title} in the calendar" else "Hide ${c.title} in the calendar") {
@@ -83,6 +110,17 @@ fun EventDetailsSheet(
                 }
             }
         }
+    }
+    if (editing) {
+        EventEditorDialog(
+            EventDraft(s.title, s.start, s.end, s.allDay, s.location.orEmpty()),
+            Fmt.local(s.start).date,
+            onSave = {
+                model.saveEvent(e.id, it)
+                editing = false
+            },
+            onDismiss = { editing = false },
+        )
     }
 }
 

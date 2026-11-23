@@ -1,6 +1,8 @@
 package app.uniplaner.server
 
+import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.MoodleIcalConnector
+import app.uniplaner.server.connectors.TumLiveConnector
 import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.Me
@@ -80,7 +82,12 @@ fun main() {
         }
     val sync = SyncRepository(db)
     val connectors =
-        ConnectorService(db, sync, SecretBox(config.encryptionKey), listOf(MoodleIcalConnector(http), TumOnlineConnector(http)))
+        ConnectorService(
+            db,
+            sync,
+            SecretBox(config.encryptionKey),
+            listOf(MoodleIcalConnector(http), TumOnlineConnector(http), TumLiveConnector(http), ArtemisConnector(http)),
+        )
     val jwks =
         JwkProviderBuilder(URI(config.jwksUrl).toURL())
             .cached(JWKS_CACHE_SIZE, JWKS_CACHE_HOURS, TimeUnit.HOURS)

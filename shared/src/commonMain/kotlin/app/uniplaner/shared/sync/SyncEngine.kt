@@ -46,6 +46,8 @@ data class Edit(
     val set: Map<String, JsonElement> = emptyMap(),
     val addTags: Set<String> = emptySet(),
     val removeTags: Set<String> = emptySet(),
+    /** Stamps the editor started from, when it differs from the current one (text edited while a sync came in). */
+    val bases: Map<String, Hlc> = emptyMap(),
 )
 
 sealed interface SyncResult {
@@ -98,7 +100,11 @@ class SyncEngine(
                     tagAdds = adds,
                     tagRemoves = removes,
                 )
-            val m = Mutation(mutationId, collection, recordId, patch)
+            val bases =
+                edit.set.keys
+                    .mapNotNull { k -> current.fields[k]?.let { k to it.hlc } }
+                    .toMap() + edit.bases
+            val m = Mutation(mutationId, collection, recordId, patch, bases)
             store.enqueue(m)
             store.saveClock(c.last)
             m

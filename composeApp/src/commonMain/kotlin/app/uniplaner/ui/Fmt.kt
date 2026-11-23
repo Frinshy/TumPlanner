@@ -3,8 +3,10 @@ package app.uniplaner.ui
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -53,6 +55,35 @@ object Fmt {
             else -> "${-min / HOUR_MIN} h ago"
         }
     }
+
+    /** [day] at [minutes] after local midnight, as epoch ms. */
+    fun at(
+        day: LocalDate,
+        minutes: Int,
+    ): Long = LocalDateTime(day, LocalTime(minutes / HOUR_MIN.toInt(), minutes % HOUR_MIN.toInt())).toInstant(zone).toEpochMilliseconds()
+
+    /** Minutes after local midnight. */
+    fun minuteOfDay(ms: Long): Int = local(ms).let { it.hour * HOUR_MIN.toInt() + it.minute }
+
+    /** "9", "9:30", "09.30" or "0930" to minutes after midnight; null if it is not a time. */
+    fun parseTime(text: String): Int? {
+        val m = TIME.matchEntire(text.trim()) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].ifEmpty { "0" }.toInt()
+        return if (h < HOURS && min < HOUR_MIN) h * HOUR_MIN.toInt() + min else null
+    }
+
+    fun clock(minutes: Int): String = "${two(minutes / HOUR_MIN.toInt())}:${two(minutes % HOUR_MIN.toInt())}"
+
+    /** "30 min", "1 h", "1 h 30 min". */
+    fun duration(minutes: Int): String {
+        val h = minutes / HOUR_MIN.toInt()
+        val m = minutes % HOUR_MIN.toInt()
+        return listOfNotNull(h.takeIf { it > 0 }?.let { "$it h" }, m.takeIf { it > 0 || h == 0 }?.let { "$it min" }).joinToString(" ")
+    }
+
+    private val TIME = Regex("([01]?\\d|2[0-3])(?:[:.]?([0-5]\\d))?")
+    private const val HOURS = 24
 
     private fun two(n: Int) = n.toString().padStart(2, '0')
 

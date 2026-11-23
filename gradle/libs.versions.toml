@@ -17,6 +17,7 @@ coroutines = "1.11.0"
 datetime = "0.8.0"
 hikari = "7.1.0"
 compose-icons = "1.7.3"
+javafx = "21.0.13.1"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

@@ -11,6 +11,17 @@ plugins {
 
 val webPort = 8081
 
+/** JavaFX ships per-OS jars; desktop builds are made on the OS they target. */
+val javafxPlatform: String =
+    System.getProperty("os.name").lowercase().let { os ->
+        val arm = System.getProperty("os.arch").let { it == "aarch64" || it == "arm64" }
+        when {
+            "win" in os -> "win"
+            "mac" in os -> if (arm) "mac-aarch64" else "mac"
+            else -> if (arm) "linux-aarch64" else "linux"
+        }
+    }
+
 /**
  * Client settings baked into the app at build time. Taken from the environment, else from the root `.env`.
  * Only public values belong here: the Supabase publishable key is meant to ship in clients.
@@ -91,6 +102,11 @@ kotlin {
         val desktopMain by getting
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
+            // JavaFX WebView for the TUM login window (Artemis, TUM Live). Platform jars, so nothing downloads at runtime.
+            val javafxVersion = libs.versions.javafx.get()
+            listOf("base", "graphics", "controls", "media", "web", "swing").forEach {
+                implementation("org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform")
+            }
         }
     }
 }
@@ -98,6 +114,12 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "app.uniplaner.MainKt"
+        // JCEF (login window) reaches into AWT internals.
+        jvmArgs += listOf("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED", "--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED")
+        if (System.getProperty("os.name").contains("Mac")) {
+            jvmArgs +=
+                listOf("--add-opens", "java.desktop/sun.lwawt=ALL-UNNAMED", "--add-opens", "java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
+        }
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "UniPlaner"

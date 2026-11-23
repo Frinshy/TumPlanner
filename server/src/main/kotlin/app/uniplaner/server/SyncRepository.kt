@@ -1,15 +1,20 @@
 package app.uniplaner.server
 
 import app.uniplaner.shared.model.ModelJson
+import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.sync.ChangesPage
+import app.uniplaner.shared.sync.Conflicts
+import app.uniplaner.shared.sync.Hlc
 import app.uniplaner.shared.sync.Mutation
 import app.uniplaner.shared.sync.PushResponse
 import app.uniplaner.shared.sync.RecordKey
 import app.uniplaner.shared.sync.RecordState
+import app.uniplaner.shared.sync.Reg
 import app.uniplaner.shared.sync.Rejection
 import app.uniplaner.shared.sync.SyncLimits
 import app.uniplaner.shared.sync.SyncRecord
 import app.uniplaner.shared.sync.merge
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.sql.Connection
@@ -24,6 +29,8 @@ import javax.sql.DataSource
 class SyncRepository(
     private val db: DataSource,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Long text fields that get conflict copies instead of plain last-write-wins. */
+    private val textFields: Set<String> = UserFields.TEXT,
 ) {
     fun ensureUser(
         id: UUID,
@@ -58,7 +65,7 @@ class SyncRepository(
                         acked += m.id
                         val old = load(c, user, m.key)
                         val before = old?.user ?: RecordState()
-                        val merged = merge(before, m.patch)
+                        val merged = merge(before, Conflicts.patch(before, m, textFields))
                         if (merged != before) {
                             seq++
                             upsert(c, user, (old ?: SyncRecord(m.collection, m.recordId)).copy(user = merged, seq = seq))
@@ -80,13 +87,16 @@ class SyncRepository(
         collection: String,
         scope: String,
         records: Map<String, JsonObject>,
+        allowEmpty: Boolean = false,
     ): Int =
         db.tx { c ->
             var seq = lockUser(c, user)
             val existing = sourcesOf(c, user, collection, scope)
             val active = existing.count { it.value["archived"] != JsonPrimitive(true) }
             // A sync that suddenly returns nothing is far more likely a broken source than a real wipe.
-            check(records.isNotEmpty() || active < EMPTY_GUARD) { "source returned no $collection records; keeping $active existing" }
+            check(records.isNotEmpty() || allowEmpty || active < EMPTY_GUARD) {
+                "source returned no $collection records; keeping $active existing"
+            }
             val archived =
                 existing.filterKeys { it !in records }.filterValues { it["archived"] != JsonPrimitive(true) }.mapValues {
                     JsonObject(it.value + ("archived" to JsonPrimitive(true)))
@@ -118,6 +128,65 @@ class SyncRepository(
                 upsert(c, user, old.copy(source = source, seq = seq))
                 saveSeq(c, user, seq)
             }
+        }
+    }
+
+    /** Records of [collection] from connector [scope] where the user set any of [fields] to a non-null value. */
+    fun withUserFields(
+        user: UUID,
+        collection: String,
+        scope: String,
+        fields: Set<String>,
+    ): List<SyncRecord> =
+        db.tx { c ->
+            c
+                .prepareStatement(
+                    "SELECT collection, id, source, user_state, seq FROM app.record " +
+                        "WHERE user_id = ? AND collection = ? AND source->>'origin' = ?",
+                ).use { st ->
+                    st.setObject(1, user)
+                    st.setString(2, collection)
+                    st.setString(3, scope)
+                    st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toRecord()) } }
+                }.filter { r ->
+                    fields.any { f ->
+                        r.user.fields[f]
+                            ?.value
+                            .let { it != null && it !is JsonNull }
+                    }
+                }
+        }
+
+    /**
+     * Server-side user edit: sets [fields] of each record in [seen] to null, but only where the field still carries
+     * the stamp seen then, so an edit the user made meanwhile survives. The new stamp beats the old one.
+     */
+    fun clearUserFields(
+        user: UUID,
+        seen: List<SyncRecord>,
+        fields: Set<String>,
+    ) {
+        if (seen.isEmpty()) return
+        db.tx { c ->
+            var seq = lockUser(c, user)
+            for (r in seen) {
+                val cur = load(c, user, r.key)
+                val clear =
+                    fields
+                        .mapNotNull { f ->
+                            cur
+                                ?.user
+                                ?.fields
+                                ?.get(f)
+                                ?.takeIf { it == r.user.fields[f] }
+                                ?.let { f to it }
+                        }.associate { (f, reg) -> f to Reg(JsonNull, Hlc(maxOf(now(), reg.hlc.wall + 1), 0, SERVER_NODE)) }
+                if (cur != null && clear.isNotEmpty()) {
+                    seq++
+                    upsert(c, user, cur.copy(user = merge(cur.user, RecordState(clear)), seq = seq))
+                }
+            }
+            saveSeq(c, user, seq)
         }
     }
 
@@ -259,5 +328,6 @@ class SyncRepository(
 
     private companion object {
         const val EMPTY_GUARD = 3
+        const val SERVER_NODE = "server"
     }
 }

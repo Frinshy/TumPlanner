@@ -11,13 +11,16 @@ import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.sync.ChangesPage
+import app.uniplaner.shared.sync.Conflicts
 import app.uniplaner.shared.sync.Edit
+import app.uniplaner.shared.sync.Hlc
 import app.uniplaner.shared.sync.MemorySyncStore
 import app.uniplaner.shared.sync.Mutation
 import app.uniplaner.shared.sync.PushRequest
 import app.uniplaner.shared.sync.PushResponse
 import app.uniplaner.shared.sync.RecordKey
 import app.uniplaner.shared.sync.RecordState
+import app.uniplaner.shared.sync.Reg
 import app.uniplaner.shared.sync.SyncApi
 import app.uniplaner.shared.sync.SyncEngine
 import app.uniplaner.shared.sync.SyncResult
@@ -41,6 +44,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -254,16 +258,70 @@ class ApiTest {
         }
     }
 
+    @Test
+    fun writeBackClearsForwardedFieldsAndRotatedSecretIsKept() =
+        runBlocking {
+            sync.ensureUser(me, "me@example.com")
+            fake.output = mapOf("t1" to buildJsonObject { put("origin", "MOODLE") })
+            connectors.connect(me, Source.MOODLE, "ok")
+            val watched = Reg(JsonPrimitive(true), Hlc(5, 0, "n"))
+            sync.push(me, listOf(Mutation("w1", "task", "t1", RecordState(mapOf("watched" to watched)))))
+            fake.rotate = "ok2"
+            connectors.run(me, Source.MOODLE)
+            assertEquals(listOf("t1"), fake.forwarded)
+            val r = sync.changes(me, 0, 100).records.single { it.id == "t1" }
+            assertEquals(JsonNull, r.user.fields["watched"]?.value, "forwarded marks are cleared; the source answers from now on")
+            fake.rotate = null
+            connectors.run(me, Source.MOODLE)
+            assertEquals("ok2", fake.lastSecret)
+            assertEquals(listOf("t1"), fake.forwarded, "nothing left to forward")
+        }
+
+    @Test
+    fun concurrentNotesKeepAConflictCopy() {
+        sync.ensureUser(me, "me@example.com")
+
+        fun notes(
+            id: String,
+            text: String,
+            hlc: Hlc,
+        ) = Mutation(id, "task", "t1", RecordState(mapOf("notes" to Reg(JsonPrimitive(text), hlc))), mapOf("notes" to Conflicts.NONE))
+        sync.push(me, listOf(notes("a", "from a", Hlc(1, 0, "a"))))
+        // b never saw a's text.
+        sync.push(me, listOf(notes("b", "from b", Hlc(2, 0, "b"))))
+        val state =
+            sync
+                .changes(me, 0, 100)
+                .records
+                .single()
+                .user
+        assertEquals(JsonPrimitive("from b"), state.fields["notes"]?.value)
+        assertEquals(listOf("from a"), Conflicts.copies(state, "notes").map { it.text })
+    }
+
     private class FakeConnector : Connector {
         override val source = Source.MOODLE
         var output = emptyMap<String, kotlinx.serialization.json.JsonObject>()
         var fail: Exception? = null
+        var rotate: String? = null
+        var lastSecret: String? = null
+        val forwarded = mutableListOf<String>()
+        override val writeBack = mapOf("task" to setOf("watched"))
 
         override fun validate(secret: String) = if (secret == "ok") null else "bad secret"
 
         override suspend fun sync(secret: String): SyncOutput {
             fail?.let { throw it }
-            return SyncOutput(mapOf("task" to output))
+            lastSecret = secret
+            return SyncOutput(mapOf("task" to output), secret = rotate)
+        }
+
+        override suspend fun writeBack(
+            secret: String,
+            records: List<app.uniplaner.shared.sync.SyncRecord>,
+        ): Set<String> {
+            forwarded += records.map { it.id }
+            return records.map { it.id }.toSet()
         }
     }
 

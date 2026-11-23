@@ -121,6 +121,7 @@ private fun CourseDetail(
     onBack: () -> Unit,
 ) {
     val uri = LocalUriHandler.current
+    val lectures by model.lectures.collectAsState()
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,6 +146,13 @@ private fun CourseDetail(
         item { Section("Upcoming") }
         if (upcoming.isEmpty()) item { Empty("No sessions coming up.") }
         items(upcoming.take(MAX_UPCOMING), key = { it.id }) { EventCard(it, now) { onOpen(it.id) } }
+        val recordings = lectures.filter { it.courseId == c.id }
+        if (recordings.isNotEmpty()) {
+            val backlog = recordings.backlog()
+            item { Section("Recordings") }
+            item { Empty(if (backlog.isEmpty()) "All ${recordings.size} watched." else "Not watched yet: ${backlog.backlogText()}") }
+            items(backlog, key = { it.id }) { LectureRow(model, it, listOf(c)) }
+        }
     }
 }
 

@@ -47,6 +47,8 @@ fun TodayScreen(
     val events by model.events.collectAsState()
     val tasks by model.tasks.collectAsState()
     val connectors by model.connectors.collectAsState()
+    val lectures by model.lectures.collectAsState()
+    val courses by model.courses.collectAsState()
     // Re-render every minute so "starts in 12 min" stays true.
     var now by remember { mutableLongStateOf(Fmt.now()) }
     LaunchedEffect(Unit) {
@@ -77,6 +79,14 @@ fun TodayScreen(
         item { Section("Next deadlines") }
         if (deadlines.isEmpty()) item { Empty("No deadlines in the next 7 days.") }
         items(deadlines, key = { it.id }) { TaskRow(model, it) }
+        val backlog = lectures.backlog()
+        if (backlog.isNotEmpty()) {
+            // Started ones first, most recent first: those are the ones to pick up again.
+            val started = backlog.filter { it.source.progress > 0 }.sortedByDescending { it.source.start ?: 0 }
+            item { Section("Catch up") }
+            item { Empty("Not watched yet: ${backlog.backlogText()}") }
+            items((started + backlog.reversed()).distinct().take(MAX_LECTURES), key = { it.id }) { LectureRow(model, it, courses) }
+        }
     }
     open?.let { id -> EventDetailsSheet(model, id) { open = null } }
 }
@@ -170,4 +180,5 @@ private const val MINUTE = 60_000L
 private const val SOON = 3 * 60 * MINUTE
 private const val DEADLINE_WINDOW = 7 * 24 * 60 * MINUTE
 private const val MAX_DEADLINES = 8
+private const val MAX_LECTURES = 3
 private const val HIDDEN_ALPHA = 0.45f

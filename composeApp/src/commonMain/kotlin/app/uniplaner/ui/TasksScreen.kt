@@ -1,5 +1,7 @@
 package app.uniplaner.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -49,13 +52,29 @@ private enum class TaskFilter(
     val label: String,
 ) {
     OPEN("Open"),
+    SOON("Due soon"),
     OVERDUE("Overdue"),
     DONE("Done"),
+
+    /** Recordings not watched yet. */
+    CATCH_UP("Catch up"),
 }
 
 /** Open first by due date (undated last); important ones float to the top. */
 fun List<TaskView>.sortedForWork(): List<TaskView> =
     sortedWith(compareByDescending<TaskView> { it.priority > 0 }.thenBy { it.due ?: Long.MAX_VALUE }.thenBy { it.title })
+
+private fun TaskFilter.matches(
+    t: TaskView,
+    now: Long,
+): Boolean =
+    when (this) {
+        TaskFilter.OPEN -> !t.done
+        TaskFilter.SOON -> !t.done && t.due != null && t.due!! in now until now + SOON_MS
+        TaskFilter.OVERDUE -> !t.done && (t.due ?: Long.MAX_VALUE) < now
+        TaskFilter.DONE -> t.done
+        TaskFilter.CATCH_UP -> false
+    }
 
 @Composable
 fun TasksScreen(
@@ -63,33 +82,83 @@ fun TasksScreen(
     modifier: Modifier = Modifier,
 ) {
     val tasks by model.tasks.collectAsState()
+    val courses by model.courses.collectAsState()
+    val lectures by model.lectures.collectAsState()
+    val backlog = lectures.backlog()
     var filter by rememberSaveable { mutableStateOf(TaskFilter.OPEN) }
+    var byCourse by rememberSaveable { mutableStateOf(false) }
     val now = Fmt.now()
-    val shown =
-        when (filter) {
-            TaskFilter.OPEN -> tasks.filter { !it.done }.sortedForWork()
-            TaskFilter.OVERDUE -> tasks.filter { !it.done && (it.due ?: Long.MAX_VALUE) < now }.sortedForWork()
-            TaskFilter.DONE -> tasks.filter { it.done }.sortedByDescending { it.due ?: 0 }
-        }
+    val matching = tasks.filter { filter.matches(it, now) }
+    val shown = if (filter == TaskFilter.DONE) matching.sortedByDescending { it.due ?: 0 } else matching.sortedForWork()
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { AddTaskRow(onAdd = { model.addTask(it, null) }) }
         item {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 TaskFilter.entries.forEach { f ->
-                    val count =
-                        when (f) {
-                            TaskFilter.OPEN -> tasks.count { !it.done }
-                            TaskFilter.OVERDUE -> tasks.count { !it.done && (it.due ?: Long.MAX_VALUE) < now }
-                            TaskFilter.DONE -> tasks.count { it.done }
-                        }
+                    if (f == TaskFilter.CATCH_UP && lectures.isEmpty()) return@forEach
+                    val count = if (f == TaskFilter.CATCH_UP) backlog.size else tasks.count { f.matches(it, now) }
                     FilterChip(selected = f == filter, onClick = { filter = f }, label = { Text("${f.label} $count") })
+                }
+                FilterChip(selected = byCourse, onClick = { byCourse = !byCourse }, label = { Text("By course") })
+            }
+        }
+        if (filter == TaskFilter.CATCH_UP) {
+            item {
+                Text(
+                    if (backlog.isEmpty()) "All recordings watched." else backlog.backlogText(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (byCourse) {
+                val titles = courses.associate { it.id to it.title }
+                backlog
+                    .groupBy { l -> l.courseId?.let(titles::get) ?: l.source.courseName }
+                    .entries
+                    .sortedWith(compareBy(nullsLast()) { it.key })
+                    .forEach { (title, group) ->
+                        item(key = "l$title") { Section(title ?: "No course") }
+                        items(group, key = { it.id }) { LectureRow(model, it, courses) }
+                    }
+            } else {
+                items(backlog, key = { it.id }) { LectureRow(model, it, courses) }
+            }
+            return@LazyColumn
+        }
+        if (filter != TaskFilter.DONE) {
+            val total = shown.sumOf { it.estimateMin ?: 0 }
+            val unknown = shown.count { it.estimateMin == null }
+            if (total > 0) {
+                item {
+                    Text(
+                        "About ${Fmt.duration(total)} of work" + if (unknown > 0) ", $unknown without estimate" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
                 }
             }
         }
         if (shown.isEmpty()) {
             item { Empty(if (filter == TaskFilter.DONE) "Nothing done yet." else "Nothing to do. Connect Moodle to get deadlines.") }
         }
-        items(shown, key = { it.id }) { TaskRow(model, it) }
+        if (byCourse) {
+            val titles = courses.associate { it.id to it.title }
+            shown
+                .groupBy { t -> t.courseId?.let(titles::get) }
+                .entries
+                .sortedWith(compareBy(nullsLast()) { it.key })
+                .forEach { (title, group) ->
+                    item(key = "h$title") { Section(title ?: "No course") }
+                    items(group, key = { it.id }) { TaskRow(model, it) }
+                }
+        } else {
+            items(shown, key = { it.id }) { TaskRow(model, it) }
+        }
     }
 }
 
@@ -128,8 +197,14 @@ fun TaskRow(
             course?.title ?: task.courseName,
             task.origin.takeIf { it != Source.USER }?.label,
             task.score?.let { s -> task.maxScore?.let { "$s / $it" } ?: "$s" },
+            task.estimateMin?.let { "~${Fmt.duration(it)}" },
+            "notes".takeIf { !task.notes.isNullOrBlank() },
+            "conflict".takeIf { task.noteConflicts.isNotEmpty() },
         ).joinToString(" · ")
+    var open by remember { mutableStateOf(false) }
+    if (open) TaskDetailsSheet(model, task.id) { open = false }
     ListItem(
+        modifier = Modifier.clickable { open = true },
         leadingContent = { Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) }) },
         supportingContent =
             details.takeIf { it.isNotEmpty() }?.let {
@@ -153,7 +228,7 @@ fun TaskRow(
 
 /** Course assignment (manual override wins over matching) and delete for own tasks. */
 @Composable
-private fun TaskMenu(
+internal fun TaskMenu(
     model: AppModel,
     task: TaskView,
     courses: List<CourseView>,
@@ -195,3 +270,5 @@ fun Empty(text: String) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+private const val SOON_MS = 7 * 24 * 3_600_000L

@@ -334,12 +334,37 @@ Done so far:
   (stored as tags on the synced `pref:calendar` record, so later sessions stay hidden too) or the course.
   A "Hidden" chip shows hidden sessions again. Hiding a course keeps its tasks.
 
+- Own events (F2): create, edit and delete your own calendar entries (title, date, time or all day, place).
+  They are user-only records in the `event` collection and sync like everything else.
+- To-do views (F5): "Due soon" (next 7 days), "By course" grouping, and a "Catch up" list of unwatched recordings.
+  Tapping a task opens its details: time estimate (with a total per list), notes, course, and title and due date for own tasks.
+- Conflict copy for notes: each edit carries the stamp it started from (`Mutation.bases`). When the server sees a
+  concurrent edit of a long text field, the newer text wins and the older one is kept as `notes_conflict_<stamp>`.
+  The app shows it with "Keep both", "Use this one" and "Discard".
+- TUM Live connector (GoCast API v2): recordings of the current semester's courses with TUM Live's own progress and
+  watched mark. Marking watched in the app works offline; the server forwards it with `PATCH /progress/{id}` and then
+  clears the app's mark, so TUM Live stays the truth.
+- Artemis connector: `GET /api/course/courses/for-dashboard` gives exercises with due date, submission and score as tasks.
+  A renewed session cookie from Artemis replaces the stored one.
+- Login window ("Log in with TUM"): one run logs in to Artemis, then TUM Live, in an embedded browser on TUM's own
+  pages, and takes each `jwt` cookie (HttpOnly included) for the server. After the first site TUM login remembers you,
+  so the second is one click. Android uses the system WebView; desktop uses JavaFX WebView (WebKit, shipped as a
+  library, so nothing downloads at runtime; an embedded Chromium via KCEF crashed on JetBrains Runtime).
+  JavaFX cannot run Artemis' web app (no WebAssembly, no `crypto.subtle`), so the window opens the login links
+  directly: `artemis.tum.de/oauth2/authorization/oidc?rememberMe=true` (Artemis sets the cookie server-side in
+  `OIDCAuthenticationSuccessHandler`) and `live.rbg.tum.de/saml/out`. Both render TUM's Shibboleth page fine
+  (checked 2026-11-23); passkeys don't work there, password plus 2FA does. Live TUM Live runs GoCast `v1.17.4`. The web app cannot read other sites' cookies, so it keeps the paste
+  fallback and points to the apps. Paths and fields are checked against the source code (GoCast `dev`,
+  Artemis `10.7`), not yet against the live servers.
+- The server cannot run this login itself: TUM login would need the password and 2FA on our side, which TUM
+  rules forbid. It stores the sessions encrypted, keeps Artemis' renewed cookie and flags expiry as `NEEDS_REAUTH`.
+
 Still to do in Phase 1:
 - First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
-- Connectors: TUM Live, Artemis (each after its Phase 0 spike); TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
-- Conflict copy for long text fields (notes); for now they are last-write-wins.
-- F1 Today, F3 Course hub, F4 Recordings, F5 To-do (F2 Calendar: own events still missing).
+- Check TUM Live and Artemis against the live servers (first real login through the window).
+- TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
+- Artemis lectures and lecture units (slides, completion); TUM Live playback in the app (F4).
 
 ### Phase 2
 - Obsidian and GoodNotes connectors, F6 Notes, F7 Progress and grades, F8 Notifications, desktop installers.

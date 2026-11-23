@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,7 +69,7 @@ private enum class CalView(
     WEEK("Week"),
 }
 
-/** F2: agenda, day and week views of TUMonline sessions and task deadlines. Tap a session for rooms and hiding. */
+/** F2: agenda, day and week views of sessions, own events and task deadlines. Tap a session for rooms, notes and hiding. */
 @Composable
 fun CalendarScreen(
     model: AppModel,
@@ -83,6 +84,7 @@ fun CalendarScreen(
     var anchor by rememberSaveable { mutableLongStateOf(today.toEpochDays()) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val date = LocalDate.fromEpochDays(anchor)
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val shown = events.filter { showHidden || it.visible }
@@ -123,6 +125,7 @@ fun CalendarScreen(
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { anchor = today.toEpochDays() }, enabled = !isCurrent) { Text("Today") }
+            IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "New event") }
             IconButton(onClick = { anchor += step }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next") }
         }
         when (view) {
@@ -140,6 +143,19 @@ fun CalendarScreen(
         }
     }
     open?.let { id -> EventDetailsSheet(model, id) { open = null } }
+    if (adding) {
+        // New events land on the shown day, or today when this week is shown.
+        val day = if (view == CalView.DAY || !isCurrent) date else today
+        EventEditorDialog(
+            null,
+            day,
+            onSave = {
+                model.saveEvent(null, it)
+                adding = false
+            },
+            onDismiss = { adding = false },
+        )
+    }
 }
 
 /** Events overlapping [day] and tasks due on it. */

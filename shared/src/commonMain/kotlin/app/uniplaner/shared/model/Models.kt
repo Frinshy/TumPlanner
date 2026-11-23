@@ -1,5 +1,7 @@
 package app.uniplaner.shared.model
 
+import app.uniplaner.shared.sync.Conflicts
+import app.uniplaner.shared.sync.Hlc
 import app.uniplaner.shared.sync.SyncRecord
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -92,6 +94,23 @@ data class TaskSource(
     val archived: Boolean = false,
 )
 
+/** A recorded lecture (TUM Live). [progress] is the watched fraction, 0 to 1. */
+@Serializable
+data class LectureSource(
+    val origin: Source,
+    val title: String,
+    val start: Long? = null,
+    val end: Long? = null,
+    val durationSec: Int? = null,
+    val progress: Double = 0.0,
+    val watched: Boolean = false,
+    val courseName: String? = null,
+    val courseId: String? = null,
+    val room: String? = null,
+    val url: String? = null,
+    val archived: Boolean = false,
+)
+
 @Serializable
 enum class ConnectorState {
     OK,
@@ -125,6 +144,21 @@ object UserFields {
 
     /** Short course name for tight spots like the week grid. */
     const val SHORT = "short"
+
+    /** Own events. Times in epoch ms, like [EventSource]. */
+    const val START = "start"
+    const val END = "end"
+    const val ALL_DAY = "allDay"
+    const val LOCATION = "location"
+
+    /**
+     * Lectures: the user's watched mark, set offline. The server forwards it to TUM Live on the next sync and then
+     * clears it, so the source stays the single truth (and unmarking on the TUM Live website works).
+     */
+    const val WATCHED = "watched"
+
+    /** Long text: concurrent edits keep a conflict copy instead of last-write-wins (see `Conflicts`). */
+    val TEXT = setOf(NOTES)
 }
 
 val ModelJson =
@@ -172,6 +206,10 @@ data class TaskView(
     val priority: Int,
     val notes: String?,
     val tags: Set<String>,
+    val estimateMin: Int? = null,
+    /** Stamp of [notes]; an edit sends it as its base so the server can spot concurrent edits. */
+    val notesStamp: Hlc? = null,
+    val noteConflicts: List<Conflicts.Copy> = emptyList(),
 )
 
 fun SyncRecord.toTaskView(): TaskView? {
@@ -195,8 +233,13 @@ fun SyncRecord.toTaskView(): TaskView? {
         priority = userInt(UserFields.PRIORITY) ?: 0,
         notes = userString(UserFields.NOTES),
         tags = user.tags(),
+        estimateMin = userInt(UserFields.ESTIMATE_MIN)?.takeIf { it > 0 },
+        notesStamp = notesStamp(),
+        noteConflicts = Conflicts.copies(user, UserFields.NOTES),
     )
 }
+
+private fun SyncRecord.notesStamp(): Hlc? = user.fields[UserFields.NOTES]?.hlc
 
 data class EventView(
     val id: String,
@@ -207,30 +250,77 @@ data class EventView(
     /** Hidden because the user hid the whole series or course, not this event. */
     val seriesHidden: Boolean = false,
     val courseHidden: Boolean = false,
+    val notes: String? = null,
+    val notesStamp: Hlc? = null,
+    val noteConflicts: List<Conflicts.Copy> = emptyList(),
 ) {
     /** Same course, title and kind: all sessions of one lecture or tutorial. */
     val series: String get() = "${source.origin}|${source.title}|${source.kind}"
 
     val visible: Boolean get() = !hidden && !seriesHidden && !courseHidden
+
+    /** Made by the user in the app: editable and deletable. */
+    val own: Boolean get() = source.origin == Source.USER
 }
 
 fun SyncRecord.toEventView(): EventView? {
     if (user.deleted) return null
-    val s = sourceAs(EventSource.serializer())?.takeIf { !it.archived } ?: return null
+    val s = (if (source == null) ownEvent() else sourceAs(EventSource.serializer()))?.takeIf { !it.archived } ?: return null
     return EventView(
         id,
         s,
         userBool(UserFields.HIDDEN) == true,
         userCourse() ?: s.courseId,
         courseIsManual(),
+        notes = userString(UserFields.NOTES),
+        notesStamp = notesStamp(),
+        noteConflicts = Conflicts.copies(user, UserFields.NOTES),
     )
 }
+
+/** An event the user made: everything lives in user fields. Needs a title and a start. */
+private fun SyncRecord.ownEvent(): EventSource? {
+    val title = userString(UserFields.TITLE)?.takeIf { it.isNotBlank() } ?: return null
+    val start = userLong(UserFields.START) ?: return null
+    val allDay = userBool(UserFields.ALL_DAY) == true
+    val end = userLong(UserFields.END)?.takeIf { it > start } ?: (start + if (allDay) DAY_MS else HOUR_MS)
+    return EventSource(
+        origin = Source.USER,
+        title = title,
+        start = start,
+        end = end,
+        allDay = allDay,
+        location = userString(UserFields.LOCATION)?.takeIf { it.isNotBlank() },
+    )
+}
+
+private const val HOUR_MS = 3_600_000L
+private const val DAY_MS = 24 * HOUR_MS
 
 /** A JSON null in the course field means "back to automatic". */
 private fun SyncRecord.courseIsManual(): Boolean = user.fields[UserFields.COURSE_ID]?.value.let { it != null && it !is JsonNull }
 
 /** User override of the course. An empty string means "no course". */
 private fun SyncRecord.userCourse(): String? = userString(UserFields.COURSE_ID)?.takeIf { it.isNotEmpty() }
+
+data class LectureView(
+    val id: String,
+    val source: LectureSource,
+    val watched: Boolean,
+    val courseId: String? = null,
+) {
+    /** Minutes still to watch. */
+    val remainingMin: Int
+        get() = if (watched) 0 else (((source.durationSec ?: 0) * (1 - source.progress.coerceIn(0.0, 1.0))) / SECONDS_PER_MIN).toInt()
+}
+
+private const val SECONDS_PER_MIN = 60
+
+fun SyncRecord.toLectureView(): LectureView? {
+    if (user.deleted) return null
+    val s = sourceAs(LectureSource.serializer())?.takeIf { !it.archived } ?: return null
+    return LectureView(id, s, userBool(UserFields.WATCHED) ?: s.watched, s.courseId)
+}
 
 data class CourseView(
     val id: String,

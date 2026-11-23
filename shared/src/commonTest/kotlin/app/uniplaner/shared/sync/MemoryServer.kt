@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 class MemoryServer(
     private val now: () -> Long,
     private val trustArrivalOrder: Boolean = false,
+    private val textFields: Set<String> = emptySet(),
 ) {
     val records = mutableMapOf<RecordKey, SyncRecord>()
     val applied = mutableSetOf<String>()
@@ -30,7 +31,8 @@ class MemoryServer(
             applied += m.id
             acked += m.id
             val old = records[m.key] ?: SyncRecord(m.collection, m.recordId)
-            val user = if (trustArrivalOrder) arrivalMerge(old.user, m.patch) else merge(old.user, m.patch)
+            val patch = Conflicts.patch(old.user, m, textFields)
+            val user = if (trustArrivalOrder) arrivalMerge(old.user, patch) else merge(old.user, patch)
             if (user != old.user) records[m.key] = old.copy(user = user, seq = ++seq)
         }
         return PushResponse(acked, rej)

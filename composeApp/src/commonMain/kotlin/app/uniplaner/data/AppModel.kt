@@ -13,6 +13,7 @@ import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.CourseMatcher
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.Prefs
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
@@ -20,8 +21,11 @@ import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
 import app.uniplaner.shared.model.toCourseView
 import app.uniplaner.shared.model.toEventView
+import app.uniplaner.shared.model.toLectureView
 import app.uniplaner.shared.model.toTaskView
+import app.uniplaner.shared.sync.Conflicts
 import app.uniplaner.shared.sync.Edit
+import app.uniplaner.shared.sync.Hlc
 import app.uniplaner.shared.sync.SyncEngine
 import app.uniplaner.shared.sync.SyncResult
 import io.ktor.client.HttpClient
@@ -50,6 +54,15 @@ data class SyncStatus(
     val pending: Int = 0,
     val lastSuccess: Long? = null,
     val error: String? = null,
+)
+
+/** An own event being created or edited. Times are epoch ms. */
+data class EventDraft(
+    val title: String,
+    val start: Long,
+    val end: Long,
+    val allDay: Boolean = false,
+    val location: String = "",
 )
 
 data class ConnectorStatus(
@@ -84,6 +97,10 @@ class AppModel(
     val courses: StateFlow<List<CourseView>> = _courses.asStateFlow()
     private val _events = MutableStateFlow(emptyList<EventView>())
     val events: StateFlow<List<EventView>> = _events.asStateFlow()
+    private val _lectures = MutableStateFlow(emptyList<LectureView>())
+
+    /** Recordings (TUM Live), oldest first. */
+    val lectures: StateFlow<List<LectureView>> = _lectures.asStateFlow()
     private val _connectors = MutableStateFlow(emptyList<ConnectorStatus>())
     val connectors: StateFlow<List<ConnectorStatus>> = _connectors.asStateFlow()
     private val _sync = MutableStateFlow(SyncStatus())
@@ -198,6 +215,94 @@ class AppModel(
         edit("user:${newId()}", Edit(set = set))
     }
 
+    /** Shows right away; the server passes it on to TUM Live on its next run. */
+    fun setWatched(
+        lecture: LectureView,
+        watched: Boolean,
+    ) = edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+
+    /** Minutes of work; null clears it. */
+    fun setEstimate(
+        task: TaskView,
+        minutes: Int?,
+    ) = edit(task.id, Edit(set = mapOf(UserFields.ESTIMATE_MIN to (minutes?.let(::JsonPrimitive) ?: JsonNull))))
+
+    /** Own tasks only: connector tasks take title and due date from their source. */
+    fun setTaskBasics(
+        task: TaskView,
+        title: String,
+        due: Long?,
+    ) = edit(
+        task.id,
+        Edit(set = mapOf(UserFields.TITLE to JsonPrimitive(title.trim()), UserFields.DUE to (due?.let(::JsonPrimitive) ?: JsonNull))),
+    )
+
+    /**
+     * [base]: stamp of the notes the user started editing from ([Conflicts.NONE] if there were none).
+     * When someone else changed them meanwhile, the server keeps the older text as a conflict copy.
+     */
+    fun setNotes(
+        id: String,
+        collection: String,
+        text: String,
+        base: Hlc?,
+    ) = edit(
+        id,
+        Edit(set = mapOf(UserFields.NOTES to JsonPrimitive(text)), bases = mapOf(UserFields.NOTES to (base ?: Conflicts.NONE))),
+        collection,
+    )
+
+    enum class Resolve { USE_COPY, KEEP_BOTH, DISCARD }
+
+    fun resolveConflict(
+        id: String,
+        collection: String,
+        current: String?,
+        copy: Conflicts.Copy,
+        how: Resolve,
+    ) {
+        val notes =
+            when (how) {
+                Resolve.USE_COPY -> copy.text
+                Resolve.KEEP_BOTH -> listOfNotNull(current?.takeIf { it.isNotBlank() }, copy.text).joinToString("\n\n")
+                Resolve.DISCARD -> null
+            }
+        val set =
+            buildMap {
+                put(copy.field, JsonNull)
+                notes?.let { put(UserFields.NOTES, JsonPrimitive(it)) }
+            }
+        edit(id, Edit(set = set), collection)
+    }
+
+    /** Creates an own event when [id] is null, else updates it. */
+    fun saveEvent(
+        id: String?,
+        draft: EventDraft,
+    ) {
+        val set =
+            mapOf(
+                UserFields.TITLE to JsonPrimitive(draft.title.trim()),
+                UserFields.START to JsonPrimitive(draft.start),
+                UserFields.END to JsonPrimitive(draft.end),
+                UserFields.ALL_DAY to JsonPrimitive(draft.allDay),
+                UserFields.LOCATION to (
+                    draft.location
+                        .trim()
+                        .takeIf { it.isNotEmpty() }
+                        ?.let(::JsonPrimitive) ?: JsonNull
+                ),
+            )
+        edit(id ?: "user:${newId()}", Edit(set = set), Collections.EVENT)
+    }
+
+    fun deleteEvent(event: EventView) =
+        launchCatching {
+            check(event.own) { "Only own events can be deleted" }
+            engine.delete(Collections.EVENT, event.id)
+            afterEdit()
+        }
+
     /** Own tasks only; connector tasks come back on the next sync anyway, so they get marked done instead. */
     fun deleteTask(task: TaskView) =
         launchCatching {
@@ -288,6 +393,14 @@ class AppModel(
                     e.copy(seriesHidden = e.series in hiddenSeries, courseHidden = e.courseId in hiddenCourses)
                 }
             }
+        _lectures.value =
+            store
+                .records(Collections.LECTURE)
+                .mapNotNull { r ->
+                    r.toLectureView()?.let { l ->
+                        if (l.courseId != null) l else l.copy(courseId = CourseMatcher.match(refs, null, l.source.courseName))
+                    }
+                }.sortedBy { it.source.start ?: Long.MAX_VALUE }
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
         _connectors.value =
             CONNECTABLE.map { s ->
@@ -339,7 +452,7 @@ class AppModel(
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"
         const val DEVICE_ID_LEN = 12
-        val CONNECTABLE = listOf(Source.TUMONLINE, Source.MOODLE)
+        val CONNECTABLE = listOf(Source.TUMONLINE, Source.MOODLE, Source.ARTEMIS, Source.TUMLIVE)
 
         fun now(): Long = Clock.System.now().toEpochMilliseconds()
 

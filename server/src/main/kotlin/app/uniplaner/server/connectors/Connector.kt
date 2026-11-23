@@ -1,6 +1,7 @@
 package app.uniplaner.server.connectors
 
 import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.sync.SyncRecord
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -12,9 +13,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
-/** What one sync produced: for each collection, the full set of records this connector owns, by id. */
+/**
+ * What one sync produced: for each collection, the full set of records this connector owns, by id.
+ * [secret]: the source rotated the credential (a renewed session cookie); store this one from now on.
+ * [mayBeEmpty]: collections where an empty result is real (a new semester without recordings yet).
+ */
 data class SyncOutput(
     val collections: Map<String, Map<String, JsonObject>>,
+    val secret: String? = null,
+    val mayBeEmpty: Set<String> = emptySet(),
 )
 
 /** The stored credential no longer works; the user has to reconnect. */
@@ -29,10 +36,22 @@ interface Connector {
     /** Bump when the output of [sync] changes shape or meaning; stored rows from older versions re-sync on startup. */
     val version: Int get() = 1
 
+    /** The form the secret is stored in (e.g. `jwt=abc` becomes `abc`). */
+    fun normalize(secret: String): String = secret.trim()
+
     /** Returns why [secret] cannot be accepted, or null. Called before the secret is stored. */
     fun validate(secret: String): String?
 
     suspend fun sync(secret: String): SyncOutput
+
+    /** User fields this connector forwards to the source before each sync, per collection. */
+    val writeBack: Map<String, Set<String>> get() = emptyMap()
+
+    /** Sends user edits in [records] (see [writeBack]) to the source. Returns the ids that went through. */
+    suspend fun writeBack(
+        secret: String,
+        records: List<SyncRecord>,
+    ): Set<String> = emptySet()
 }
 
 /**
