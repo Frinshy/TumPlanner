@@ -21,7 +21,20 @@ object Collections {
     const val LECTURE = "lecture"
     const val TASK = "task"
     const val CONNECTOR = "connector"
+
+    /** User-only settings records, e.g. [Prefs.CALENDAR]. */
+    const val PREF = "pref"
 }
+
+/** Ids and tag prefixes of the user settings records in [Collections.PREF]. */
+object Prefs {
+    /** Tags `series:<key>` hide every event of that series, including ones the source adds later. */
+    const val CALENDAR = "pref:calendar"
+    const val SERIES = "series:"
+}
+
+/** NavigaTUM page of a TUM room code like `5602.EG.001`. */
+fun navigaTumUrl(roomCode: String): String = "https://nav.tum.de/room/$roomCode"
 
 /** Where a record came from. `USER` records have no source part. */
 @Serializable
@@ -109,6 +122,9 @@ object UserFields {
     const val HIDDEN = "hidden"
     const val COLOR = "color"
     const val COURSE_ID = "courseId"
+
+    /** Short course name for tight spots like the week grid. */
+    const val SHORT = "short"
 }
 
 val ModelJson =
@@ -188,7 +204,15 @@ data class EventView(
     val hidden: Boolean,
     val courseId: String? = null,
     val courseManual: Boolean = false,
-)
+    /** Hidden because the user hid the whole series or course, not this event. */
+    val seriesHidden: Boolean = false,
+    val courseHidden: Boolean = false,
+) {
+    /** Same course, title and kind: all sessions of one lecture or tutorial. */
+    val series: String get() = "${source.origin}|${source.title}|${source.kind}"
+
+    val visible: Boolean get() = !hidden && !seriesHidden && !courseHidden
+}
 
 fun SyncRecord.toEventView(): EventView? {
     if (user.deleted) return null
@@ -214,12 +238,27 @@ data class CourseView(
     val code: String?,
     val url: String?,
     val hidden: Boolean,
+    val short: String = title,
+    /** The user set [short]; otherwise it comes from the source or [CourseMatcher.shortName]. */
+    val shortManual: Boolean = false,
+    /** The name as the source spells it, for matching; [title] may be renamed by the user. */
+    val sourceTitle: String = title,
 ) {
-    val ref get() = CourseMatcher.Course(id, title, code)
+    val ref get() = CourseMatcher.Course(id, sourceTitle, code)
 }
 
 fun SyncRecord.toCourseView(): CourseView? {
     if (user.deleted) return null
     val s = sourceAs(CourseSource.serializer())?.takeIf { !it.archived } ?: return null
-    return CourseView(id, userString(UserFields.TITLE) ?: s.shortTitle ?: s.title, s.code, s.url, userBool(UserFields.HIDDEN) == true)
+    val short = userString(UserFields.SHORT)?.takeIf { it.isNotBlank() }
+    return CourseView(
+        id = id,
+        title = userString(UserFields.TITLE) ?: s.title,
+        code = s.code,
+        url = s.url,
+        hidden = userBool(UserFields.HIDDEN) == true,
+        short = short ?: s.shortTitle ?: CourseMatcher.shortName(s.title),
+        shortManual = short != null,
+        sourceTitle = s.title,
+    )
 }

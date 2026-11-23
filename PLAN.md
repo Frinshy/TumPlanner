@@ -328,12 +328,18 @@ Done so far:
   code in the name, normalised name, acronym (Moodle's `DS 26/27`) and word overlap, and only when exactly one course fits.
   The user can override per task (a course, none, or back to automatic). Courses screen (F3, first cut) shows sessions and open tasks per course.
 
+- Calendar (F2): agenda, day and week views; the week grid places overlapping sessions side by side and skips empty weekends.
+  Narrow columns show the course short name (automatic initials like `DS`, editable per course).
+  Tapping a session opens its rooms with NavigaTUM links and lets you hide the session, the whole series
+  (stored as tags on the synced `pref:calendar` record, so later sessions stay hidden too) or the course.
+  A "Hidden" chip shows hidden sessions again. Hiding a course keeps its tasks.
+
 Still to do in Phase 1:
 - First real deploy (needs the VPS, domains and Supabase credentials in the VPS `.env`).
 - Google sign-in (needs OAuth client IDs).
 - Connectors: TUM Live, Artemis (each after its Phase 0 spike); TUMonline courses and grades once `veranstaltungenEigene` and `noten` return data.
 - Conflict copy for long text fields (notes); for now they are last-write-wins.
-- F1 Today, F2 Calendar, F3 Course hub, F4 Recordings, F5 To-do.
+- F1 Today, F3 Course hub, F4 Recordings, F5 To-do (F2 Calendar: own events still missing).
 
 ### Phase 2
 - Obsidian and GoodNotes connectors, F6 Notes, F7 Progress and grades, F8 Notifications, desktop installers.

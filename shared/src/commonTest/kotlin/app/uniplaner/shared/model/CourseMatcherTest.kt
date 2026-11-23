@@ -39,6 +39,12 @@ class CourseMatcherTest {
     }
 
     @Test
+    fun shortNames() {
+        assertEquals(listOf("DS", "ER", "EIP"), courses.map { CourseMatcher.shortName(it.title) })
+        assertEquals("Analysis", CourseMatcher.shortName("Analysis"))
+    }
+
+    @Test
     fun ambiguousOrUnknownStaysUnmatched() {
         assertNull(match("Einführung"), "two courses start with Einführung")
         assertNull(match("Analysis für Informatik"))

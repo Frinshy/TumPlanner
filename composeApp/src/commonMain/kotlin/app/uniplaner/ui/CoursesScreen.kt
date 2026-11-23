@@ -12,16 +12,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,24 +49,40 @@ fun CoursesScreen(
     val tasks by model.tasks.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val now = Fmt.now()
-    val upcoming = events.filter { !it.hidden && it.source.end > now }.sortedBy { it.source.start }
-    val open = tasks.filter { !it.done }.sortedForWork()
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // Hiding a course only takes it out of the calendar; its own page still lists the sessions.
+    val upcoming = events.filter { !it.hidden && !it.seriesHidden && it.source.end > now }.sortedBy { it.source.start }
+    val openTasks = tasks.filter { !it.done }.sortedForWork()
     val course = courses.firstOrNull { it.id == selected }
 
     if (course == null) {
         LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
             if (courses.isEmpty()) item { Empty("No courses yet. Connect TUMonline with a token to get them.") }
             items(courses, key = { it.id }) { c ->
-                CourseCard(c, upcoming.filter { it.courseId == c.id }, open.filter { it.courseId == c.id }) { selected = c.id }
+                CourseCard(c, upcoming.filter { it.courseId == c.id }, openTasks.filter { it.courseId == c.id }) { selected = c.id }
             }
-            val unassigned = open.count { it.courseId == null }
+            val unassigned = openTasks.count { it.courseId == null }
             if (unassigned > 0) item { Empty("$unassigned open task(s) without a course. Assign them in To-do with the ⋮ menu.") }
         }
     } else {
-        CourseDetail(model, course, upcoming.filter { it.courseId == course.id }, open.filter { it.courseId == course.id }, now, modifier) {
+        CourseDetail(
+            model,
+            course,
+            upcoming.filter {
+                it.courseId == course.id
+            },
+            openTasks.filter { it.courseId == course.id },
+            now,
+            modifier,
+            {
+                open =
+                    it
+            },
+        ) {
             selected = null
         }
     }
+    open?.let { id -> EventDetailsSheet(model, id) { open = null } }
 }
 
 @Composable
@@ -80,7 +101,7 @@ private fun CourseCard(
                 }
             val tasks = if (open.isEmpty()) null else "${open.size} open task(s)"
             Text(
-                listOfNotNull(c.code, next, tasks).joinToString(" · "),
+                listOfNotNull(c.code, next, tasks, if (c.hidden) "hidden in calendar" else null).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -96,6 +117,7 @@ private fun CourseDetail(
     open: List<TaskView>,
     now: Long,
     modifier: Modifier,
+    onOpen: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val uri = LocalUriHandler.current
@@ -110,13 +132,56 @@ private fun CourseDetail(
                 c.url?.let { url -> TextButton(onClick = { uri.openUri(url) }) { Text("TUMonline") } }
             }
         }
+        item {
+            ListItem(
+                supportingContent = { Text("Off hides its sessions from Calendar and Today. Tasks stay.") },
+                trailingContent = { Switch(checked = !c.hidden, onCheckedChange = { model.setCourseHidden(c.id, !it) }) },
+            ) { Text("Show in calendar") }
+        }
+        item { ShortNameItem(model, c) }
         item { Section("Open tasks") }
         if (open.isEmpty()) item { Empty("Nothing open.") }
         items(open, key = { it.id }) { TaskRow(model, it) }
         item { Section("Upcoming") }
         if (upcoming.isEmpty()) item { Empty("No sessions coming up.") }
-        items(upcoming.take(MAX_UPCOMING), key = { it.id }) { EventCard(it, now) }
+        items(upcoming.take(MAX_UPCOMING), key = { it.id }) { EventCard(it, now) { onOpen(it.id) } }
     }
 }
 
+/** The short name the week grid uses; blank goes back to the automatic one. */
+@Composable
+private fun ShortNameItem(
+    model: AppModel,
+    c: CourseView,
+) {
+    var editing by remember { mutableStateOf(false) }
+    ListItem(
+        supportingContent = { Text(if (c.shortManual) c.short else "${c.short} (automatic)") },
+        trailingContent = { TextButton(onClick = { editing = true }) { Text("Edit") } },
+    ) { Text("Short name") }
+    if (!editing) return
+    var text by remember { mutableStateOf(if (c.shortManual) c.short else "") }
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text("Short name") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(MAX_SHORT) },
+                singleLine = true,
+                placeholder = { Text(c.short) },
+                supportingText = { Text("Shown in narrow calendar columns. Leave empty for automatic.") },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                model.setCourseShort(c.id, text)
+                editing = false
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } },
+    )
+}
+
 private const val MAX_UPCOMING = 12
+private const val MAX_SHORT = 12

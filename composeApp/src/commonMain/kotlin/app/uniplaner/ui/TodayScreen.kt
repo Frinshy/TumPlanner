@@ -1,5 +1,6 @@
 package app.uniplaner.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.ConnectorStatus
@@ -55,7 +58,8 @@ fun TodayScreen(
     val today = Fmt.local(now).date
     val dayStart = Fmt.startOf(today)
     val dayEnd = Fmt.startOf(today.plus(1, DateTimeUnit.DAY))
-    val todays = events.filter { !it.hidden && it.source.start < dayEnd && it.source.end > dayStart }.sortedBy { it.source.start }
+    var open by remember { mutableStateOf<String?>(null) }
+    val todays = events.filter { it.visible && it.source.start < dayEnd && it.source.end > dayStart }.sortedBy { it.source.start }
     val deadlines =
         tasks
             .filter { !it.done && it.due != null && it.due!! < now + DEADLINE_WINDOW }
@@ -69,11 +73,12 @@ fun TodayScreen(
         item { ConnectorChips(connectors) }
         item { Section("Today") }
         if (todays.isEmpty()) item { Empty("No lectures or tutorials today.") }
-        items(todays, key = { it.id }) { EventCard(it, now) }
+        items(todays, key = { it.id }) { EventCard(it, now) { open = it.id } }
         item { Section("Next deadlines") }
         if (deadlines.isEmpty()) item { Empty("No deadlines in the next 7 days.") }
         items(deadlines, key = { it.id }) { TaskRow(model, it) }
     }
+    open?.let { id -> EventDetailsSheet(model, id) { open = null } }
 }
 
 @Composable
@@ -119,11 +124,16 @@ fun Section(title: String) {
 fun EventCard(
     e: EventView,
     now: Long,
+    onClick: (() -> Unit)? = null,
 ) {
     val s = e.source
     val live = now in s.start until s.end
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .alpha(if (e.visible) 1f else HIDDEN_ALPHA)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
         colors =
             if (live) {
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -160,3 +170,4 @@ private const val MINUTE = 60_000L
 private const val SOON = 3 * 60 * MINUTE
 private const val DEADLINE_WINDOW = 7 * 24 * 60 * MINUTE
 private const val MAX_DEADLINES = 8
+private const val HIDDEN_ALPHA = 0.45f

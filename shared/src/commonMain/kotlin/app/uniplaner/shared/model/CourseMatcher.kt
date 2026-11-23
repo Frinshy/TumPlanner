@@ -57,6 +57,12 @@ object CourseMatcher {
         return (prefixes + content).filter { it.length >= ACRONYM_LEN.first }.toSet()
     }
 
+    /** Initials of the content words: "Diskrete Strukturen" gives `DS`. Falls back to the title when that is too short. */
+    fun shortName(title: String): String {
+        val initials = words(title).filter { it !in STOP }.joinToString("") { it.first().uppercase() }
+        return if (initials.length >= ACRONYM_LEN.first) initials else title
+    }
+
     private fun containsEither(
         a: String,
         b: String,

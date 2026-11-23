@@ -13,6 +13,7 @@ import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.CourseMatcher
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.Prefs
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.UserFields
@@ -155,6 +156,36 @@ class AppModel(
         courseId: String?,
     ) = edit(task.id, Edit(set = mapOf(UserFields.COURSE_ID to (courseId?.let(::JsonPrimitive) ?: JsonNull))))
 
+    fun setHidden(
+        event: EventView,
+        hidden: Boolean,
+    ) = edit(event.id, Edit(set = mapOf(UserFields.HIDDEN to JsonPrimitive(hidden))), Collections.EVENT)
+
+    /** Hides every session of [series] (see [EventView.series]), also ones that show up later. */
+    fun setSeriesHidden(
+        series: String,
+        hidden: Boolean,
+    ) {
+        val tag = setOf(Prefs.SERIES + series)
+        edit(Prefs.CALENDAR, if (hidden) Edit(addTags = tag) else Edit(removeTags = tag), Collections.PREF)
+    }
+
+    /** Hidden courses keep their tasks; only their sessions leave the calendar and Today. */
+    fun setCourseHidden(
+        courseId: String,
+        hidden: Boolean,
+    ) = edit(courseId, Edit(set = mapOf(UserFields.HIDDEN to JsonPrimitive(hidden))), Collections.COURSE)
+
+    /** Blank goes back to the automatic short name. */
+    fun setCourseShort(
+        courseId: String,
+        short: String,
+    ) = edit(
+        courseId,
+        Edit(set = mapOf(UserFields.SHORT to (short.trim().takeIf { it.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull))),
+        Collections.COURSE,
+    )
+
     fun addTask(
         title: String,
         due: Long?,
@@ -206,8 +237,9 @@ class AppModel(
     private fun edit(
         id: String,
         edit: Edit,
+        collection: String = Collections.TASK,
     ) = launchCatching {
-        engine.edit(Collections.TASK, id, edit)
+        engine.edit(collection, id, edit)
         afterEdit()
     }
 
@@ -248,7 +280,14 @@ class AppModel(
         val refs = courses.map { it.ref }
         _courses.value = courses
         _tasks.value = store.records(Collections.TASK).mapNotNull { it.toTaskView()?.matched(refs) }
-        _events.value = store.records(Collections.EVENT).mapNotNull { it.toEventView()?.matched(refs) }
+        val hiddenCourses = courses.filter { it.hidden }.map { it.id }.toSet()
+        val hiddenSeries = hiddenSeries()
+        _events.value =
+            store.records(Collections.EVENT).mapNotNull { r ->
+                r.toEventView()?.matched(refs)?.let { e ->
+                    e.copy(seriesHidden = e.series in hiddenSeries, courseHidden = e.courseId in hiddenCourses)
+                }
+            }
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
         _connectors.value =
             CONNECTABLE.map { s ->
@@ -257,6 +296,17 @@ class AppModel(
             }
         _sync.value = _sync.value.copy(pending = store.pendingCount())
     }
+
+    private suspend fun hiddenSeries(): Set<String> =
+        store
+            .records(Collections.PREF)
+            .firstOrNull { it.id == Prefs.CALENDAR }
+            ?.user
+            ?.tags()
+            .orEmpty()
+            .filter { it.startsWith(Prefs.SERIES) }
+            .map { it.removePrefix(Prefs.SERIES) }
+            .toSet()
 
     /** Fills in the course by matching, unless the source already knows it or the user picked one. */
     private fun TaskView.matched(refs: List<CourseMatcher.Course>) =
