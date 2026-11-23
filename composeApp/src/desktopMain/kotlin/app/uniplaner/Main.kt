@@ -1,5 +1,8 @@
 package app.uniplaner
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import app.uniplaner.shared.client.FileBlobStore
@@ -8,7 +11,16 @@ import java.nio.file.Path
 fun main() {
     val model = createModel(FileBlobStore(dataDir()), desktopNotifier())
     application {
-        Window(onCloseRequest = ::exitApplication, title = "UniPlaner") { App(model) }
+        val icon =
+            remember {
+                Thread
+                    .currentThread()
+                    .contextClassLoader
+                    .getResourceAsStream(
+                        "icon.png",
+                    )?.use { BitmapPainter(it.readAllBytes().decodeToImageBitmap()) }
+            }
+        Window(onCloseRequest = ::exitApplication, title = "UniPlaner", icon = icon) { App(model) }
     }
 }
 

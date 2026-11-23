@@ -5,6 +5,7 @@
     <application
         android:name=".UniPlanerApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="UniPlaner"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">

@@ -402,8 +402,10 @@ Done so far:
   bookmark so adds from two devices both stay), shown in the player and tappable to jump there.
 - Desktop packaging: `./gradlew :composeApp:createDistributable` builds a portable app folder with a trimmed
   runtime (modules from `suggestRuntimeModules`) and JavaFX, about 240 MB; it started and loaded data on Linux.
-  `packageDeb`/`packageRpm`/`packageMsi`/`packageDmg` build only on their own OS (jpackage), so release installers
-  need a CI job per OS. No app icon yet.
+  `packageDeb`/`packageMsi`/`packageDmg` build only on their own OS (jpackage); the CI `installers` job builds all
+  three on Linux, Windows and macOS runners (unsigned). App icon: `tools/make-icon.py` draws it (calendar with a check
+  mark in the theme's purple) and writes the installer icons (`composeApp/icons`), the window and web favicon icon
+  and the Android launcher sizes.
 
 Still to do in Phase 2:
 - Obsidian and GoodNotes connectors and F6 Notes (need the VPS for Syncthing and WebDAV; the desktop app can read
@@ -417,7 +419,7 @@ Waiting on access or a decision; picked up when the blocker goes away.
 - Google sign-in (OAuth client IDs).
 - TUMonline courses and grades once `veranstaltungenEigene` and `noten` answer.
 - Player: subtitles (no current course offers any yet), seek thumbnails (GoCast sprites).
-- Release installers from CI on each OS, app icon.
+- Signed installers (Windows code signing, macOS notarization); an adaptive Android icon.
 - Artemis personal access tokens instead of cookies, if TUM turns on "agent access".
 
 ### Phase 3

@@ -128,7 +128,7 @@ compose.desktop {
         mainClass = "app.uniplaner.MainKt"
         nativeDistributions {
             // Each format builds only on its own OS (jpackage); `createDistributable` makes a portable app folder anywhere.
-            targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Dmg)
+            targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "UniPlaner"
             packageVersion = "1.0.0"
             description = "Study planner for TUM: TUMonline, Moodle, Artemis and TUM Live in one place"
@@ -144,16 +144,19 @@ compose.desktop {
                 "jdk.xml.dom",
             )
             linux {
+                iconFile.set(project.file("icons/icon.png"))
                 shortcut = true
                 menuGroup = "Education"
             }
             windows {
+                iconFile.set(project.file("icons/icon.ico"))
                 menu = true
                 shortcut = true
                 // Keeps upgrades in place instead of installing side by side.
                 upgradeUuid = "6f3c2a71-5d0e-4b7a-9a43-2f8e1c6b9d54"
             }
             macOS {
+                iconFile.set(project.file("icons/icon.icns"))
                 bundleID = "app.uniplaner"
             }
         }
