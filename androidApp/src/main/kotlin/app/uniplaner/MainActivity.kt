@@ -1,21 +1,30 @@
 package app.uniplaner
 
+import android.Manifest
 import android.app.Application
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.client.FileBlobStore
 
 /** Holds the one [AppModel] so it survives activity recreation (rotation, dark mode). */
 class UniPlanerApp : Application() {
-    val model: AppModel by lazy { createModel(FileBlobStore(filesDir.toPath().resolve("uniplaner"))) }
+    val notifier by lazy { AndroidNotifier(this) }
+    val model: AppModel by lazy { createModel(FileBlobStore(filesDir.toPath().resolve("uniplaner")), notifier) }
 }
 
 class MainActivity : ComponentActivity() {
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val model = (application as UniPlanerApp).model
-        setContent { App(model) }
+        val app = application as UniPlanerApp
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            app.notifier.askPermission = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+        setContent { App(app.model) }
     }
 }

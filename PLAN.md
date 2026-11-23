@@ -391,9 +391,16 @@ Done so far:
   2026-11-23 and `veranstaltungenEigene` still answers "Kalenderabruf temporär nicht möglich"; once grades come,
   they can fill these entries.
 
+- F8 Notifications (first cut): deadline reminders 24 h and 2 h before open deadlines in the next two weeks; news
+  for new recordings and Artemis exercises and for sources that need a new login (the first sync only records a
+  baseline, so a fresh install stays quiet). Per-device switches in Connections. Android schedules inexact alarms
+  (AlarmManager, no exact-alarm permission), so reminders fire with the app closed; after a reboot they come back
+  when the app next starts. Desktop (`notify-send`, `osascript`, else the system tray) and web (Notification API,
+  permission button) fire only while the app runs. No server push yet.
+
 Still to do in Phase 2:
 - Obsidian and GoodNotes connectors and F6 Notes (need the VPS for Syncthing and WebDAV; the desktop app can read
-  a local vault first), F8 Notifications, desktop installers.
+  a local vault first; skipped for now), push notifications from the server, desktop installers.
 
 ### Phase 3
 - Weekly planner and the "Later" list.

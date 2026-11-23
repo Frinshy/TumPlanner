@@ -11,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.uniplaner.data.AppModel
+import app.uniplaner.data.NoNotifier
+import app.uniplaner.data.Notifier
 import app.uniplaner.shared.client.BlobStore
 import app.uniplaner.ui.MainScreen
 import app.uniplaner.ui.PlayerScreen
@@ -18,7 +20,10 @@ import app.uniplaner.ui.SignInScreen
 import app.uniplaner.ui.theme.AppTheme
 
 /** Builds the app model with the build-time [AppConfig]. Each platform supplies its own storage. */
-fun createModel(blobs: BlobStore): AppModel = AppModel(blobs, AppConfig.SUPABASE_URL, AppConfig.SUPABASE_PUBLISHABLE_KEY, AppConfig.API_URL)
+fun createModel(
+    blobs: BlobStore,
+    notifier: Notifier = NoNotifier,
+): AppModel = AppModel(blobs, AppConfig.SUPABASE_URL, AppConfig.SUPABASE_PUBLISHABLE_KEY, AppConfig.API_URL, notifier)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

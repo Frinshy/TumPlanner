@@ -6,7 +6,7 @@ import app.uniplaner.shared.client.FileBlobStore
 import java.nio.file.Path
 
 fun main() {
-    val model = createModel(FileBlobStore(dataDir()))
+    val model = createModel(FileBlobStore(dataDir()), desktopNotifier())
     application {
         Window(onCloseRequest = ::exitApplication, title = "UniPlaner") { App(model) }
     }

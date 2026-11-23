@@ -18,6 +18,8 @@ import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.GradeView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.Prefs
+import app.uniplaner.shared.model.Reminder
+import app.uniplaner.shared.model.Reminders
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.UnitView
@@ -48,6 +50,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonNull
@@ -79,12 +83,19 @@ data class ConnectorStatus(
     val lastError: String?,
 )
 
+/** Which notifications this device shows. Kept per device, not synced. */
+data class NotifySettings(
+    val deadlines: Boolean = true,
+    val news: Boolean = true,
+)
+
 /** UI-facing state and actions. One instance per app process; screens only read its flows and call its methods. */
 class AppModel(
     private val blobs: BlobStore,
     supabaseUrl: String,
     publishableKey: String,
     serverUrl: String,
+    val notifier: Notifier = NoNotifier,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
@@ -108,6 +119,10 @@ class AppModel(
 
     /** Recordings (TUM Live), oldest first. */
     val lectures: StateFlow<List<LectureView>> = _lectures.asStateFlow()
+    private val _notify = MutableStateFlow(NotifySettings())
+    val notify: StateFlow<NotifySettings> = _notify.asStateFlow()
+    private var scheduled: List<Reminder>? = null
+    private val notifyLock = Mutex()
     private val _grades = MutableStateFlow(emptyList<GradeView>())
 
     /** Modules the user entered for the ECTS tracker. */
@@ -132,6 +147,7 @@ class AppModel(
 
     init {
         scope.launch {
+            _notify.value = NotifySettings(blobs.read(NOTIFY_DEADLINES) != "false", blobs.read(NOTIFY_NEWS) != "false")
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
             // Never show one account's data to another, even if a past switch did not finish.
@@ -158,6 +174,7 @@ class AppModel(
     /** Local data belongs to one account. Signing in as someone else starts from an empty store. */
     private suspend fun claim(s: Session) {
         if (blobs.read(OWNER) != s.userId) {
+            forgetNotified()
             watchCache.clear()
             store.clear()
             blobs.write(OWNER, s.userId)
@@ -171,6 +188,7 @@ class AppModel(
             auth.signOut()
             _playing.value = null
             watchCache.clear()
+            forgetNotified()
             // Unsent edits are lost here; the next account must not see this one's data.
             store.clear()
             refresh()
@@ -535,6 +553,83 @@ class AppModel(
                     ?: ConnectorStatus(s, ConnectorState.NOT_CONNECTED, null, null)
             }
         _sync.value = _sync.value.copy(pending = store.pendingCount())
+        notifyChanges()
+    }
+
+    fun setNotify(settings: NotifySettings) {
+        _notify.value = settings
+        scope.launch {
+            blobs.write(NOTIFY_DEADLINES, settings.deadlines.toString())
+            blobs.write(NOTIFY_NEWS, settings.news.toString())
+            notifyChanges()
+        }
+    }
+
+    /**
+     * Reschedules deadline reminders and announces what is new since the last look: recordings, Artemis exercises,
+     * connectors that need a new login. The first look only records a baseline, so a fresh install stays quiet.
+     */
+    private suspend fun notifyChanges() = notifyLock.withLock { notifyChangesLocked() }
+
+    private suspend fun notifyChangesLocked() {
+        val n = notifier
+        val settings = _notify.value
+        val courseNames = _courses.value.associate { it.id to it.title }
+        val reminders = if (settings.deadlines) Reminders.deadlines(_tasks.value, { courseNames[it] }, now()) else emptyList()
+        if (reminders != scheduled) {
+            scheduled = reminders
+            n.schedule(reminders)
+        }
+        val news =
+            listOf(
+                Triple(KNOWN_LECTURES, _lectures.value.map { it.id }.toSet(), "recording"),
+                Triple(
+                    KNOWN_EXERCISES,
+                    _tasks.value
+                        .filter { it.origin == Source.ARTEMIS }
+                        .map { it.id }
+                        .toSet(),
+                    "Artemis exercise",
+                ),
+            )
+        for ((key, ids, what) in news) {
+            val known =
+                blobs
+                    .read(key)
+                    ?.lines()
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+            val added = Reminders.added(known, ids)
+            if (ids.isNotEmpty() && ids != known) blobs.write(key, ids.joinToString("\n"))
+            if (!settings.news || added.isEmpty()) continue
+            val titles =
+                _lectures.value.filter { it.id in added }.map { it.source.title } +
+                    _tasks.value.filter { it.id in added }.map { it.title }
+            n.show(if (added.size == 1) "New $what" else "${added.size} new ${what}s", titles.take(NEWS_TITLES).joinToString(", "))
+        }
+        val reauth =
+            _connectors.value
+                .filter { it.state == ConnectorState.NEEDS_REAUTH }
+                .map { it.source.name }
+                .toSet()
+        val knownReauth =
+            blobs
+                .read(KNOWN_REAUTH)
+                ?.lines()
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                .orEmpty()
+        if (reauth != knownReauth) blobs.write(KNOWN_REAUTH, reauth.joinToString("\n"))
+        (reauth - knownReauth).forEach { name ->
+            val label = runCatching { Source.valueOf(name).label }.getOrDefault(name)
+            n.show("Log in to $label again", "Its session ended. Open Connections in UniPlaner to reconnect.")
+        }
+    }
+
+    /** A new account must not be compared with the last one's items. */
+    private suspend fun forgetNotified() {
+        listOf(KNOWN_LECTURES, KNOWN_EXERCISES, KNOWN_REAUTH).forEach { blobs.write(it, "") }
+        scheduled = null
     }
 
     private suspend fun hiddenSeries(): Set<String> =
@@ -579,6 +674,12 @@ class AppModel(
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"
         const val RATE = "player-rate.txt"
+        const val NOTIFY_DEADLINES = "notify-deadlines.txt"
+        const val NOTIFY_NEWS = "notify-news.txt"
+        const val KNOWN_LECTURES = "known-lectures.txt"
+        const val KNOWN_EXERCISES = "known-exercises.txt"
+        const val KNOWN_REAUTH = "known-reauth.txt"
+        const val NEWS_TITLES = 3
         const val WATCH_MARGIN_MS = 10 * 60_000L
         const val HTTP_CONFLICT = 409
 

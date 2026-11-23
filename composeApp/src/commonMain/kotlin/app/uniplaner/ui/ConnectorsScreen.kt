@@ -12,9 +12,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -81,6 +83,8 @@ fun ConnectorsScreen(
         }
         item { Section("Sources") }
         items(connectors, key = { it.source.name }) { c -> ConnectorCard(model, c) { site -> login = listOf(site) } }
+        item { Section("Notifications") }
+        item { NotificationSettings(model) }
         item { Section("Account") }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,5 +250,51 @@ private fun stateText(c: ConnectorStatus): String {
         ConnectorState.NEEDS_REAUTH -> "Access stopped working. Connect again."
         ConnectorState.NOT_CONNECTED -> "Not connected"
         ConnectorState.PENDING -> "Waiting for you to confirm the token in TUMonline"
+    }
+}
+
+/** Per device: deadline reminders (24 h and 2 h before) and news (recordings, exercises, logins to renew). */
+@Composable
+private fun NotificationSettings(model: AppModel) {
+    val settings by model.notify.collectAsState()
+    var asked by remember { mutableStateOf(false) }
+    Column {
+        if (!model.notifier.available) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (asked) {
+                        "If you allowed notifications, they work from now on."
+                    } else {
+                        "Notifications are not allowed on this device yet."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (!asked) {
+                    Button(onClick = {
+                        asked = true
+                        model.notifier.requestPermission()
+                    }) { Text("Allow notifications") }
+                }
+            }
+        }
+        ListItem(
+            supportingContent = { Text("24 h and 2 h before open deadlines") },
+            trailingContent = {
+                Switch(
+                    checked = settings.deadlines,
+                    onCheckedChange = { model.setNotify(settings.copy(deadlines = it)) },
+                )
+            },
+        ) { Text("Deadline reminders") }
+        ListItem(
+            supportingContent = { Text("New recordings and Artemis exercises; sources that need a new login") },
+            trailingContent = { Switch(checked = settings.news, onCheckedChange = { model.setNotify(settings.copy(news = it)) }) },
+        ) { Text("News") }
+        Text(
+            notifyHint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
     }
 }
