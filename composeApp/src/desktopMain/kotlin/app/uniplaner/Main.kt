@@ -1,11 +1,12 @@
 package app.uniplaner
 
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.decodeToImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import app.uniplaner.shared.client.FileBlobStore
+import org.jetbrains.skia.Image
 import java.nio.file.Path
 
 fun main() {
@@ -18,7 +19,7 @@ fun main() {
                     .contextClassLoader
                     .getResourceAsStream(
                         "icon.png",
-                    )?.use { BitmapPainter(it.readAllBytes().decodeToImageBitmap()) }
+                    )?.use { BitmapPainter(Image.makeFromEncoded(it.readAllBytes()).toComposeImageBitmap()) }
             }
         Window(onCloseRequest = ::exitApplication, title = "UniPlaner", icon = icon) { App(model) }
     }

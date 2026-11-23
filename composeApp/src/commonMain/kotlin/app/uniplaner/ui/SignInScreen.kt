@@ -3,21 +3,31 @@ package app.uniplaner.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,10 +75,28 @@ fun SignInScreen(model: AppModel) {
         }
     }
 
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = FORM_WIDTH.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("UniPlaner", style = MaterialTheme.typography.displaySmall)
-            Text("Sign in to sync your timetable, deadlines and tasks.", style = MaterialTheme.typography.bodyLarge)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.widthIn(max = FORM_WIDTH.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            ShapeIcon(
+                Icons.Rounded.School,
+                MaterialShapes.Cookie12Sided,
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                size = 96.dp,
+            )
+            Text("UniPlaner", style = MaterialTheme.typography.displayMediumEmphasized, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Timetable, deadlines, recordings and grades from TUM in one place. Sign in to sync them across your devices.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
@@ -84,11 +112,26 @@ fun SignInScreen(model: AppModel) {
                 onKeyboardAction = { submit(signUp = false) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { submit(signUp = false) }, enabled = !busy) { Text("Sign in") }
-                TextButton(onClick = { submit(signUp = true) }, enabled = !busy) { Text("Create account") }
-                if (busy) LoadingIndicator()
+            message?.let {
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
+                    Text(it, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
+                }
+            }
+            Button(
+                onClick = { submit(signUp = false) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
+                shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+            ) {
+                if (busy) {
+                    LoadingIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Text("Sign in", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                }
+            }
+            OutlinedButton(onClick = { submit(signUp = true) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Create account")
             }
             Text(
                 "This is your UniPlaner account, not your TUM login. UniPlaner never asks for your TUM password.",

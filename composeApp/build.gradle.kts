@@ -92,10 +92,8 @@ kotlin {
             api(compose.runtime)
             implementation(compose.foundation)
             implementation(libs.compose.material3)
-            implementation(libs.compose.material3.navsuite)
-            implementation(libs.compose.adaptive.layout)
-            implementation(libs.compose.adaptive.navigation)
             implementation(libs.compose.icons.core)
+            implementation(libs.compose.icons.extended)
             implementation(libs.kotlinx.datetime)
         }
         commonMain { kotlin.srcDir(generateAppConfig) }

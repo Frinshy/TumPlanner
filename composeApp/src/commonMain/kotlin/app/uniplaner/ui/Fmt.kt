@@ -29,6 +29,28 @@ object Fmt {
 
     fun weekday(d: DayOfWeek): String = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[d.ordinal]
 
+    /** "Monday, 23 November". */
+    fun dayLong(d: LocalDate): String =
+        "${listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[d.dayOfWeek.ordinal]}, " +
+            "${d.day} ${month(d)}"
+
+    /** "November". */
+    fun month(d: LocalDate): String =
+        listOf(
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        )[d.month.ordinal]
+
     /** "today 14:00", "tomorrow 23:59", "Fri 5.12. 12:00", or the date with year when far away. */
     fun dueText(ms: Long): String {
         val d = local(ms).date

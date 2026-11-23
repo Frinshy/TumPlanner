@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.client.FileBlobStore
@@ -20,6 +21,8 @@ class MainActivity : ComponentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Content draws behind the system bars; the floating navigation bar and the top app bars pad themselves.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val app = application as UniPlanerApp
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

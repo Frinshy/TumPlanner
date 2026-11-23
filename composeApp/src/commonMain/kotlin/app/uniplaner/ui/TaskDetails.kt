@@ -1,21 +1,32 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package app.uniplaner.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.label
@@ -34,7 +47,6 @@ import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
 
 /** One task: done, importance, course, time estimate, notes; title and due date for own tasks. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskDetailsSheet(
     model: AppModel,
@@ -48,7 +60,6 @@ fun TaskDetailsSheet(
         LaunchedEffect(id) { onDismiss() }
         return
     }
-    val course = courses.firstOrNull { it.id == task.courseId }
     val uri = LocalUriHandler.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -57,33 +68,60 @@ fun TaskDetailsSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                listOf(task.origin.label, course?.title ?: task.courseName ?: "No course").joinToString(" · "),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Text(task.origin.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             if (task.origin == Source.USER) OwnBasics(model, task) else SourceBasics(task)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(task.done, { model.setDone(task, it) })
-                Text("Done", Modifier.weight(1f))
-                TextButton(onClick = { model.setPriority(task, if (task.priority > 0) 0 else 1) }) {
-                    Text(if (task.priority > 0) "Important ✓" else "Mark important")
+            // Done and important as one connected pair of toggles.
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                ToggleButton(
+                    checked = task.done,
+                    onCheckedChange = { model.setDone(task, it) },
+                    shapes = connectedShapes(0, 2),
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (task.done) "Done ✓" else "Mark done") }
+                ToggleButton(
+                    checked = task.priority > 0,
+                    onCheckedChange = { model.setPriority(task, if (it) 1 else 0) },
+                    shapes = connectedShapes(1, 2),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(if (task.priority > 0) Icons.Rounded.Star else Icons.Outlined.StarOutline, null, Modifier.padding(end = 8.dp))
+                    Text("Important")
                 }
-                TaskMenu(model, task, courses)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Course", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                CoursePicker(model, task, courses)
             }
             Text("Time needed", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ESTIMATES.forEach { m ->
-                    FilterChip(
-                        selected = task.estimateMin == m,
-                        onClick = { model.setEstimate(task, if (task.estimateMin == m) null else m) },
-                        label = { Text(Fmt.duration(m)) },
-                    )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                ESTIMATES.forEachIndexed { i, m ->
+                    ToggleButton(
+                        checked = task.estimateMin == m,
+                        onCheckedChange = { model.setEstimate(task, if (task.estimateMin == m) null else m) },
+                        shapes = connectedShapes(i, ESTIMATES.size),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = Fmt.duration(m) },
+                    ) { Text(if (m < HOUR) "${m}m" else "${m / HOUR}h", maxLines = 1) }
                 }
             }
-            task.url?.let { url -> TextButton(onClick = { uri.openUri(url) }) { Text("Open in ${task.origin.label}") } }
+            task.url?.let { url ->
+                FilledTonalButton(onClick = { uri.openUri(url) }) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(end = 8.dp))
+                    Text("Open in ${task.origin.label}")
+                }
+            }
             NotesField(model, task.id, Collections.TASK, task.notes, task.notesStamp, task.noteConflicts)
+            if (task.origin == Source.USER) {
+                OutlinedButton(onClick = {
+                    model.deleteTask(task)
+                    onDismiss()
+                }) {
+                    Icon(Icons.Rounded.Delete, null, Modifier.padding(end = 8.dp))
+                    Text("Delete task")
+                }
+            }
         }
     }
 }
@@ -131,5 +169,6 @@ private fun OwnBasics(
 }
 
 private val ESTIMATES = listOf(15, 30, 60, 120, 240)
+private const val HOUR = 60
 private const val SAVE_AFTER_MS = 1_000L
 private const val END_OF_DAY = 23 * 60 + 59

@@ -1,39 +1,52 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.uniplaner.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -137,9 +150,9 @@ fun PlayerScreen(
             error = e.message ?: "Could not load the recording"
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = model::closePlayer) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close") }
+            IconButton(onClick = model::closePlayer) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close") }
             Column(Modifier.weight(1f)) {
                 Text(lecture.source.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val course = courses.firstOrNull { it.id == lecture.courseId }?.title ?: lecture.source.courseName
@@ -276,17 +289,33 @@ private fun PlayerBody(
                     dragging = null
                 },
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { seekBy(-SKIP_SEC) }) { Text("−10 s") }
-                FilledIconButton(onClick = { toggle() }) {
-                    if (state.playing) Text("❚❚") else Icon(Icons.Filled.PlayArrow, "Play")
+            Text(
+                "${clock(dragging?.toDouble() ?: state.positionSec)} / ${clock(duration)}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            ) {
+                FilledTonalIconButton(onClick = { seekBy(-SKIP_SEC) }, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Rounded.Replay10, "Back 10 seconds")
                 }
-                TextButton(onClick = { seekBy(SKIP_SEC) }) { Text("+10 s") }
-                Text(
-                    "${clock(dragging?.toDouble() ?: state.positionSec)} / ${clock(duration)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
+                FilledIconButton(
+                    onClick = { toggle() },
+                    modifier = Modifier.size(width = 96.dp, height = 72.dp),
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (state.playing) "Pause" else "Play",
+                        Modifier.size(36.dp),
+                    )
+                }
+                FilledTonalIconButton(onClick = { seekBy(SKIP_SEC) }, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Rounded.Forward10, "Forward 10 seconds")
+                }
             }
             // Offer to skip a long stretch without speech, like the empty start before the lecture begins.
             w.silences
@@ -299,31 +328,36 @@ private fun PlayerBody(
                         onClick = { player?.seek(s.endSec.toDouble()) },
                     ) { Text("Skip silence (${clock((s.endSec - s.startSec).toDouble())})") }
                 }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RATES.forEach { r ->
-                    FilterChip(
-                        selected = rate == r,
-                        onClick = {
+            Text("Speed", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                RATES.forEachIndexed { i, r ->
+                    ToggleButton(
+                        checked = rate == r,
+                        onCheckedChange = {
                             rate = r
                             model.setPlayerRate(r)
                         },
-                        label = { Text("$r×".replace(".0×", "×")) },
-                    )
+                        shapes = connectedShapes(i, RATES.size),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("$r×".replace(".0×", "×"), maxLines = 1) }
                 }
             }
             if (w.views.size > 1) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    w.views.forEach { v ->
-                        FilterChip(
-                            selected = v == view,
-                            onClick = {
+                Text("View", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                    w.views.forEachIndexed { i, v ->
+                        ToggleButton(
+                            checked = v == view,
+                            onCheckedChange = {
                                 if (v != view) {
                                     startAt = state.positionSec
                                     view = v
                                 }
                             },
-                            label = { Text(v.kind.label) },
-                        )
+                            shapes = connectedShapes(i, w.views.size),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(v.kind.label, maxLines = 1) }
                     }
                 }
             }
@@ -336,24 +370,23 @@ private fun PlayerBody(
             val slides = units.slidesFor(lecture.courseId, lecture.source.start)
             if (slides.isNotEmpty()) {
                 Text("Slides for this lecture", style = MaterialTheme.typography.titleSmall)
-                slides.forEach { UnitRow(model, it) }
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    slides.forEachIndexed { i, u -> UnitRow(model, u, ListItemDefaults.segmentedShapes(i, slides.size)) }
+                }
             }
             if (w.chapters.isNotEmpty()) {
                 Text("Chapters", style = MaterialTheme.typography.titleSmall)
                 val current = w.chapters.lastOrNull { it.startSec <= state.positionSec }
-                w.chapters.forEach { c ->
-                    ListItem(
-                        onClick = { player?.seek(c.startSec.toDouble()) },
-                        leadingContent = { Text(clock(c.startSec.toDouble())) },
-                        colors =
-                            if (c == current) {
-                                androidx.compose.material3.ListItemDefaults
-                                    .colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                            } else {
-                                androidx.compose.material3.ListItemDefaults
-                                    .colors()
-                            },
-                    ) { Text(c.title) }
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    w.chapters.forEachIndexed { i, c ->
+                        SegmentedListItem(
+                            selected = c == current,
+                            onClick = { player?.seek(c.startSec.toDouble()) },
+                            shapes = ListItemDefaults.segmentedShapes(i, w.chapters.size),
+                            colors = groupColors(),
+                            leadingContent = { Text(clock(c.startSec.toDouble()), style = MaterialTheme.typography.labelLarge) },
+                        ) { Text(c.title) }
+                    }
                 }
             }
             Bookmarks(model, lecture.id, state.positionSec) { player?.seek(it) }
@@ -379,16 +412,21 @@ private fun Bookmarks(
     var editing by remember { mutableStateOf<BookmarkView?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Bookmarks", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        TextButton(onClick = { editing = BookmarkView("", lectureId, positionSec.toInt(), "") }) {
+        FilledTonalButton(onClick = { editing = BookmarkView("", lectureId, positionSec.toInt(), "") }) {
+            Icon(Icons.Rounded.BookmarkAdd, null, Modifier.padding(end = 8.dp))
             Text("Bookmark ${clock(positionSec)}")
         }
     }
-    mine.forEach { b ->
-        ListItem(
-            modifier = Modifier.clickable { seek(b.atSec.toDouble()) },
-            leadingContent = { Text(clock(b.atSec.toDouble())) },
-            trailingContent = { TextButton(onClick = { editing = b }) { Text("Edit") } },
-        ) { Text(b.note.ifBlank { "No note" }) }
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        mine.forEachIndexed { i, b ->
+            SegmentedListItem(
+                onClick = { seek(b.atSec.toDouble()) },
+                shapes = ListItemDefaults.segmentedShapes(i, mine.size),
+                colors = groupColors(),
+                leadingContent = { Text(clock(b.atSec.toDouble()), style = MaterialTheme.typography.labelLarge) },
+                trailingContent = { IconButton(onClick = { editing = b }) { Icon(Icons.Rounded.Edit, "Edit bookmark") } },
+            ) { Text(b.note.ifBlank { "No note" }) }
+        }
     }
     editing?.let { b ->
         var note by remember(b) { mutableStateOf(b.note) }
