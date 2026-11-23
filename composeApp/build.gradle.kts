@@ -104,6 +104,7 @@ kotlin {
             implementation(libs.media3.exoplayer)
             implementation(libs.media3.hls)
             implementation(libs.media3.ui)
+            implementation(libs.androidx.activity.compose)
         }
         wasmJsMain.dependencies {
             // HLS for browsers without native support (Chrome, Firefox); Safari plays it natively.
@@ -126,9 +127,35 @@ compose.desktop {
     application {
         mainClass = "app.uniplaner.MainKt"
         nativeDistributions {
-            targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
+            // Each format builds only on its own OS (jpackage); `createDistributable` makes a portable app folder anywhere.
+            targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "UniPlaner"
             packageVersion = "1.0.0"
+            description = "Study planner for TUM: TUMonline, Moodle, Artemis and TUM Live in one place"
+            vendor = "UniPlaner"
+            // From `suggestRuntimeModules`; JavaFX (login window, player) comes as jars on the class path.
+            modules(
+                "java.instrument",
+                "java.management",
+                "java.net.http",
+                "jdk.jfr",
+                "jdk.unsupported",
+                "jdk.unsupported.desktop",
+                "jdk.xml.dom",
+            )
+            linux {
+                shortcut = true
+                menuGroup = "Education"
+            }
+            windows {
+                menu = true
+                shortcut = true
+                // Keeps upgrades in place instead of installing side by side.
+                upgradeUuid = "6f3c2a71-5d0e-4b7a-9a43-2f8e1c6b9d54"
+            }
+            macOS {
+                bundleID = "app.uniplaner"
+            }
         }
     }
 }

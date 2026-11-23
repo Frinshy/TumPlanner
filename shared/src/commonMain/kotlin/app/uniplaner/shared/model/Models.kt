@@ -24,6 +24,9 @@ object Collections {
     const val LECTURE = "lecture"
     const val TASK = "task"
 
+    /** User-only records: a moment in a recording with a note. */
+    const val BOOKMARK = "bookmark"
+
     /** User-only records of finished (or planned) modules: title, ECTS, grade. */
     const val GRADE = "grade"
 
@@ -205,6 +208,10 @@ object UserFields {
 
     /** Lecture units: the user's completed mark, forwarded to Artemis like [WATCHED] and then cleared. */
     const val COMPLETED = "completed"
+
+    /** Bookmarks: the recording's record id and the second into it. */
+    const val LECTURE = "lecture"
+    const val AT_SEC = "atSec"
 
     /** Grades: ECTS credits and the grade (1.0 best, 5.0 failed; null while not graded yet). */
     const val ECTS = "ects"

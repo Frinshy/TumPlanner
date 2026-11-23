@@ -398,9 +398,27 @@ Done so far:
   when the app next starts. Desktop (`notify-send`, `osascript`, else the system tray) and web (Notification API,
   permission button) fire only while the app runs. No server push yet.
 
+- Player: Android back and Esc close it; bookmarks with a note at a timestamp (user-only `bookmark` records, one per
+  bookmark so adds from two devices both stay), shown in the player and tappable to jump there.
+- Desktop packaging: `./gradlew :composeApp:createDistributable` builds a portable app folder with a trimmed
+  runtime (modules from `suggestRuntimeModules`) and JavaFX, about 240 MB; it started and loaded data on Linux.
+  `packageDeb`/`packageRpm`/`packageMsi`/`packageDmg` build only on their own OS (jpackage), so release installers
+  need a CI job per OS. No app icon yet.
+
 Still to do in Phase 2:
 - Obsidian and GoodNotes connectors and F6 Notes (need the VPS for Syncthing and WebDAV; the desktop app can read
   a local vault first; skipped for now), push notifications from the server, desktop installers.
+
+### Feature ideas (parked)
+Waiting on access or a decision; picked up when the blocker goes away.
+- VPS deploy (SSH, domains, VPS `.env`), then push notifications from the server.
+- GoodNotes via WebDAV on the VPS (spike first: does Auto Backup accept our WebDAV?).
+- Obsidian: local vault on desktop first, then the server index via Syncthing.
+- Google sign-in (OAuth client IDs).
+- TUMonline courses and grades once `veranstaltungenEigene` and `noten` answer.
+- Player: subtitles (no current course offers any yet), seek thumbnails (GoCast sprites).
+- Release installers from CI on each OS, app icon.
+- Artemis personal access tokens instead of cookies, if TUM turns on "agent access".
 
 ### Phase 3
 - Weekly planner and the "Later" list.

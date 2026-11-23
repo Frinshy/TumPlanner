@@ -1,6 +1,7 @@
 package app.uniplaner.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -27,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.min
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.api.WatchView
+import app.uniplaner.shared.model.BookmarkView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.slidesFor
 import kotlinx.coroutines.delay
@@ -98,6 +102,10 @@ expect fun VideoSurface(
     onState: (Playback) -> Unit,
 )
 
+/** The system back gesture or button (Android) runs [onBack]; elsewhere nothing. */
+@Composable
+expect fun SystemBack(onBack: () -> Unit)
+
 /** Full-screen player for the recording [lectureId]; position and watched mark go back to TUM Live. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -113,6 +121,7 @@ fun PlayerScreen(
         return
     }
     val uri = LocalUriHandler.current
+    SystemBack(onBack = model::closePlayer)
     var watch by remember(lectureId) { mutableStateOf<Watch?>(null) }
     var error by remember(lectureId) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -226,6 +235,7 @@ private fun PlayerBody(
                     Key.Spacebar, Key.K -> toggle()
                     Key.DirectionLeft, Key.J -> seekBy(-SKIP_SEC)
                     Key.DirectionRight, Key.L -> seekBy(SKIP_SEC)
+                    Key.Escape -> model.closePlayer()
                     else -> return@onPreviewKeyEvent false
                 }
                 true
@@ -346,12 +356,62 @@ private fun PlayerBody(
                     ) { Text(c.title) }
                 }
             }
+            Bookmarks(model, lecture.id, state.positionSec) { player?.seek(it) }
             Text(
-                "Keys: Space or K play/pause, ← → or J L skip 10 s.",
+                "Keys: Space or K play/pause, ← → or J L skip 10 s, Esc closes.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Bookmarks of this recording: add one at [positionSec], tap to jump there, edit or delete its note. */
+@Composable
+private fun Bookmarks(
+    model: AppModel,
+    lectureId: String,
+    positionSec: Double,
+    seek: (Double) -> Unit,
+) {
+    val all by model.bookmarks.collectAsState()
+    val mine = all.filter { it.lectureId == lectureId }
+    var editing by remember { mutableStateOf<BookmarkView?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Bookmarks", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = { editing = BookmarkView("", lectureId, positionSec.toInt(), "") }) {
+            Text("Bookmark ${clock(positionSec)}")
+        }
+    }
+    mine.forEach { b ->
+        ListItem(
+            modifier = Modifier.clickable { seek(b.atSec.toDouble()) },
+            leadingContent = { Text(clock(b.atSec.toDouble())) },
+            trailingContent = { TextButton(onClick = { editing = b }) { Text("Edit") } },
+        ) { Text(b.note.ifBlank { "No note" }) }
+    }
+    editing?.let { b ->
+        var note by remember(b) { mutableStateOf(b.note) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Bookmark at ${clock(b.atSec.toDouble())}") },
+            text = { OutlinedTextField(note, { note = it }, label = { Text("Note") }, minLines = 2) },
+            confirmButton = {
+                TextButton(onClick = {
+                    model.saveBookmark(b.id.ifEmpty { null }, lectureId, b.atSec, note)
+                    editing = null
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                if (b.id.isNotEmpty()) {
+                    TextButton(onClick = {
+                        model.deleteBookmark(b.id)
+                        editing = null
+                    }) { Text("Delete") }
+                }
+                TextButton(onClick = { editing = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 

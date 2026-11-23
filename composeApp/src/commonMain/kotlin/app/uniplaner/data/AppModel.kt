@@ -9,6 +9,7 @@ import app.uniplaner.shared.client.PersistentSyncStore
 import app.uniplaner.shared.client.ServerApi
 import app.uniplaner.shared.client.Session
 import app.uniplaner.shared.client.SignedOut
+import app.uniplaner.shared.model.BookmarkView
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ConnectorSource
 import app.uniplaner.shared.model.ConnectorState
@@ -25,6 +26,7 @@ import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.UnitView
 import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
+import app.uniplaner.shared.model.toBookmarkView
 import app.uniplaner.shared.model.toCourseView
 import app.uniplaner.shared.model.toEventView
 import app.uniplaner.shared.model.toGradeView
@@ -123,6 +125,10 @@ class AppModel(
     val notify: StateFlow<NotifySettings> = _notify.asStateFlow()
     private var scheduled: List<Reminder>? = null
     private val notifyLock = Mutex()
+    private val _bookmarks = MutableStateFlow(emptyList<BookmarkView>())
+
+    /** Bookmarks in recordings, by time. */
+    val bookmarks: StateFlow<List<BookmarkView>> = _bookmarks.asStateFlow()
     private val _grades = MutableStateFlow(emptyList<GradeView>())
 
     /** Modules the user entered for the ECTS tracker. */
@@ -261,6 +267,31 @@ class AppModel(
         lecture: LectureView,
         watched: Boolean,
     ) = edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+
+    /** Creates a bookmark when [id] is null, else changes its note. */
+    fun saveBookmark(
+        id: String?,
+        lectureId: String,
+        atSec: Int,
+        note: String,
+    ) = edit(
+        id ?: "user:${newId()}",
+        Edit(
+            set =
+                mapOf(
+                    UserFields.LECTURE to JsonPrimitive(lectureId),
+                    UserFields.AT_SEC to JsonPrimitive(atSec),
+                    UserFields.NOTES to JsonPrimitive(note.trim()),
+                ),
+        ),
+        Collections.BOOKMARK,
+    )
+
+    fun deleteBookmark(id: String) =
+        launchCatching {
+            engine.delete(Collections.BOOKMARK, id)
+            afterEdit()
+        }
 
     /** Creates a module entry when [id] is null, else updates it. [grade] null: not graded yet. */
     fun saveGrade(
@@ -540,6 +571,7 @@ class AppModel(
                         if (l.courseId != null) l else l.copy(courseId = CourseMatcher.match(refs, null, l.source.courseName))
                     }
                 }.sortedBy { it.source.start ?: Long.MAX_VALUE }
+        _bookmarks.value = store.records(Collections.BOOKMARK).mapNotNull { it.toBookmarkView() }.sortedBy { it.atSec }
         _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
         _units.value =
             store
