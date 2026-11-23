@@ -10,6 +10,7 @@ import app.uniplaner.shared.api.WatchView
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.LectureSource
 import app.uniplaner.shared.model.ModelJson
+import app.uniplaner.shared.model.Scoring
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskSource
 import app.uniplaner.shared.model.UnitSource
@@ -231,12 +232,15 @@ class SessionConnectorsTest {
             assertEquals(true, hello.submitted)
             assertEquals(8.0, hello.score, "80 % of 10 points")
             assertEquals(10.0, hello.maxScore)
+            assertEquals(Scoring.GRADED, hello.scoring)
             assertEquals(ArtemisConnector.time("2025-11-02T22:59:00Z"), hello.due)
             assertEquals("https://artemis.tum.de/courses/512/exercises/9001", hello.url)
             assertEquals("Praktikum: Grundlagen der Programmierung", hello.courseName)
             val quiz = tasks.getValue("artemis:9002")
             assertEquals(false, quiz.submitted)
             assertNull(quiz.score)
+            assertEquals(5.0, quiz.points, "points are known before any result")
+            assertEquals(Scoring.BONUS, quiz.scoring)
         }
 
     @Test
@@ -382,7 +386,7 @@ class SessionConnectorsTest {
                 "submissions":[{"id":880001,"submitted":true,"results":[
                   {"id":990000,"completionDate":"2025-10-30T18:01:30Z","score":40.0,"rated":true},
                   {"id":990001,"completionDate":"2025-11-01T18:01:30+00:00","score":80.0,"rated":true}]}]}]},
-               {"type":"quiz","id":9002,"title":"Quiz 1","maxPoints":5.0,"releaseDate":"2025-10-22T08:00:00Z"},
+               {"type":"quiz","id":9002,"title":"Quiz 1","maxPoints":5.0,"includedInOverallScore":"INCLUDED_AS_BONUS","releaseDate":"2025-10-22T08:00:00Z"},
                {"type":"text","id":9003,"title":"Later","releaseDate":"2099-01-01T00:00:00Z"}],
               "lectures":[{"id":301,"title":"Lecture 1"}]},
              "totalScores":{"maxPoints":15.0},"participationResults":[{"score":80.0,"rated":true,"participationId":77001}]}]}

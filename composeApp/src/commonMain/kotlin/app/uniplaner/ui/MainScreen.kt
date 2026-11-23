@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ private enum class Dest(
     CALENDAR("Calendar", Icons.Filled.DateRange),
     TASKS("To-do", Icons.Filled.CheckCircle),
     COURSES("Courses", Icons.AutoMirrored.Filled.List),
+    PROGRESS("Progress", Icons.Filled.Star),
     CONNECT("Connections", Icons.Filled.Settings),
 }
 
@@ -87,6 +89,7 @@ fun MainScreen(model: AppModel) {
                 Dest.CALENDAR -> CalendarScreen(model, m)
                 Dest.TASKS -> TasksScreen(model, m)
                 Dest.COURSES -> CoursesScreen(model, m)
+                Dest.PROGRESS -> ProgressScreen(model, m)
                 Dest.CONNECT -> ConnectorsScreen(model, m)
             }
         }

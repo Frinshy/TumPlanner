@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
+import app.uniplaner.shared.model.ArtemisProgress
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.TaskView
@@ -123,6 +124,7 @@ private fun CourseDetail(
     val uri = LocalUriHandler.current
     val lectures by model.lectures.collectAsState()
     val units by model.units.collectAsState()
+    val allTasks by model.tasks.collectAsState()
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +143,9 @@ private fun CourseDetail(
             ) { Text("Show in calendar") }
         }
         item { ShortNameItem(model, c) }
+        ArtemisProgress.of(allTasks.filter { it.courseId == c.id }, now)?.let { p ->
+            item { ListItem(supportingContent = { Text(p.summary()) }) { Text("Artemis points") } }
+        }
         item { Section("Open tasks") }
         if (open.isEmpty()) item { Empty("Nothing open.") }
         items(open, key = { it.id }) { TaskRow(model, it) }

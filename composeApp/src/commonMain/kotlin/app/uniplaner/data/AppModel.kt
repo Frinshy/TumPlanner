@@ -15,6 +15,7 @@ import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.CourseMatcher
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.GradeView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.Prefs
 import app.uniplaner.shared.model.Source
@@ -24,6 +25,7 @@ import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
 import app.uniplaner.shared.model.toCourseView
 import app.uniplaner.shared.model.toEventView
+import app.uniplaner.shared.model.toGradeView
 import app.uniplaner.shared.model.toLectureView
 import app.uniplaner.shared.model.toTaskView
 import app.uniplaner.shared.model.toUnitView
@@ -106,6 +108,10 @@ class AppModel(
 
     /** Recordings (TUM Live), oldest first. */
     val lectures: StateFlow<List<LectureView>> = _lectures.asStateFlow()
+    private val _grades = MutableStateFlow(emptyList<GradeView>())
+
+    /** Modules the user entered for the ECTS tracker. */
+    val grades: StateFlow<List<GradeView>> = _grades.asStateFlow()
     private val _units = MutableStateFlow(emptyList<UnitView>())
 
     /** Artemis lecture units (slides, texts, links), by lecture date. */
@@ -237,6 +243,35 @@ class AppModel(
         lecture: LectureView,
         watched: Boolean,
     ) = edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+
+    /** Creates a module entry when [id] is null, else updates it. [grade] null: not graded yet. */
+    fun saveGrade(
+        id: String?,
+        title: String,
+        ects: Double,
+        grade: Double?,
+        semester: String,
+        courseId: String?,
+    ) = edit(
+        id ?: "user:${newId()}",
+        Edit(
+            set =
+                mapOf(
+                    UserFields.TITLE to JsonPrimitive(title.trim()),
+                    UserFields.ECTS to JsonPrimitive(ects),
+                    UserFields.GRADE to (grade?.let(::JsonPrimitive) ?: JsonNull),
+                    UserFields.SEMESTER to (semester.trim().takeIf { it.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull),
+                    UserFields.COURSE_ID to (courseId?.let(::JsonPrimitive) ?: JsonNull),
+                ),
+        ),
+        Collections.GRADE,
+    )
+
+    fun deleteGrade(id: String) =
+        launchCatching {
+            engine.delete(Collections.GRADE, id)
+            afterEdit()
+        }
 
     /** Shows right away; the server passes it on to Artemis on its next run. */
     fun setCompleted(
@@ -487,6 +522,7 @@ class AppModel(
                         if (l.courseId != null) l else l.copy(courseId = CourseMatcher.match(refs, null, l.source.courseName))
                     }
                 }.sortedBy { it.source.start ?: Long.MAX_VALUE }
+        _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
         _units.value =
             store
                 .records(Collections.UNIT)

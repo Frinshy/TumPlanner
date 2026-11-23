@@ -2,6 +2,7 @@ package app.uniplaner.server.connectors
 
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ModelJson
+import app.uniplaner.shared.model.Scoring
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskSource
 import app.uniplaner.shared.model.UnitSource
@@ -51,7 +52,7 @@ class ArtemisConnector(
 ) : Connector {
     override val source = Source.ARTEMIS
     override val interval: Duration = 30.minutes
-    override val version = 2
+    override val version = 3
     override val writeBack = mapOf(Collections.UNIT to setOf(UserFields.COMPLETED))
 
     override fun normalize(secret: String) = SessionCookie.normalize(secret)
@@ -230,6 +231,13 @@ class ArtemisConnector(
                         // Artemis scores are percent of the exercise's points.
                         score = result?.score?.let { s -> e.maxPoints?.let { round2(s * it / PERCENT) } ?: s },
                         maxScore = e.maxPoints.takeIf { result != null && it != null },
+                        points = e.maxPoints,
+                        scoring =
+                            when (e.includedInOverallScore) {
+                                "INCLUDED_AS_BONUS" -> Scoring.BONUS
+                                "NOT_INCLUDED" -> Scoring.UNGRADED
+                                else -> Scoring.GRADED
+                            },
                     )
             }
 
@@ -257,6 +265,7 @@ class ArtemisConnector(
         val title: String = "",
         val type: String? = null,
         val maxPoints: Double? = null,
+        val includedInOverallScore: String? = null,
         val releaseDate: String? = null,
         val startDate: String? = null,
         val dueDate: String? = null,

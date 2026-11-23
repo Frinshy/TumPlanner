@@ -383,7 +383,17 @@ Still to do in Phase 1:
   bookmarks with notes, seek thumbnails; Android back button closes the player.
 
 ### Phase 2
-- Obsidian and GoodNotes connectors, F6 Notes, F7 Progress and grades, F8 Notifications, desktop installers.
+Done so far:
+- F7 Progress (first cut): a Progress tab with ECTS towards 180 and the ECTS-weighted average of passed modules (a
+  plain mean, not TUM's official rounding), Artemis points per course (graded points so far against what was
+  reachable, points still open, bonus; from `maxPoints` and `includedInOverallScore`), and modules the user enters
+  (user-only `grade` records: title, ECTS, grade, semester, course). TUMonline `noten` was still empty on
+  2026-11-23 and `veranstaltungenEigene` still answers "Kalenderabruf temporär nicht möglich"; once grades come,
+  they can fill these entries.
+
+Still to do in Phase 2:
+- Obsidian and GoodNotes connectors and F6 Notes (need the VPS for Syncthing and WebDAV; the desktop app can read
+  a local vault first), F8 Notifications, desktop installers.
 
 ### Phase 3
 - Weekly planner and the "Later" list.

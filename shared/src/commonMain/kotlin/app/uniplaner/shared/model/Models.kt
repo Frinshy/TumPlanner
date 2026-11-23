@@ -24,6 +24,9 @@ object Collections {
     const val LECTURE = "lecture"
     const val TASK = "task"
 
+    /** User-only records of finished (or planned) modules: title, ECTS, grade. */
+    const val GRADE = "grade"
+
     /** Lecture units from Artemis: slides, texts, links. */
     const val UNIT = "unit"
     const val CONNECTOR = "connector"
@@ -95,8 +98,15 @@ data class TaskSource(
     val submitted: Boolean? = null,
     val score: Double? = null,
     val maxScore: Double? = null,
+    /** The exercise's points, known before any result (Artemis). */
+    val points: Double? = null,
+    val scoring: Scoring? = null,
     val archived: Boolean = false,
 )
+
+/** How an exercise counts towards the course score (Artemis `includedInOverallScore`). */
+@Serializable
+enum class Scoring { GRADED, BONUS, UNGRADED }
 
 /**
  * One unit of an Artemis lecture. [file]: a PDF the server can fetch for the user (slides); [link]: an outside page.
@@ -196,6 +206,11 @@ object UserFields {
     /** Lecture units: the user's completed mark, forwarded to Artemis like [WATCHED] and then cleared. */
     const val COMPLETED = "completed"
 
+    /** Grades: ECTS credits and the grade (1.0 best, 5.0 failed; null while not graded yet). */
+    const val ECTS = "ects"
+    const val GRADE = "grade"
+    const val SEMESTER = "semester"
+
     /** Long text: concurrent edits keep a conflict copy instead of last-write-wins (see `Conflicts`). */
     val TEXT = setOf(NOTES)
 }
@@ -251,6 +266,8 @@ data class TaskView(
     /** Stamp of [notes]; an edit sends it as its base so the server can spot concurrent edits. */
     val notesStamp: Hlc? = null,
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
+    val points: Double? = null,
+    val scoring: Scoring? = null,
 )
 
 fun SyncRecord.toTaskView(): TaskView? {
@@ -277,6 +294,8 @@ fun SyncRecord.toTaskView(): TaskView? {
         estimateMin = userInt(UserFields.ESTIMATE_MIN)?.takeIf { it > 0 },
         notesStamp = notesStamp(),
         noteConflicts = Conflicts.copies(user, UserFields.NOTES),
+        points = s?.points ?: s?.maxScore,
+        scoring = s?.scoring,
     )
 }
 
