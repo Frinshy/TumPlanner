@@ -1,5 +1,6 @@
 package app.uniplaner.data
 
+import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.client.ApiError
 import app.uniplaner.shared.client.AuthClient
@@ -40,6 +41,9 @@ import app.uniplaner.shared.sync.SyncEngine
 import app.uniplaner.shared.sync.SyncResult
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,13 +100,18 @@ class AppModel(
     private val blobs: BlobStore,
     supabaseUrl: String,
     publishableKey: String,
-    serverUrl: String,
+    /** Build-time server ([AppConfig.API_URL]); used until the user picks another one on the sign-in screen. */
+    val defaultServer: String,
     val notifier: Notifier = NoNotifier,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
     private val auth = AuthClient(http, supabaseUrl, publishableKey, blobs, ::now)
-    val api = ServerApi(http, serverUrl, auth::accessToken)
+    private val _server = MutableStateFlow(defaultServer)
+
+    /** Server this device talks to. Only changes while signed out ([setServer]). */
+    val server: StateFlow<String> = _server.asStateFlow()
+    val api = ServerApi(http, { _server.value }, auth::accessToken)
     private val kick = Channel<Unit>(Channel.CONFLATED)
     private lateinit var store: PersistentSyncStore
     private lateinit var engine: SyncEngine
@@ -153,6 +162,7 @@ class AppModel(
 
     init {
         scope.launch {
+            blobs.read(SERVER)?.let { _server.value = it }
             _notify.value = NotifySettings(blobs.read(NOTIFY_DEADLINES) != "false", blobs.read(NOTIFY_NEWS) != "false")
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
@@ -176,6 +186,25 @@ class AppModel(
         email: String,
         password: String,
     ): Boolean = auth.signUp(email, password)?.also { claim(it) } != null
+
+    /**
+     * Switches to another server after checking that its `/health` answers. Blank means the build-time default.
+     * Only for the sign-in screen: local data belongs to one server, and signing out has already cleared it.
+     * Throws [IllegalArgumentException] with a message for the user when the URL is unusable.
+     */
+    suspend fun setServer(url: String) {
+        check(session.value == null) { "Sign out before switching servers" }
+        val target = url.trim().trimEnd('/').ifEmpty { defaultServer }
+        require(target.startsWith("http://") || target.startsWith("https://")) { "Start the address with http:// or https://" }
+        val ok =
+            runCatching {
+                val res = http.get(target + Paths.HEALTH)
+                res.status.isSuccess() && res.bodyAsText().trim() == "ok"
+            }.getOrDefault(false)
+        require(ok) { "No UniPlaner server answers at $target" }
+        blobs.write(SERVER, target.takeIf { it != defaultServer })
+        _server.value = target
+    }
 
     /** Local data belongs to one account. Signing in as someone else starts from an empty store. */
     private suspend fun claim(s: Session) {
@@ -705,6 +734,7 @@ class AppModel(
         const val DEBOUNCE_MS = 800L
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"
+        const val SERVER = "server-url.txt"
         const val RATE = "player-rate.txt"
         const val NOTIFY_DEADLINES = "notify-deadlines.txt"
         const val NOTIFY_NEWS = "notify-news.txt"

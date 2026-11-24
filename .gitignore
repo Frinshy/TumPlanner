@@ -37,3 +37,6 @@ fixtures-raw/
 
 # Tooling output
 graphify-out/
+
+# Deploy build output
+deploy/web/

@@ -33,13 +33,18 @@ class ApiError(
     val problem: Problem?,
 ) : Exception(problem?.detail ?: problem?.title ?: "HTTP $status")
 
-/** Client for the UniPlaner server. Every call gets a fresh Supabase access token from [token]. */
+/**
+ * Client for the UniPlaner server. Every call gets a fresh Supabase access token from [token].
+ * [serverUrl] is read on every call, so the app can switch servers without a new client.
+ */
 class ServerApi(
     private val http: HttpClient,
-    serverUrl: String,
+    private val serverUrl: () -> String,
     private val token: suspend () -> String,
 ) : SyncApi {
-    private val base = serverUrl.trimEnd('/')
+    constructor(http: HttpClient, serverUrl: String, token: suspend () -> String) : this(http, { serverUrl }, token)
+
+    private val base get() = serverUrl().trimEnd('/')
 
     override suspend fun push(request: PushRequest): PushResponse =
         call(HttpMethod.Post, Paths.PUSH, PushResponse.serializer()) { json(PushRequest.serializer(), request) }

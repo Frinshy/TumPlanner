@@ -31,7 +31,7 @@ import app.uniplaner.ui.SignInScreen
 import app.uniplaner.ui.WindowClass
 import app.uniplaner.ui.theme.AppTheme
 
-/** Builds the app model with the build-time [AppConfig]. Each platform supplies its own storage. */
+/** Builds the app model with the build-time [AppConfig] (the server can be changed in the app). Each platform supplies its own storage. */
 fun createModel(
     blobs: BlobStore,
     notifier: Notifier = NoNotifier,

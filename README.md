@@ -35,7 +35,7 @@ Local data: one JSON snapshot plus the session in `~/.local/share/uniplaner` (Li
 
 ## Deploy
 
-See [deploy/README.md](deploy/README.md): Docker Compose on the VPS with Caddy, the server, WebDAV and Syncthing.
+See [deploy/README.md](deploy/README.md): Docker Compose on this machine at `http://192.168.151.200` with Caddy and the server.
 
 ## API
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +34,9 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,6 +136,7 @@ fun SignInScreen(model: AppModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            ServerChooser(model, enabled = !busy)
         }
     }
     if (wide) {
@@ -172,6 +176,73 @@ fun SignInScreen(model: AppModel) {
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) { form() }
+    }
+}
+
+/** Which UniPlaner server to use. Shows the current one; editing checks the new address before switching. */
+@Composable
+private fun ServerChooser(
+    model: AppModel,
+    enabled: Boolean,
+) {
+    val server by model.server.collectAsState()
+    var editing by remember { mutableStateOf(false) }
+    var url by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun apply() {
+        if (checking) return
+        checking = true
+        error = null
+        scope.launch {
+            try {
+                model.setServer(url)
+                editing = false
+            } catch (e: IllegalArgumentException) {
+                error = e.message
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    if (!editing) {
+        TextButton(
+            onClick = {
+                url = server
+                error = null
+                editing = true
+            },
+            enabled = enabled,
+        ) { Text("Server: $server", style = MaterialTheme.typography.bodySmall) }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            label = { Text("Server address") },
+            placeholder = { Text(model.defaultServer) },
+            supportingText = { Text(error ?: "Leave empty for the default server.") },
+            isError = error != null,
+            singleLine = true,
+            enabled = !checking,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { apply() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { editing = false }, enabled = !checking) { Text("Cancel") }
+            Button(onClick = ::apply, enabled = !checking) {
+                if (checking) {
+                    LoadingIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Text("Use server")
+                }
+            }
+        }
     }
 }
 

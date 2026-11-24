@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Users pick their own server in the app, often a LAN box on plain http (deploy/README.md), so cleartext is allowed.
+  Sign-in goes to Supabase over https either way.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

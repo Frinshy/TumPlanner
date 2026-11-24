@@ -23,7 +23,9 @@ import javafx.application.Platform
 import javafx.scene.media.Media
 import javafx.scene.media.MediaPlayer
 import javafx.util.Duration
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
@@ -51,6 +53,9 @@ actual fun VideoSurface(
     DisposableEffect(fx) { onDispose { fx.dispose() } }
     LaunchedEffect(fx, rate) { fx.rate(rate) }
     LaunchedEffect(fx) {
+        // Off the event thread: starting JavaFX there can crash Compose (see Fx.start).
+        withContext(Dispatchers.IO) { Fx.start() }
+        fx.open()
         onPlayer(fx)
         while (true) {
             onState(fx.snapshot)
@@ -99,11 +104,16 @@ private class Frame(
 )
 
 private class FxVideo(
-    url: String,
-    startSec: Double,
-    rate: Float,
+    private val url: String,
+    private val startSec: Double,
+    @Volatile private var rate: Float,
 ) : VideoPlayer {
     @Volatile private var player: MediaPlayer? = null
+
+    /** JavaFX runs; before that, Platform.runLater throws. */
+    @Volatile private var started = false
+
+    @Volatile private var disposed = false
 
     @Volatile var snapshot = Playback()
         private set
@@ -128,9 +138,11 @@ private class FxVideo(
             override fun releaseVideoFrames() = Unit
         }
 
-    init {
-        startToolkit()
+    /** Creates the player. Call once JavaFX runs (Fx.start). */
+    fun open() {
+        started = true
         Platform.runLater {
+            if (disposed) return@runLater
             val p = MediaPlayer(Media(url))
             p.rate = rate.toDouble()
             p.setOnReady {
@@ -175,20 +187,30 @@ private class FxVideo(
             )
     }
 
-    override fun play() = Platform.runLater { player?.play() }
+    /** Runs [block] on the JavaFX thread; skipped before [open], when there is no player yet anyway. */
+    private fun fx(block: () -> Unit) {
+        if (started) Platform.runLater(block)
+    }
 
-    override fun pause() = Platform.runLater { player?.pause() }
+    override fun play() = fx { player?.play() }
 
-    override fun seek(sec: Double) = Platform.runLater { player?.seek(Duration.seconds(sec)) }
+    override fun pause() = fx { player?.pause() }
 
-    fun rate(r: Float) = Platform.runLater { player?.rate = r.toDouble() }
+    override fun seek(sec: Double) = fx { player?.seek(Duration.seconds(sec)) }
 
-    fun dispose() =
-        Platform.runLater {
+    fun rate(r: Float) {
+        rate = r
+        fx { player?.rate = r.toDouble() }
+    }
+
+    fun dispose() {
+        disposed = true
+        fx {
             player?.let { p -> jfxPlayer(p)?.videoRenderControl?.removeVideoRendererListener(frames) }
             player?.dispose()
             player = null
         }
+    }
 }
 
 /** The decoder behind a JavaFX MediaPlayer: the same hook JavaFX's own MediaView takes its frames from. */
@@ -199,18 +221,6 @@ private fun jfxPlayer(p: MediaPlayer): com.sun.media.jfxmedia.MediaPlayer? =
             .apply { isAccessible = true }
             .invoke(p) as? com.sun.media.jfxmedia.MediaPlayer
     }.getOrNull()
-
-/** Starts JavaFX once; the login window may have started it already. Closing the player must not stop it. */
-private fun startToolkit() {
-    Platform.setImplicitExit(false)
-    try {
-        Platform.startup {}
-    } catch (
-        @Suppress("SwallowedException") e: IllegalStateException,
-    ) {
-        // Already running.
-    }
-}
 
 private const val POLL_MS = 250L
 private const val SPARE_BUFFERS = 3

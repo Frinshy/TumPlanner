@@ -1,7 +1,7 @@
-{$APP_DOMAIN} {
+# Plain HTTP on port 80 for any host name or IP (LAN testing, no TLS).
+:80 {
 	encode zstd gzip
 	header {
-		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		-Server
@@ -21,8 +21,4 @@
 		try_files {path} /index.html
 		file_server
 	}
-}
-
-{$DAV_DOMAIN} {
-	reverse_proxy webdav:8080
 }

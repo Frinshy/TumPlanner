@@ -1,6 +1,9 @@
-# Production stack for the VPS. The database is Supabase Postgres (not in this file).
-# deploy/deploy.sh builds the server and web app locally and copies this folder to the VPS.
-# The VPS keeps its own .env next to this file (see deploy/.env.example); it is never copied.
+# Production stack, served on the LAN at http://192.168.151.200. The database is Supabase Postgres.
+# deploy/deploy.sh builds the server and web app into this folder and runs compose here.
+# Secrets live in deploy/.env next to this file (gitignored; see deploy/.env.example).
+# Not "uniplaner": that is the dev Postgres project (root docker-compose.yml), and --remove-orphans would delete it.
+name: uniplaner-prod
+
 services:
   server:
     build: ./server
@@ -12,10 +15,6 @@ services:
       ALLOWED_ORIGINS: ""
     read_only: true
     tmpfs: [/tmp]
-    volumes:
-      # Read-only for the server: it indexes notes and backups, it never writes them.
-      - vault:/data/vault:ro
-      - goodnotes:/data/goodnotes:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 30s
@@ -28,45 +27,12 @@ services:
     depends_on: [server]
     ports:
       - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-      - "${HTTPS_PORT:-443}:443/udp"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
-      DAV_DOMAIN: ${DAV_DOMAIN:?set DAV_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./web:/srv/web:ro
       - caddy_data:/data
       - caddy_config:/config
 
-  # GoodNotes Auto Backup target (PDF). Basic auth from webdav.htpasswd.
-  webdav:
-    image: rclone/rclone:1
-    restart: unless-stopped
-    command: ["serve", "webdav", "/data", "--addr", ":8080", "--htpasswd", "/config/webdav.htpasswd"]
-    volumes:
-      - goodnotes:/data
-      - ./webdav.htpasswd:/config/webdav.htpasswd:ro
-
-  # Copy of the Obsidian vault. Web GUI only on the VPS loopback: ssh -L 8384:127.0.0.1:8384 <vps>.
-  syncthing:
-    image: syncthing/syncthing:1
-    restart: unless-stopped
-    hostname: uniplaner-vps
-    environment:
-      PUID: "1000"
-      PGID: "1000"
-    ports:
-      - "127.0.0.1:8384:8384"
-      - "22000:22000/tcp"
-      - "22000:22000/udp"
-    volumes:
-      - syncthing:/var/syncthing
-      - vault:/var/syncthing/vault
-
 volumes:
-  vault:
-  goodnotes:
-  syncthing:
   caddy_data:
   caddy_config:
