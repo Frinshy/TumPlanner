@@ -3,6 +3,7 @@
 package app.uniplaner.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,31 +20,24 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,20 +51,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
-import app.uniplaner.data.label
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.TimeGrid
 import app.uniplaner.shared.model.rooms
+import app.uniplaner.ui.theme.Dimens
 import app.uniplaner.ui.theme.colors
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -85,8 +83,9 @@ private enum class CalView(
 }
 
 /**
- * F2: agenda, day and week views of sessions, own events and task deadlines. Tap a session for rooms, notes and
- * hiding. [create] opens the new-event dialog on the shown day.
+ * Agenda, day and week views of sessions, own events and task deadlines. Phones open on the agenda, wide windows
+ * on the week grid. Ctrl or Cmd with the arrow keys moves by a day or week, with T back to today.
+ * [create] opens the new-event form on the shown day.
  */
 @Composable
 fun CalendarScreen(
@@ -98,12 +97,13 @@ fun CalendarScreen(
     val tasks by model.tasks.collectAsState()
     val courses by model.courses.collectAsState()
     val sync by model.sync.collectAsState()
+    val details = LocalDetails.current
     val shorts = courses.associate { it.id to it.short }
     val today = Fmt.today()
-    var view by rememberSaveable { mutableStateOf(CalView.WEEK) }
+    val compact = LocalWindowClass.current.compact
+    var view by rememberSaveable { mutableStateOf(if (compact) CalView.AGENDA else CalView.WEEK) }
     var anchor by rememberSaveable { mutableLongStateOf(today.toEpochDays()) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val date = LocalDate.fromEpochDays(anchor)
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val shown = events.filter { showHidden || it.visible }
@@ -115,74 +115,93 @@ fun CalendarScreen(
     val step = if (view == CalView.DAY) 1 else WEEK_DAYS
     val isCurrent = if (view == CalView.DAY) date == today else monday == today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val hiddenCount = events.count { !it.visible }
-    val title = "${Fmt.month(days.first())} ${days.first().year}"
+    Shortcuts.Register { e ->
+        when (e.key) {
+            Key.DirectionLeft -> anchor -= step
+            Key.DirectionRight -> anchor += step
+            Key.T -> anchor = today.toEpochDays()
+            else -> return@Register false
+        }
+        true
+    }
 
     AppPage(
-        title = title,
+        title = "${Fmt.month(days.first())} ${days.first().year}",
         subtitle = syncLine(sync),
-        collapsing = false,
-        maxContentWidth = null,
+        maxWidth = if (view == CalView.AGENDA) Dimens.readable else null,
+        onRefresh = model::requestSync.takeIf { view == CalView.AGENDA },
+        refreshing = sync.running,
         actions = {
-            if (!isCurrent) IconButton(onClick = { anchor = today.toEpochDays() }) { Icon(Icons.Rounded.Today, "Go to today") }
+            if (hiddenCount > 0 || showHidden) {
+                val text = if (showHidden) "Stop showing $hiddenCount hidden sessions" else "Show $hiddenCount hidden sessions"
+                Tip(text) {
+                    IconToggleButton(checked = showHidden, onCheckedChange = { showHidden = it }) {
+                        Icon(if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, text)
+                    }
+                }
+            }
             CommonActions(model)
         },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                    CalView.entries.forEachIndexed { i, v ->
-                        ToggleButton(
-                            checked = view == v,
-                            onCheckedChange = { view = v },
-                            shapes = connectedShapes(i, CalView.entries.size),
-                            modifier = Modifier.weight(1f),
-                        ) { Text(v.label, maxLines = 1) }
-                    }
-                }
-                if (hiddenCount > 0 || showHidden) {
-                    IconToggleButton(checked = showHidden, onCheckedChange = { showHidden = it }) {
-                        Icon(
-                            if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            if (showHidden) "Stop showing $hiddenCount hidden sessions" else "Show $hiddenCount hidden sessions",
-                        )
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { anchor -= step }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, if (view == CalView.DAY) "Previous day" else "Previous week")
-                }
-                Text(
-                    if (days.size == 1) Fmt.dayLong(days[0]) else "${Fmt.day(days.first())} – ${Fmt.day(days.last())}",
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { anchor += step }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, if (view == CalView.DAY) "Next day" else "Next week")
-                }
-            }
-            val bottom = padding.calculateBottomPadding()
-            when (view) {
-                CalView.AGENDA -> Agenda(days, today, shown, tasks, bottom) { open = it }
-                CalView.DAY -> TimeGridView(days, today, shown, tasks, shorts, bottom) { open = it }
-                CalView.WEEK -> {
-                    // Weekends only when something happens on them.
-                    val busy =
-                        days.filter { d ->
-                            d.dayOfWeek < DayOfWeek.SATURDAY ||
-                                on(d, shown, tasks).let { it.first.isNotEmpty() || it.second.isNotEmpty() }
+        toolbar = { side ->
+            val range = if (days.size == 1) Fmt.dayLong(days[0]) else "${Fmt.day(days.first())} – ${Fmt.day(days.last())}"
+            val nav: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val unit = if (view == CalView.DAY) "day" else "week"
+                    Tip("Previous $unit (${Shortcuts.label("←")})") {
+                        FilledTonalIconButton(onClick = { anchor -= step }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous $unit")
                         }
-                    TimeGridView(busy, today, shown, tasks, shorts, bottom) { open = it }
+                    }
+                    Tip("Next $unit (${Shortcuts.label("→")})") {
+                        FilledTonalIconButton(onClick = { anchor += step }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next $unit")
+                        }
+                    }
+                    Tip("Go to today (${Shortcuts.label("T")})") {
+                        OutlinedButton(onClick = { anchor = today.toEpochDays() }, enabled = !isCurrent) { Text("Today") }
+                    }
+                    Text(
+                        range,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
+            }
+            val views: @Composable (Modifier, Boolean) -> Unit = { m, fill ->
+                SegmentedToggle(CalView.entries, view, { it.label }, { view = it }, m, fill = fill)
+            }
+            if (compact) {
+                Column(Modifier.fillMaxWidth().padding(side).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    views(Modifier.fillMaxWidth(), true)
+                    nav()
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(side).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { nav() }
+                    views(Modifier, false)
+                }
+            }
+        },
+    ) { padding ->
+        when (view) {
+            CalView.AGENDA -> Agenda(days, today, shown, tasks, padding)
+            CalView.DAY -> TimeGridView(days, today, shown, tasks, shorts, padding) { details.open(Detail.Event(it)) }
+            CalView.WEEK -> {
+                // Weekends only when something happens on them.
+                val busy =
+                    days.filter { d ->
+                        d.dayOfWeek < DayOfWeek.SATURDAY || on(d, shown, tasks).let { it.first.isNotEmpty() || it.second.isNotEmpty() }
+                    }
+                TimeGridView(busy, today, shown, tasks, shorts, padding) { details.open(Detail.Event(it)) }
             }
         }
     }
-    open?.let { id -> EventDetailsSheet(model, id) { open = null } }
     if (create) {
         // New events land on the shown day, or today when this week is shown.
         val day = if (view == CalView.DAY || !isCurrent) date else today
-        EventEditorDialog(
+        EventEditorSheet(
             null,
             day,
             onSave = {
@@ -206,54 +225,55 @@ private fun on(
         tasks.filter { t -> t.due?.let { it in from until to } == true }.sortedBy { it.due }
 }
 
+/** One day of the agenda: sessions and deadlines in time order. */
+private sealed interface AgendaItem {
+    val at: Long
+
+    data class Session(
+        val e: EventView,
+    ) : AgendaItem {
+        override val at get() = e.source.start
+    }
+
+    data class Due(
+        val t: TaskView,
+    ) : AgendaItem {
+        override val at get() = t.due ?: 0
+    }
+}
+
 @Composable
 private fun Agenda(
     days: List<LocalDate>,
     today: LocalDate,
     events: List<EventView>,
     tasks: List<TaskView>,
-    bottom: Dp,
-    onOpen: (String) -> Unit,
+    padding: PaddingValues,
 ) {
     val now = Fmt.now()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
+    AppList(padding) {
         for (day in days) {
             val (dayEvents, dayTasks) = on(day, events, tasks)
-            item(key = "h$day") { Section(if (day == today) "Today · ${Fmt.dayLong(day)}" else Fmt.dayLong(day)) }
-            if (dayEvents.isEmpty() && dayTasks.isEmpty()) {
+            val items = (dayEvents.map { AgendaItem.Session(it) } + dayTasks.map { AgendaItem.Due(it) }).sortedBy { it.at }
+            item(key = "h$day") {
+                Section(if (day == today) "Today · ${Fmt.dayLong(day)}" else Fmt.dayLong(day), count = items.size.takeIf { it > 0 })
+            }
+            if (items.isEmpty()) {
                 item(key = "e$day") {
                     Text(
                         "Free",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(start = 4.dp),
                     )
                 }
             }
-            items(dayEvents, key = { "$day/${it.id}" }) { EventCard(it, now) { onOpen(it.id) } }
-            items(dayTasks, key = { "$day/${it.id}" }) { t -> DeadlineItem(t) }
-        }
-    }
-}
-
-@Composable
-private fun DeadlineItem(t: TaskView) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Rounded.Assignment, null)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    listOfNotNull("Due ${t.due?.let(Fmt::time).orEmpty()}", t.origin.label, t.courseName).joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            group(items, { "$day/" + if (it is AgendaItem.Session) it.e.id else (it as AgendaItem.Due).t.id }) { item, shapes ->
+                when (item) {
+                    is AgendaItem.Session -> EventRow(item.e, now, shapes)
+                    is AgendaItem.Due -> DeadlineRow(item.t, shapes)
+                }
             }
-            if (t.done) Icon(Icons.Rounded.EventAvailable, "Done")
         }
     }
 }
@@ -266,9 +286,10 @@ private fun TimeGridView(
     events: List<EventView>,
     tasks: List<TaskView>,
     shorts: Map<String, String>,
-    bottom: Dp,
+    padding: PaddingValues,
     onOpen: (String) -> Unit,
 ) {
+    val details = LocalDetails.current
     val perDay = days.map { on(it, events, tasks) }
     val timed = perDay.flatMap { it.first }.filter { !it.source.allDay }
     val (first, last) = hourRange(timed)
@@ -280,12 +301,17 @@ private fun TimeGridView(
         val hour = Fmt.local(now).hour
         if (hour > first + 1) scroll.scrollTo(with(density) { (HOUR_HEIGHT * (hour - first - 1)).roundToPx() })
     }
-    Column(Modifier.fillMaxSize()) {
+    val open = (details.current as? Detail.Event)?.id
+    Column(Modifier.fillMaxSize().padding(start = padding.calculateStartPadding(LocalLayoutDirection.current), end = 8.dp)) {
         // Day names plus all-day events and deadlines, which have no place on the hour grid.
-        Row(Modifier.fillMaxWidth().padding(start = HOUR_LABEL, end = 4.dp, bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = HOUR_LABEL, bottom = 6.dp)) {
             days.forEachIndexed { i, d ->
                 val (dayEvents, dayTasks) = perDay[i]
-                Column(Modifier.weight(1f).padding(horizontal = 1.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     if (days.size > 1) DayHeader(d, d == today)
                     dayEvents.filter { it.source.allDay }.forEach {
                         Chip(it.source.title, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer) {
@@ -297,33 +323,35 @@ private fun TimeGridView(
                             "${t.due?.let(Fmt::time)} ${t.title}",
                             MaterialTheme.colorScheme.secondaryContainer,
                             MaterialTheme.colorScheme.onSecondaryContainer,
-                            null,
-                        )
+                        ) { details.open(Detail.Task(t.id)) }
                     }
                     if (dayTasks.size > MAX_CHIPS) Text("+${dayTasks.size - MAX_CHIPS}", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 4.dp, top = 8.dp, bottom = bottom)) {
-            Column(Modifier.width(HOUR_LABEL)) {
-                (first until last).forEach { h ->
-                    Text(
-                        "${h.toString().padStart(2, '0')}:00",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.height(HOUR_HEIGHT).offset(y = (-6).dp).padding(start = 6.dp),
-                    )
+        Box(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 8.dp, bottom = padding.calculateBottomPadding())) {
+                Column(Modifier.width(HOUR_LABEL)) {
+                    (first until last).forEach { h ->
+                        Text(
+                            "${h.toString().padStart(2, '0')}:00",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.height(HOUR_HEIGHT).offset(y = (-6).dp),
+                        )
+                    }
+                }
+                days.forEachIndexed { i, d ->
+                    DayColumn(d, perDay[i].first.filter { !it.source.allDay }, first, last, now, shorts, open, Modifier.weight(1f), onOpen)
                 }
             }
-            days.forEachIndexed { i, d ->
-                DayColumn(d, perDay[i].first.filter { !it.source.allDay }, first, last, now, shorts, Modifier.weight(1f), onOpen)
-            }
+            ColumnScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
 }
 
-/** "Tue" over the day number; today's number sits in a filled circle. */
+/** "Tue" over the day number; today's number sits on a filled cookie. */
 @Composable
 private fun DayHeader(
     d: LocalDate,
@@ -337,20 +365,20 @@ private fun DayHeader(
     )
     Box(
         Modifier
-            .padding(vertical = 2.dp)
-            .size(32.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .background(if (isToday) c.primary else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             d.day.toString(),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = if (isToday) c.onPrimary else c.onSurface,
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun DayColumn(
     day: LocalDate,
@@ -359,6 +387,7 @@ private fun DayColumn(
     last: Int,
     now: Long,
     shorts: Map<String, String>,
+    open: String?,
     modifier: Modifier,
     onOpen: (String) -> Unit,
 ) {
@@ -367,7 +396,7 @@ private fun DayColumn(
     val c = MaterialTheme.colorScheme
 
     fun y(ms: Long): Dp = HOUR_HEIGHT * ((ms.coerceIn(origin, end) - origin).toFloat() / HOUR_MS)
-    BoxWithConstraints(modifier.height(HOUR_HEIGHT * (last - first)).padding(horizontal = 1.dp)) {
+    BoxWithConstraints(modifier.height(HOUR_HEIGHT * (last - first)).padding(horizontal = 2.dp)) {
         val width = maxWidth
         (0 until last - first).forEach { h ->
             HorizontalDivider(Modifier.offset(y = HOUR_HEIGHT * h), color = c.outlineVariant.copy(alpha = GRID_ALPHA))
@@ -382,17 +411,19 @@ private fun DayColumn(
             val short = e.courseId?.let(shorts::get)
             val kind = e.source.kind.colors()
             val color = if (live) c.onPrimary else kind.content
+            val shape = RoundedCornerShape(BLOCK_CORNER)
             Column(
                 Modifier
                     .offset(x = laneWidth * slot.lane, y = top)
                     .width(laneWidth - 2.dp)
                     .height(height - 2.dp)
-                    .clip(RoundedCornerShape(BLOCK_CORNER))
+                    .clip(shape)
                     .background(if (live) c.primary else kind.container)
+                    .then(if (e.id == open) Modifier.border(2.dp, c.onSurface, shape) else Modifier)
                     .alpha(if (e.visible) 1f else HIDDEN_ALPHA)
                     .clickable { onOpen(e.id) }
                     .semantics { contentDescription = "${e.source.title}, ${Fmt.time(e.source.start)} to ${Fmt.time(e.source.end)}" }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 val room =
                     e.source
@@ -400,7 +431,7 @@ private fun DayColumn(
                         .firstOrNull()
                         ?.let { it.second ?: it.first }
                 val facts = listOfNotNull(Fmt.time(e.source.start), e.source.kind.label, room)
-                BlockText(if (wide || short == null) e.source.title else short, color, MaterialTheme.typography.labelLarge, 2)
+                BlockText(if (wide || short == null) e.source.title else short, color, MaterialTheme.typography.labelLargeEmphasized, 2)
                 // Narrow blocks: one fact per line, so nothing breaks mid-word.
                 if (wide) BlockText(facts.joinToString(" · "), color) else facts.forEach { BlockText(it, color) }
             }
@@ -415,8 +446,8 @@ private fun DayColumn(
             )
             Box(
                 Modifier
-                    .offset(x = (-4).dp, y = y(now) - 5.dp)
-                    .size(10.dp)
+                    .offset(x = (-5).dp, y = y(now) - 6.dp)
+                    .size(12.dp)
                     .clip(CircleShape)
                     .background(c.error),
             )
@@ -437,22 +468,21 @@ private fun Chip(
     text: String,
     color: Color,
     content: Color,
-    onClick: (() -> Unit)?,
+    onClick: () -> Unit,
 ) {
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelMedium,
         color = content,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 1.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(CircleShape)
                 .background(color)
-                .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
 
@@ -469,11 +499,11 @@ private fun hourRange(events: List<EventView>): Pair<Int, Int> {
     return first to last.coerceAtMost(HOURS)
 }
 
-private val HOUR_HEIGHT = 60.dp
+private val HOUR_HEIGHT = 64.dp
 private val HOUR_LABEL = 48.dp
-private val MIN_BLOCK = 22.dp
+private val MIN_BLOCK = 24.dp
 private val WIDE_BLOCK = 140.dp
-private val BLOCK_CORNER = 10.dp
+private val BLOCK_CORNER = 12.dp
 private const val HOUR_MS = 3_600_000L
 private const val HOURS = 24
 private const val DEFAULT_FIRST = 8

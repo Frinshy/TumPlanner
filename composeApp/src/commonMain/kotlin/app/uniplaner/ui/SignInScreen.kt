@@ -1,8 +1,13 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.uniplaner.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,7 +49,7 @@ import app.uniplaner.data.authMessage
 import kotlinx.coroutines.launch
 
 /** Supabase email and password. Google sign-in comes once the OAuth client IDs exist. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 @Composable
 fun SignInScreen(model: AppModel) {
     var email by remember { mutableStateOf("") }
@@ -75,27 +80,14 @@ fun SignInScreen(model: AppModel) {
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    val wide = !LocalWindowClass.current.compact
+    val form: @Composable () -> Unit = {
         Column(Modifier.widthIn(max = FORM_WIDTH.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            ShapeIcon(
-                Icons.Rounded.School,
-                MaterialShapes.Cookie12Sided,
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.colorScheme.onPrimaryContainer,
-                size = 96.dp,
-            )
-            Text("UniPlaner", style = MaterialTheme.typography.displayMediumEmphasized, color = MaterialTheme.colorScheme.primary)
+            if (!wide) Brand(compact = true)
             Text(
-                "Timetable, deadlines, recordings and grades from TUM in one place. Sign in to sync them across your devices.",
-                style = MaterialTheme.typography.bodyLarge,
+                "Sign in",
+                style = MaterialTheme.typography.headlineMediumEmphasized,
+                modifier = Modifier.padding(top = 8.dp),
             )
             OutlinedTextField(
                 value = email,
@@ -113,8 +105,8 @@ fun SignInScreen(model: AppModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             message?.let {
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
-                    Text(it, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
+                    Text(it, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(16.dp))
                 }
             }
             Button(
@@ -130,15 +122,79 @@ fun SignInScreen(model: AppModel) {
                     Text("Sign in", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
                 }
             }
-            OutlinedButton(onClick = { submit(signUp = true) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Create account")
-            }
+            OutlinedButton(
+                onClick = { submit(signUp = true) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
+                shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
+            ) { Text("Create account", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight)) }
             Text(
                 "This is your UniPlaner account, not your TUM login. UniPlaner never asks for your TUM password.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+    if (wide) {
+        // Brand on a tinted pane, the form beside it: the same pane look as the rest of the app.
+        Row(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .systemBarsPadding()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                Modifier.weight(1f).fillMaxHeight(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { Box(Modifier.padding(48.dp), contentAlignment = Alignment.CenterStart) { Brand(compact = false) } }
+            Surface(Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.extraLarge) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) { form() }
+            }
+        }
+    } else {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) { form() }
+    }
+}
+
+/** The app's mark and what it does. */
+@Composable
+private fun Brand(compact: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
+        ShapeIcon(
+            Icons.Rounded.School,
+            MaterialShapes.Cookie12Sided,
+            if (compact) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+            if (compact) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
+            size = if (compact) 88.dp else 128.dp,
+        )
+        Text(
+            "UniPlaner",
+            style = if (compact) MaterialTheme.typography.displaySmallEmphasized else MaterialTheme.typography.displayLargeEmphasized,
+            color = if (compact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Text(
+            "Timetable, deadlines, recordings and grades from TUM in one place. Sign in to sync them across your devices.",
+            style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.headlineSmall,
+        )
     }
 }
 

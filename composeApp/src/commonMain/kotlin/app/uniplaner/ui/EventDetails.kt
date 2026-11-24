@@ -5,27 +5,23 @@ package app.uniplaner.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
@@ -38,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
@@ -50,8 +45,8 @@ import app.uniplaner.shared.model.rooms
 import app.uniplaner.ui.theme.colors
 
 /**
- * Details of one session: rooms with NavigaTUM links, links out, notes, and hiding (this one, the series, the course).
- * Own events get edit and delete instead of hiding.
+ * Details of one session: time, course, rooms with NavigaTUM links, the recording, links out, notes, and what the
+ * calendar shows (this one, the series, the course). Own events get edit and delete instead.
  */
 @Composable
 fun EventDetailsSheet(
@@ -61,7 +56,8 @@ fun EventDetailsSheet(
 ) {
     val events by model.events.collectAsState()
     val courses by model.courses.collectAsState()
-    // Read the live view so the hide buttons flip right after a tap.
+    val lectures by model.lectures.collectAsState()
+    // Read the live view so the switches flip right after a tap.
     val e = events.firstOrNull { it.id == id }
     if (e == null) {
         // Gone after a sync.
@@ -71,91 +67,10 @@ fun EventDetailsSheet(
     val s = e.source
     val course = courses.firstOrNull { it.id == e.courseId }
     val uri = LocalUriHandler.current
-    var editing by remember { mutableStateOf(false) }
+    var editing by remember(id) { mutableStateOf(false) }
     val nav = LocalNavigator.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            s.kind.label?.let { kind ->
-                val k = s.kind.colors()
-                androidx.compose.material3.Surface(shape = MaterialTheme.shapes.small, color = k.container, contentColor = k.content) {
-                    Text(
-                        kind,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-            Text(s.title, style = MaterialTheme.typography.headlineSmall)
-            val time = if (s.allDay) "all day" else "${Fmt.time(s.start)}–${Fmt.time(s.end)}"
-            InfoLine(Icons.Rounded.AccessTime, "${Fmt.dayLong(Fmt.local(s.start).date)} · $time")
-            course?.let { c ->
-                OutlinedButton(onClick = {
-                    onDismiss()
-                    nav.open(Navigator.course(c.id))
-                }) { Text(c.title, maxLines = 1) }
-            }
-            val rooms = s.rooms()
-            if (rooms.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    rooms.forEachIndexed { i, (name, code) ->
-                        SegmentedListItem(
-                            onClick = { code?.let { uri.openUri(navigaTumUrl(it)) } },
-                            enabled = code != null,
-                            shapes = ListItemDefaults.segmentedShapes(i, rooms.size),
-                            colors = groupColors(),
-                            leadingContent = { Icon(Icons.Rounded.Place, null) },
-                            supportingContent = code?.let { { Text(it) } },
-                            trailingContent = code?.let { { Icon(Icons.Rounded.Map, "Show $name on the map") } },
-                        ) { Text(name) }
-                    }
-                }
-            }
-            s.url?.let { url ->
-                FilledTonalButton(onClick = { uri.openUri(url) }) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(end = 8.dp))
-                    Text("Open in ${s.origin.label}")
-                }
-            }
-            NotesField(model, e.id, Collections.EVENT, e.notes, e.notesStamp, e.noteConflicts)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (e.own) {
-                    Action(Icons.Rounded.Edit, "Edit") { editing = true }
-                    Action(Icons.Rounded.Delete, "Delete") {
-                        model.deleteEvent(e)
-                        onDismiss()
-                    }
-                } else {
-                    Action(
-                        if (e.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        if (e.hidden) "Show this session" else "Hide this session",
-                    ) { model.setHidden(e, !e.hidden) }
-                    val kind =
-                        s.kind.label
-                            ?.lowercase()
-                            ?.let { "${it}s" } ?: "sessions"
-                    Action(
-                        if (e.seriesHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        if (e.seriesHidden) "Show all $kind" else "Hide all $kind",
-                    ) { model.setSeriesHidden(e.series, !e.seriesHidden) }
-                }
-                course?.let { c ->
-                    Action(
-                        if (c.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        if (c.hidden) "Show course in calendar" else "Hide course in calendar",
-                    ) { model.setCourseHidden(c.id, !c.hidden) }
-                }
-            }
-        }
-    }
     if (editing) {
-        EventEditorDialog(
+        EventEditorSheet(
             EventDraft(s.title, s.start, s.end, s.allDay, s.location.orEmpty()),
             Fmt.local(s.start).date,
             onSave = {
@@ -164,17 +79,104 @@ fun EventDetailsSheet(
             },
             onDismiss = { editing = false },
         )
+        // On phones the form replaces the sheet instead of stacking a second one on top.
+        if (LocalWindowClass.current.compact) return
+    }
+    AdaptiveSheet(
+        title = s.title,
+        onDismiss = onDismiss,
+        overline = s.kind.label?.let { kind -> { s.kind.colors().let { k -> Tag(kind, k.container, k.content) } } },
+    ) {
+        val time = if (s.allDay) "all day" else "${Fmt.time(s.start)}–${Fmt.time(s.end)}"
+        InfoLine(Icons.Rounded.AccessTime, "${Fmt.dayLong(Fmt.local(s.start).date)} · $time")
+        val recording = lectures.recordingOf(e)?.takeIf { it.stream != null }
+        if (recording != null || s.url != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                recording?.let { l ->
+                    Button(onClick = {
+                        onDismiss()
+                        model.openPlayer(l)
+                    }) {
+                        Icon(Icons.Rounded.PlayArrow, null, Modifier.padding(end = 8.dp))
+                        Text(if (l.watched) "Watch again" else "Watch recording")
+                    }
+                }
+                s.url?.let { url ->
+                    FilledTonalButton(onClick = { uri.openUri(url) }) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(end = 8.dp))
+                        Text("Open in ${s.origin.label}")
+                    }
+                }
+            }
+        }
+        course?.let { c ->
+            SegmentedListItem(
+                onClick = {
+                    onDismiss()
+                    nav.open(Navigator.course(c.id))
+                },
+                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                colors = groupColors(),
+                verticalAlignment = Alignment.CenterVertically,
+                leadingContent = { CourseMark(c.id, c.short, size = 40.dp) },
+                supportingContent = { Text("Course page") },
+                trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+            ) { Text(c.title, maxLines = 2) }
+        }
+        val rooms = s.rooms()
+        if (rooms.isNotEmpty()) {
+            Group(rooms) { (name, code), shapes ->
+                SegmentedListItem(
+                    onClick = { code?.let { uri.openUri(navigaTumUrl(it)) } },
+                    enabled = code != null,
+                    shapes = shapes,
+                    colors = groupColors(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    leadingContent = { Icon(Icons.Rounded.Place, null) },
+                    supportingContent = code?.let { { Text(it) } },
+                    trailingContent = code?.let { { Icon(Icons.Rounded.Map, "Show $name on the map") } },
+                ) { Text(name) }
+            }
+        }
+        NotesField(model, e.id, Collections.EVENT, e.notes, e.notesStamp, e.noteConflicts)
+        if (e.own) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { editing = true }) {
+                    Icon(Icons.Rounded.Edit, null, Modifier.padding(end = 8.dp))
+                    Text("Edit")
+                }
+                OutlinedButton(onClick = {
+                    model.deleteEvent(e)
+                    onDismiss()
+                }) {
+                    Icon(Icons.Rounded.Delete, null, Modifier.padding(end = 8.dp))
+                    Text("Delete")
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("In the calendar", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
+                val kind =
+                    s.kind.label
+                        ?.lowercase()
+                        ?.let { "${it}s" } ?: "sessions"
+                val toggles =
+                    listOfNotNull(
+                        Toggle("This session", null, !e.hidden) { model.setHidden(e, !it) },
+                        Toggle("All $kind of this series", null, !e.seriesHidden) { model.setSeriesHidden(e.series, !it) },
+                        course?.let { c ->
+                            Toggle("Whole course", "Off hides every session of ${c.short}", !c.hidden) { model.setCourseHidden(c.id, !it) }
+                        },
+                    )
+                Group(toggles) { t, shapes -> SwitchRow(t.label, t.on, t.set, shapes, t.hint) }
+            }
+        }
     }
 }
 
-@Composable
-private fun Action(
-    icon: ImageVector,
-    text: String,
-    onClick: () -> Unit,
-) = OutlinedButton(onClick = onClick) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.padding(end = 8.dp))
-        Text(text)
-    }
-}
+private class Toggle(
+    val label: String,
+    val hint: String?,
+    val on: Boolean,
+    val set: (Boolean) -> Unit,
+)

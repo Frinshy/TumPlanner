@@ -1,7 +1,6 @@
 package app.uniplaner.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -12,11 +11,14 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.uniplaner.shared.model.EventKind
 
-/** All design tokens (colours, shapes, type, motion) live in this package. */
+/**
+ * Material 3 Expressive: the brand (or wallpaper) colours, the expressive motion scheme, the expressive shape
+ * scale (large increased, extra large increased, extra extra large) and the type scale with its emphasized styles.
+ * Every screen takes its tokens from here and from [Dimens]; nothing hard-codes a colour.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppTheme(
@@ -27,8 +29,8 @@ fun AppTheme(
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
-        shapes = AppShapes,
-        typography = appTypography(),
+        shapes = Shapes(),
+        typography = Typography(),
         content = content,
     )
 }
@@ -37,33 +39,36 @@ fun AppTheme(
 @Composable
 expect fun platformColorScheme(dark: Boolean): ColorScheme?
 
-private val AppShapes =
-    Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(24.dp),
-        extraLarge = RoundedCornerShape(32.dp),
-    )
+/** Spacing and sizes shared by every screen. */
+object Dimens {
+    /** Outer margin of lists and cards on phones. */
+    val marginCompact = 16.dp
 
-/** Default type scale with heavier titles: headers carry the hierarchy, body text stays light. */
-@Composable
-private fun appTypography(): Typography {
-    val base = Typography()
-    return base.copy(
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold),
-        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold),
-    )
+    /** Outer margin inside the content pane on tablets and desktop. */
+    val marginWide = 24.dp
+
+    /** Space between the window edge, the rail and the content pane on wide windows. */
+    val paneGap = 8.dp
+
+    /** Gap between cards and sections. */
+    val gap = 12.dp
+
+    /** Widest a single column of text and lists grows. */
+    val readable = 760.dp
+
+    /** Width of the details pane beside a list. */
+    val detailPane = 420.dp
+
+    /** Width of a form dialog on wide windows. */
+    val dialog = 560.dp
 }
 
-/** Container and content colour of a session kind; used for calendar blocks, timeline dots and badges. */
+/** Container and content colour of a session kind; used for calendar blocks, timeline marks and tags. */
 data class KindColors(
     val container: Color,
     val content: Color,
+    /** A strong accent for thin marks (the bar beside a row). */
+    val accent: Color,
 )
 
 @Composable
@@ -71,10 +76,10 @@ data class KindColors(
 fun EventKind.colors(): KindColors {
     val c = MaterialTheme.colorScheme
     return when (this) {
-        EventKind.LECTURE -> KindColors(c.primaryContainer, c.onPrimaryContainer)
-        EventKind.TUTORIAL -> KindColors(c.tertiaryContainer, c.onTertiaryContainer)
-        EventKind.EXAM -> KindColors(c.errorContainer, c.onErrorContainer)
-        EventKind.DEADLINE -> KindColors(c.secondaryContainer, c.onSecondaryContainer)
-        EventKind.OTHER -> KindColors(c.surfaceContainerHighest, c.onSurface)
+        EventKind.LECTURE -> KindColors(c.primaryContainer, c.onPrimaryContainer, c.primary)
+        EventKind.TUTORIAL -> KindColors(c.tertiaryContainer, c.onTertiaryContainer, c.tertiary)
+        EventKind.EXAM -> KindColors(c.errorContainer, c.onErrorContainer, c.error)
+        EventKind.DEADLINE -> KindColors(c.secondaryContainer, c.onSecondaryContainer, c.secondary)
+        EventKind.OTHER -> KindColors(c.surfaceContainerHighest, c.onSurface, c.outline)
     }
 }

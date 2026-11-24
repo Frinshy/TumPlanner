@@ -1,0 +1,110 @@
+package app.uniplaner.ui
+
+import app.uniplaner.data.SyncStatus
+import app.uniplaner.shared.model.ArtemisProgress
+import app.uniplaner.shared.model.ConnectorState
+import app.uniplaner.shared.model.EventKind
+import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.LectureView
+import app.uniplaner.shared.model.TaskView
+import app.uniplaner.shared.model.UnitSource
+import app.uniplaner.shared.model.UnitView
+
+// Plain derivations the screens share: sorting, grouping and the short texts built from the model.
+
+/** Open first by due date (undated last); important ones float to the top. */
+fun List<TaskView>.sortedForWork(): List<TaskView> =
+    sortedWith(compareByDescending<TaskView> { it.priority > 0 }.thenBy { it.due ?: Long.MAX_VALUE }.thenBy { it.title })
+
+/** Unwatched recordings, oldest first: the catch-up backlog. */
+fun List<LectureView>.backlog(): List<LectureView> = filter { !it.watched }
+
+/** "5 to watch, about 6 h 30 min". */
+fun List<LectureView>.backlogText(): String {
+    val min = sumOf { it.remainingMin }
+    return "$size to watch" + if (min > 0) ", about ${Fmt.duration(min)}" else ""
+}
+
+/** Started and not finished, the most recently held first: what to pick up again. */
+fun List<LectureView>.continueWatching(): List<LectureView> =
+    filter { !it.watched && it.progress > 0 && it.stream != null }.sortedByDescending { it.source.start ?: 0 }
+
+/** The recording of the session [e]: same course, started between shortly before [e] and its end. */
+fun List<LectureView>.recordingOf(e: EventView): LectureView? {
+    val course = e.courseId ?: return null
+    return firstOrNull { l ->
+        l.courseId == course && l.source.start.let { it != null && it in (e.source.start - MATCH_EARLY_MS)..e.source.end }
+    }
+}
+
+/** Number of each recording within its course, counted from the first: "lecture 7". */
+fun List<LectureView>.numbers(): Map<String, Int> =
+    groupBy { it.courseId ?: it.source.courseName }
+        .values
+        .flatMap { list -> list.sortedBy { it.source.start ?: Long.MAX_VALUE }.mapIndexed { i, l -> l.id to i + 1 } }
+        .toMap()
+
+/** Lectures with their units, newest first. */
+fun List<UnitView>.byLecture(): List<Pair<String, List<UnitView>>> =
+    groupBy { it.source.lectureId }
+        .values
+        .sortedByDescending { it.first().source.lectureStart ?: 0 }
+        .map { it.first().source.lectureTitle to it }
+
+/** Errors and unsynced changes for a page subtitle; null when all is well. */
+fun syncLine(s: SyncStatus): String? {
+    val pending = if (s.pending > 0) "${s.pending} change(s) not synced yet" else null
+    return listOfNotNull(s.error, pending).joinToString(" · ").ifEmpty { null }
+}
+
+fun ConnectorState.needsAttention() =
+    this == ConnectorState.DEGRADED || this == ConnectorState.NEEDS_REAUTH || this == ConnectorState.PENDING
+
+val EventKind.label: String?
+    get() =
+        when (this) {
+            EventKind.LECTURE -> "Lecture"
+            EventKind.TUTORIAL -> "Tutorial"
+            EventKind.EXAM -> "Exam"
+            EventKind.DEADLINE -> "Deadline"
+            EventKind.OTHER -> null
+        }
+
+val UnitSource.Kind.label: String
+    get() =
+        when (this) {
+            UnitSource.Kind.SLIDES -> "Slides (PDF)"
+            UnitSource.Kind.TEXT -> "Text"
+            UnitSource.Kind.LINK -> "Link"
+            UnitSource.Kind.VIDEO -> "Video"
+            UnitSource.Kind.OTHER -> "Artemis"
+        }
+
+/** "34.5 of 50 points so far (69 %) · 30 still open · bonus 2". */
+fun ArtemisProgress.summary(): String =
+    listOfNotNull(
+        if (reachable > 0) "${earned.fmt()} of ${reachable.fmt()} points so far (${percent?.fmt()} %)" else "nothing graded yet",
+        open.takeIf { it > 0 }?.let { "${it.fmt()} still open" },
+        bonus.takeIf { it > 0 }?.let { "bonus ${it.fmt()}" },
+    ).joinToString(" · ")
+
+/** Share of reachable points earned, 0 to 1. */
+val ArtemisProgress.share: Float get() = if (reachable > 0) (earned / reachable).toFloat().coerceIn(0f, 1f) else 0f
+
+/** Up to [decimals] decimals, without trailing zeros unless [decimals] are asked for in full (grades: "1.0"). */
+internal fun Double.fmt(decimals: Int = -1): String {
+    if (decimals >= 0) {
+        var f = 1.0
+        repeat(decimals) { f *= TEN }
+        val r = kotlin.math.round(this * f).toLong()
+        if (decimals == 0) return r.toString()
+        val whole = r / f.toLong()
+        val frac = (kotlin.math.abs(r) % f.toLong()).toString().padStart(decimals, '0')
+        return "$whole.$frac"
+    }
+    val r = kotlin.math.round(this * TEN) / TEN
+    return if (r == kotlin.math.floor(r)) r.toLong().toString() else r.toString()
+}
+
+private const val TEN = 10.0
+private const val MATCH_EARLY_MS = 30 * 60_000L

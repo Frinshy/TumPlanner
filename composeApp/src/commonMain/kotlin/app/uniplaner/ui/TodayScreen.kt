@@ -2,53 +2,50 @@
 
 package app.uniplaner.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,16 +53,20 @@ import app.uniplaner.data.AppModel
 import app.uniplaner.data.ConnectorStatus
 import app.uniplaner.data.label
 import app.uniplaner.shared.model.ConnectorState
-import app.uniplaner.shared.model.EventKind
+import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.navigaTumUrl
 import app.uniplaner.shared.model.rooms
-import app.uniplaner.ui.theme.colors
+import app.uniplaner.ui.theme.Dimens
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
 
-/** The day at a glance: what is on now or next, the rest of the day, deadlines close by, recordings to catch up on. */
+/**
+ * The day at a glance: what is on now or next as the hero, three numbers that lead to the other tabs, the rest of
+ * the day, deadlines close by, and recordings to pick up again. One column on phones, two on wide panes.
+ */
 @Composable
 fun TodayScreen(model: AppModel) {
     val events by model.events.collectAsState()
@@ -75,6 +76,7 @@ fun TodayScreen(model: AppModel) {
     val courses by model.courses.collectAsState()
     val sync by model.sync.collectAsState()
     val nav = LocalNavigator.current
+    val details = LocalDetails.current
     // Re-render every minute so "starts in 12 min" stays true.
     var now by remember { mutableLongStateOf(Fmt.now()) }
     LaunchedEffect(Unit) {
@@ -86,72 +88,173 @@ fun TodayScreen(model: AppModel) {
     val today = Fmt.local(now).date
     val dayStart = Fmt.startOf(today)
     val dayEnd = Fmt.startOf(today.plus(1, DateTimeUnit.DAY))
-    var open by remember { mutableStateOf<String?>(null) }
     val visible = events.filter { it.visible }.sortedBy { it.source.start }
     val todays = visible.filter { it.source.start < dayEnd && it.source.end > dayStart }
     val current = visible.firstOrNull { !it.source.allDay && now in it.source.start until it.source.end }
-    val next = visible.firstOrNull { !it.source.allDay && it.source.start > now && it.source.start - now < NEXT_WINDOW }
-    val deadlines =
-        tasks
-            .filter { !it.done && it.due != null && it.due!! < now + DEADLINE_WINDOW }
-            .sortedForWork()
-            .take(MAX_DEADLINES)
+    val next = visible.firstOrNull { !it.source.allDay && it.source.start > now }
+    val week = tasks.filter { !it.done && it.due != null && it.due!! < now + DEADLINE_WINDOW }.sortedForWork()
+    val deadlines = week.take(MAX_DEADLINES)
     val problems = connectors.filter { it.state.needsAttention() }
     val nothingConnected = connectors.isNotEmpty() && connectors.all { it.state == ConnectorState.NOT_CONNECTED }
+    val backlog = lectures.backlog()
+    val resume = lectures.continueWatching()
+
+    val hero = current ?: next
+    val numbers = remember(lectures) { lectures.numbers() }
+    // Started ones first, then the oldest not watched: the next few to catch up on.
+    val catchUp = (resume + backlog).distinct()
+    val wide = LocalWindowClass.current.twoPane
+
+    val banner: @Composable () -> Unit = {
+        if (nothingConnected) {
+            Banner(
+                "Connect your TUM accounts",
+                "Timetable, Moodle deadlines, Artemis exercises and TUM Live recordings, all in one place.",
+                Icons.Rounded.Link,
+                "Connect",
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                Modifier.padding(bottom = 12.dp),
+            ) { nav.open(Navigator.SETTINGS) }
+        } else if (problems.isNotEmpty()) {
+            ProblemBanner(problems) { nav.open(Navigator.SETTINGS) }
+        }
+    }
+    val stats: @Composable (Modifier, Boolean) -> Unit = { m, horizontal ->
+        val overdue = week.any { (it.due ?: Long.MAX_VALUE) < now }
+        val c = MaterialTheme.colorScheme
+        StatTile("${todays.size}", "today", m, Icons.Rounded.Event, horizontal = horizontal) { nav.select(Dest.CALENDAR) }
+        StatTile(
+            "${week.size}",
+            "due soon",
+            m,
+            Icons.AutoMirrored.Rounded.Assignment,
+            if (overdue) c.error else c.primary,
+            horizontal,
+        ) { nav.select(Dest.TASKS, TaskTab.TODO) }
+        StatTile("${backlog.size}", "to watch", m, Icons.Rounded.OndemandVideo, horizontal = horizontal) { nav.lectures(null) }
+    }
+    val scheduleHeader: @Composable () -> Unit = {
+        Section("Schedule", count = todays.size.takeIf { it > 0 }, action = { SeeAll("Calendar") { nav.select(Dest.CALENDAR) } })
+    }
+    val dueHeader: @Composable () -> Unit = {
+        Section("Due soon", count = week.size.takeIf { it > 0 }, action = { SeeAll("All tasks") { nav.select(Dest.TASKS, TaskTab.TODO) } })
+    }
+    val catchUpHeader: @Composable () -> Unit = {
+        Section("Catch up", count = backlog.size, action = { SeeAll("All lectures") { nav.lectures(null) } })
+    }
 
     AppPage(
         title = greeting(now),
         subtitle = listOfNotNull(Fmt.dayLong(today), syncLine(sync)).joinToString(" · "),
+        maxWidth = if (wide) null else Dimens.readable,
+        onRefresh = model::requestSync,
+        refreshing = sync.running,
         actions = { CommonActions(model) },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = sync.running,
-            onRefresh = model::requestSync,
-            modifier = Modifier.padding(top = padding.calculateTopPadding()),
-        ) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
-            ) {
-                if (nothingConnected) {
-                    item(key = "setup") {
-                        Banner(
-                            "Connect your TUM accounts",
-                            "Timetable, Moodle deadlines, Artemis exercises and TUM Live recordings, all in one place.",
-                            Icons.Rounded.Link,
-                            "Connect",
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.onPrimaryContainer,
-                        ) { nav.open(Navigator.SETTINGS) }
+        if (wide) {
+            // A dashboard across the whole pane: the hero beside the numbers, then the day, the work and the
+            // recordings as columns.
+            val scroll = rememberScrollState()
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding)) {
+                    banner()
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                        if (hero != null) {
+                            NowCard(hero, live = hero == current, now, Modifier.weight(HERO_WEIGHT).fillMaxHeight()) {
+                                details.open(Detail.Event(hero.id))
+                            }
+                        } else {
+                            FreeCard(Modifier.weight(HERO_WEIGHT).fillMaxHeight())
+                        }
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                            stats(Modifier.fillMaxWidth().weight(1f), true)
+                        }
                     }
-                } else if (problems.isNotEmpty()) {
-                    item(key = "problems") { ProblemBanner(problems) { nav.open(Navigator.SETTINGS) } }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val three = maxWidth >= THREE_COLUMNS
+                        Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
+                            Column(Modifier.weight(1f)) {
+                                scheduleHeader()
+                                if (todays.isEmpty()) Empty("Nothing scheduled today.", Icons.Rounded.WbSunny)
+                                Group(todays) { e, shapes -> EventRow(e, now, shapes) }
+                                if (!three && catchUp.isNotEmpty()) {
+                                    catchUpHeader()
+                                    CardColumns(model, catchUp.take(MAX_CARDS_TWO), courses, numbers, 2)
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                dueHeader()
+                                if (deadlines.isEmpty()) Empty("No deadlines in the next 7 days.", Icons.Rounded.DoneAll)
+                                Group(deadlines) { t, shapes -> TaskRow(model, t, shapes, now) }
+                            }
+                            if (three) {
+                                Column(Modifier.weight(1f)) {
+                                    catchUpHeader()
+                                    if (catchUp.isEmpty()) Empty("All recordings watched.", Icons.Rounded.OndemandVideo)
+                                    CardColumns(model, catchUp.take(MAX_CARDS_THREE), courses, numbers, 2)
+                                }
+                            }
+                        }
+                    }
                 }
-                (current ?: next)?.let { e ->
-                    item(key = "hero") { NowCard(e, live = e == current, now) { open = e.id } }
+                ColumnScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(4.dp))
+            }
+        } else {
+            AppList(padding) {
+                item(key = "banner") { banner() }
+                hero?.let { e ->
+                    item(
+                        key = "hero",
+                    ) { NowCard(e, live = e == current, now, Modifier.padding(top = 8.dp)) { details.open(Detail.Event(e.id)) } }
                 }
-                item(key = "schedule") { Section("Schedule") }
-                if (todays.isEmpty()) {
-                    item(key = "free") { Empty("Nothing scheduled today.", Icons.Rounded.WbSunny) }
+                item(key = "stats") {
+                    Row(Modifier.fillMaxWidth().padding(top = Dimens.gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        stats(Modifier.weight(1f), false)
+                    }
                 }
-                items(todays, key = { "t" + it.id }) { e ->
-                    EventCard(e, now, Modifier.animateItem()) { open = e.id }
-                }
-                item(key = "due") { Section("Due soon") }
-                if (deadlines.isEmpty()) item(key = "nodue") { Empty("No deadlines in the next 7 days.") }
-                group(deadlines, { "d" + it.id }) { t, shapes -> TaskRow(model, t, shapes) }
-                val backlog = lectures.backlog()
-                if (backlog.isNotEmpty()) {
-                    // Started ones first, most recent first: those are the ones to pick up again.
-                    val started = backlog.filter { it.progress > 0 }.sortedByDescending { it.source.start ?: 0 }
-                    val pick = (started + backlog.reversed()).distinct().take(MAX_LECTURES)
-                    item(key = "catchup") { Section("Catch up · ${backlog.backlogText()}") }
-                    group(pick, { "l" + it.id }) { l, shapes -> LectureRow(model, l, courses, shapes) }
+                item(key = "schedule") { scheduleHeader() }
+                if (todays.isEmpty()) item(key = "free") { Empty("Nothing scheduled today.", Icons.Rounded.WbSunny) }
+                group(todays, { "t" + it.id }) { e, shapes -> EventRow(e, now, shapes) }
+                item(key = "due") { dueHeader() }
+                if (deadlines.isEmpty()) item(key = "nodue") { Empty("No deadlines in the next 7 days.", Icons.Rounded.DoneAll) }
+                group(deadlines, { "d" + it.id }) { t, shapes -> TaskRow(model, t, shapes, now) }
+                if (catchUp.isNotEmpty()) {
+                    item(key = "catchup") { catchUpHeader() }
+                    item(key = "carousel") { LectureCarousel(model, catchUp.take(MAX_CAROUSEL), courses, numbers) }
                 }
             }
         }
     }
-    open?.let { id -> EventDetailsSheet(model, id) { open = null } }
+}
+
+/** [lectures] as cards, [perRow] side by side. */
+@Composable
+private fun CardColumns(
+    model: AppModel,
+    lectures: List<LectureView>,
+    courses: List<CourseView>,
+    numbers: Map<String, Int>,
+    perRow: Int,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+        lectures.chunked(perRow).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                row.forEach { l -> LectureCard(model, l, courses.firstOrNull { it.id == l.courseId }, numbers[l.id], Modifier.weight(1f)) }
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Nothing coming up: the hero spot stays, calm. */
+@Composable
+private fun FreeCard(modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    HeroCard(c.secondaryContainer, c.onSecondaryContainer, modifier, decoration = Icons.Rounded.WbSunny, shape = MaterialShapes.Sunny) {
+        Text("Free", style = MaterialTheme.typography.labelLargeEmphasized)
+        Text("Nothing else scheduled", style = MaterialTheme.typography.headlineMediumEmphasized)
+    }
 }
 
 private fun greeting(now: Long): String =
@@ -168,6 +271,7 @@ private fun NowCard(
     e: EventView,
     live: Boolean,
     now: Long,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val s = e.source
@@ -175,58 +279,42 @@ private fun NowCard(
     val container = if (live) c.primary else c.primaryContainer
     val content = if (live) c.onPrimary else c.onPrimaryContainer
     val uri = LocalUriHandler.current
-    Surface(
+    HeroCard(
+        container,
+        content,
+        modifier,
+        decoration = if (live) Icons.Rounded.Schedule else Icons.Rounded.AccessTime,
+        shape = if (live) MaterialShapes.SoftBurst else MaterialShapes.Cookie12Sided,
         onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = container,
-        contentColor = content,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Box {
-            ShapeIcon(
-                Icons.Rounded.AccessTime,
-                MaterialShapes.Cookie12Sided,
-                content.copy(alpha = DECOR_ALPHA),
-                Color.Transparent,
-                Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp),
-                size = 96.dp,
-                rotation = DECOR_ROTATION,
-            )
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val label =
-                    if (live) {
-                        "Now · ends ${Fmt.relative(s.end)}"
-                    } else {
-                        "Next · ${if (s.start - now < SOON) Fmt.relative(s.start) else Fmt.dueText(s.start)}"
-                    }
-                Text(listOfNotNull(label, s.kind.label).joinToString(" · "), style = MaterialTheme.typography.labelLarge)
-                Text(s.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                InfoLine(Icons.Rounded.AccessTime, "${Fmt.time(s.start)}–${Fmt.time(s.end)}")
-                val room = s.rooms().firstOrNull()
-                room?.let { (name, _) -> InfoLine(Icons.Rounded.LocationOn, name) }
-                room?.second?.let { code ->
-                    if (live) {
-                        FilledTonalButton(onClick = { uri.openUri(navigaTumUrl(code)) }) { Text("Show on map") }
-                    } else {
-                        Button(
-                            onClick = { uri.openUri(navigaTumUrl(code)) },
-                            colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container),
-                        ) { Text("Show on map") }
-                    }
+        val label =
+            if (live) {
+                "Now · ends ${Fmt.relative(s.end)}"
+            } else {
+                "Next · ${if (s.start - now < SOON) Fmt.relative(s.start) else Fmt.dueText(s.start)}"
+            }
+        Text(listOfNotNull(label, s.kind.label).joinToString(" · "), style = MaterialTheme.typography.labelLargeEmphasized)
+        Text(
+            s.title,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        InfoLine(Icons.Rounded.AccessTime, "${Fmt.time(s.start)}–${Fmt.time(s.end)}")
+        val room = s.rooms().firstOrNull()
+        room?.let { (name, _) -> InfoLine(Icons.Rounded.LocationOn, name) }
+        room?.second?.let { code ->
+            FlowRow(Modifier.padding(top = 8.dp)) {
+                Button(
+                    onClick = { uri.openUri(navigaTumUrl(code)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container),
+                ) {
+                    Icon(Icons.Rounded.Map, null, Modifier.padding(end = 8.dp))
+                    Text("Show on map")
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun InfoLine(
-    icon: ImageVector,
-    text: String,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -250,156 +338,21 @@ private fun ProblemBanner(
         "Fix",
         MaterialTheme.colorScheme.errorContainer,
         MaterialTheme.colorScheme.onErrorContainer,
+        Modifier.padding(bottom = 12.dp),
         onFix,
     )
 }
 
-@Composable
-private fun Banner(
-    title: String,
-    text: String,
-    icon: ImageVector,
-    action: String,
-    container: Color,
-    content: Color,
-    onAction: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = container,
-        contentColor = content,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ShapeIcon(icon, MaterialShapes.Cookie9Sided, content, container)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(text, style = MaterialTheme.typography.bodyMedium)
-                Button(
-                    onClick = onAction,
-                    colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container),
-                    modifier = Modifier.padding(top = 4.dp),
-                ) { Text(action) }
-            }
-        }
-    }
-}
-
-/**
- * One session as a timeline row: times on the left, a bar in the colour of its kind, then title and room.
- * Past sessions fade, the running one is highlighted.
- */
-@Composable
-fun EventCard(
-    e: EventView,
-    now: Long,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
-    val s = e.source
-    val live = now in s.start until s.end
-    val past = s.end <= now
-    val kind = s.kind.colors()
-    val c = MaterialTheme.colorScheme
-    val body: @Composable () -> Unit = {
-        Row(Modifier.height(IntrinsicSize.Min).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.width(TIME_COLUMN), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (s.allDay) {
-                    Text("All day", style = MaterialTheme.typography.labelLarge)
-                } else {
-                    Text(Fmt.time(s.start), style = MaterialTheme.typography.titleSmall)
-                    Text(Fmt.time(s.end), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-                }
-            }
-            Box(
-                Modifier
-                    .width(BAR)
-                    .fillMaxHeight()
-                    .padding(vertical = 2.dp)
-                    .background(
-                        if (live) {
-                            c.primary
-                        } else if (s.kind == EventKind.OTHER) {
-                            c.outline
-                        } else {
-                            kind.container
-                        },
-                        RoundedCornerShape(BAR),
-                    ),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val status =
-                    if (live) {
-                        "now"
-                    } else if (s.start > now && s.start - now < SOON) {
-                        Fmt.relative(s.start)
-                    } else {
-                        null
-                    }
-                listOfNotNull(s.kind.label, status).takeIf { it.isNotEmpty() }?.let {
-                    Text(
-                        it.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (live) c.primary else c.onSurfaceVariant,
-                    )
-                }
-                Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                s.location?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-    val m =
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .alpha(
-                if (!e.visible) {
-                    HIDDEN_ALPHA
-                } else if (past) {
-                    PAST_ALPHA
-                } else {
-                    1f
-                },
-            )
-    val color = if (live) c.primaryContainer.copy(alpha = LIVE_TINT) else c.surfaceContainerLow
-    if (onClick != null) {
-        Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = color, modifier = m) { body() }
-    } else {
-        Surface(shape = MaterialTheme.shapes.large, color = color, modifier = m) { body() }
-    }
-}
-
-val EventKind.label: String?
-    get() =
-        when (this) {
-            EventKind.LECTURE -> "Lecture"
-            EventKind.TUTORIAL -> "Tutorial"
-            EventKind.EXAM -> "Exam"
-            EventKind.DEADLINE -> "Deadline"
-            EventKind.OTHER -> null
-        }
-
 private const val MINUTE = 60_000L
 private const val SOON = 3 * 60 * MINUTE
-private const val NEXT_WINDOW = 18 * 60 * MINUTE
 private const val DEADLINE_WINDOW = 7 * 24 * 60 * MINUTE
 private const val MAX_DEADLINES = 8
-private const val MAX_LECTURES = 3
-private const val HIDDEN_ALPHA = 0.45f
-private const val PAST_ALPHA = 0.55f
-private const val LIVE_TINT = 0.6f
-private const val DECOR_ALPHA = 0.12f
-private const val DECOR_ROTATION = 12f
+private const val MAX_CAROUSEL = 8
+private const val MAX_CARDS_TWO = 4
+private const val MAX_CARDS_THREE = 6
+private const val HERO_WEIGHT = 2f
 private const val MORNING = 5
 private const val NOON = 12
 private const val EVENING = 18
-private val TIME_COLUMN = 44.dp
-private val BAR = 4.dp
+private val THREE_COLUMNS = 1100.dp
+private val COLUMN_GAP = 24.dp

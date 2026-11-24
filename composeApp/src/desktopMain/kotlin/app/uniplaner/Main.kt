@@ -1,12 +1,22 @@
 package app.uniplaner
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import app.uniplaner.shared.client.FileBlobStore
+import app.uniplaner.ui.LocalAppWindow
+import app.uniplaner.ui.Shortcuts
 import org.jetbrains.skia.Image
+import java.awt.Dimension
 import java.nio.file.Path
 
 fun main() {
@@ -21,9 +31,24 @@ fun main() {
                         "icon.png",
                     )?.use { BitmapPainter(Image.makeFromEncoded(it.readAllBytes()).toComposeImageBitmap()) }
             }
-        Window(onCloseRequest = ::exitApplication, title = "UniPlaner", icon = icon) { App(model) }
+        // Opens wide enough for the expanded rail and two panes; can shrink down to a phone-sized column.
+        val state = rememberWindowState(size = DpSize(1280.dp, 840.dp), position = WindowPosition.Aligned(Alignment.Center))
+        Window(
+            onCloseRequest = ::exitApplication,
+            title = "UniPlaner",
+            icon = icon,
+            state = state,
+            // Escape and shortcuts that nothing in the app used, even when nothing has focus.
+            onKeyEvent = Shortcuts::handle,
+        ) {
+            LaunchedEffect(Unit) { window.minimumSize = Dimension(MIN_WIDTH, MIN_HEIGHT) }
+            CompositionLocalProvider(LocalAppWindow provides window) { App(model) }
+        }
     }
 }
+
+private const val MIN_WIDTH = 360
+private const val MIN_HEIGHT = 560
 
 /** Per-user app data folder: %APPDATA% on Windows, Application Support on macOS, XDG data home elsewhere. */
 private fun dataDir(): Path {

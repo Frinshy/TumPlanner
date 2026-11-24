@@ -8,6 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -44,6 +47,13 @@ actual fun VideoSurface(
             }
         }
     DisposableEffect(exo) { onDispose { exo.release() } }
+    // Leaving the app pauses; coming back does not start it again by itself.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(exo, lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) exo.pause() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(exo, rate) { exo.setPlaybackSpeed(rate) }
     LaunchedEffect(exo) {
         onPlayer(

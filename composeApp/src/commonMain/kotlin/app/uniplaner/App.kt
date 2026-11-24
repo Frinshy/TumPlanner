@@ -1,22 +1,34 @@
 package app.uniplaner
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.NoNotifier
 import app.uniplaner.data.Notifier
 import app.uniplaner.shared.client.BlobStore
+import app.uniplaner.ui.LocalWindowClass
 import app.uniplaner.ui.MainScreen
 import app.uniplaner.ui.PlayerScreen
+import app.uniplaner.ui.Shortcuts
 import app.uniplaner.ui.SignInScreen
+import app.uniplaner.ui.WindowClass
 import app.uniplaner.ui.theme.AppTheme
 
 /** Builds the app model with the build-time [AppConfig]. Each platform supplies its own storage. */
@@ -29,18 +41,34 @@ fun createModel(
 @Composable
 fun App(model: AppModel) {
     AppTheme {
-        Surface(Modifier.fillMaxSize()) {
+        // Escape that nothing focused used goes back (desktop and web; Android has its own back); Ctrl/Cmd keys
+        // run the shortcuts. The root takes focus at start so keys arrive before anything else is focused.
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        Surface(
+            Modifier
+                .fillMaxSize()
+                .focusRequester(focus)
+                .focusable()
+                .onKeyEvent(Shortcuts::handle),
+        ) {
             val ready by model.ready.collectAsState()
             val session by model.session.collectAsState()
-            when {
-                !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
-                session == null -> SignInScreen(model)
-                else -> {
-                    val playing by model.playing.collectAsState()
-                    // The player covers the main screen, which stays composed so its tab and scroll survive.
-                    Box(Modifier.fillMaxSize()) {
-                        MainScreen(model)
-                        playing?.let { id -> Surface(Modifier.fillMaxSize()) { PlayerScreen(model, id) } }
+            // Every layout decision (bar or rail, bottom or side sheet, one or two panes) reads this one value.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalWindowClass provides WindowClass.of(maxWidth)) {
+                    when {
+                        !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+                        session == null -> SignInScreen(model)
+                        else -> {
+                            val playing by model.playing.collectAsState()
+                            // The player covers the main screen, which stays composed so its tab and scroll survive.
+                            Box(Modifier.fillMaxSize()) {
+                                MainScreen(model)
+                                // Keyed by the recording: going to the next lecture starts a fresh player.
+                                playing?.let { id -> Surface(Modifier.fillMaxSize()) { key(id) { PlayerScreen(model, id) } } }
+                            }
+                        }
                     }
                 }
             }
