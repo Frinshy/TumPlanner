@@ -24,3 +24,5 @@ actual fun GridScrollbar(
     state: LazyGridState,
     modifier: Modifier,
 ) = Unit
+
+actual val hoverTooltips: Boolean = false

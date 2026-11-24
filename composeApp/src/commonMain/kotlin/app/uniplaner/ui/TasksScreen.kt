@@ -95,10 +95,11 @@ fun TasksScreen(
     val nav = LocalNavigator.current
     val tab = nav.taskTab
     var byCourse by rememberSaveable { mutableStateOf(false) }
-    val now = Fmt.now()
-    val open = tasks.filter { !it.done }
-    val done = tasks.filter { it.done }.sortedByDescending { it.due ?: 0 }
-    val total = open.sumOf { it.estimateMin ?: 0 }
+    // Splitting, sorting and grouping run once per change of the data, not on every recomposition (scroll, typing).
+    val now = remember(tasks) { Fmt.now() }
+    val open = remember(tasks) { tasks.filter { !it.done } }
+    val done = remember(tasks) { tasks.filter { it.done }.sortedByDescending { it.due ?: 0 } }
+    val total = remember(open) { open.sumOf { it.estimateMin ?: 0 } }
     val subtitle =
         syncLine(sync) ?: when {
             open.isEmpty() -> "All done"
@@ -160,9 +161,12 @@ fun TasksScreen(
         },
     ) { padding ->
         val groups =
-            when (tab) {
-                TaskTab.TODO -> if (byCourse) byCourse(open.sortedForWork(), courses) else buckets(open, now)
-                TaskTab.DONE -> if (byCourse || board) byCourse(done, courses) else listOf("Done" to done).filter { it.second.isNotEmpty() }
+            remember(open, done, courses, tab, byCourse, board) {
+                when (tab) {
+                    TaskTab.TODO -> if (byCourse) byCourse(open.sortedForWork(), courses) else buckets(open, now)
+                    TaskTab.DONE ->
+                        if (byCourse || board) byCourse(done, courses) else listOf("Done" to done).filter { it.second.isNotEmpty() }
+                }
             }
         val empty: @Composable () -> Unit = {
             when {

@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.compose)
 }
 
+/** CI build number (`APP_BUILD`); becomes the versionCode so each CI APK installs as an update over the last. */
+val appBuild = providers.environmentVariable("APP_BUILD").orNull?.toIntOrNull()
+
+/** Release signing key from the environment (CI secrets). Without it, release builds use the debug key. */
+val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+
 android {
     namespace = "app.uniplaner"
     compileSdk {
@@ -13,8 +19,29 @@ android {
         applicationId = "app.uniplaner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appBuild ?: 1
+        versionName = if (appBuild != null) "0.1.0-dev.$appBuild" else "0.1.0"
+    }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").get()
+            }
+        }
+    }
+    buildTypes {
+        // Debug builds run Compose interpreted and with debug checks: they stutter on real phones. Use
+        // `./gradlew :androidApp:installRelease` to judge performance; it is not debuggable, so ART compiles it
+        // ahead of time with the baseline profiles the Compose libraries ship. Signed with the debug key for local
+        // installs; swap in a real signing config before publishing.
+        // CI signs with the release key from ANDROID_KEYSTORE_* when those are set.
+        release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
     }
 }
 

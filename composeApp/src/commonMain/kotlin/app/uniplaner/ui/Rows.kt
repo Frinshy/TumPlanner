@@ -42,6 +42,7 @@ import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -80,7 +81,7 @@ fun TaskRow(
     val details = LocalDetails.current
     val detail = Detail.Task(task.id)
     val overdue = !task.done && (task.due ?: Long.MAX_VALUE) < now
-    val course = courses.firstOrNull { it.id == task.courseId }
+    val course = remember(courses, task.courseId) { courses.firstOrNull { it.id == task.courseId } }
     val facts =
         listOfNotNull(
             task.due?.let { (if (overdue) "Overdue · " else "") + Fmt.dueText(it) },

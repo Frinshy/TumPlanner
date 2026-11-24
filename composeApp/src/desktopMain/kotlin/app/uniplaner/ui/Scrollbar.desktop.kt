@@ -39,3 +39,5 @@ actual fun GridScrollbar(
     state: LazyGridState,
     modifier: Modifier,
 ) = VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+
+actual val hoverTooltips: Boolean = true

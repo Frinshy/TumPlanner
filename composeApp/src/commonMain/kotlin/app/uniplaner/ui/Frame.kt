@@ -31,11 +31,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -111,7 +111,7 @@ class PageAction(
 
 /**
  * The frame of every tab and page, the same everywhere:
- * - Phones: full-bleed, a large flexible top app bar that collapses while the content scrolls, pull to refresh.
+ * - Phones: full-bleed, a medium flexible top app bar that collapses while the content scrolls, pull to refresh.
  * - Tablets and desktop: the page is a rounded pane on the window background with a one-row header; the
  *   details of the selected row open in a second pane beside it instead of a sheet.
  *
@@ -252,7 +252,8 @@ private fun PageBody(
             } else if (wide) {
                 WideHeader(title, subtitle, onBack, allActions)
             } else {
-                LargeFlexibleTopAppBar(
+                // Medium, not large: on a phone the large bar ate a quarter of the screen before scrolling.
+                MediumFlexibleTopAppBar(
                     title = titleText,
                     subtitle = subtitleText,
                     navigationIcon = navigation,
@@ -264,7 +265,7 @@ private fun PageBody(
         },
         floatingActionButton = {
             if (!wide && action != null) {
-                MediumExtendedFloatingActionButton(
+                ExtendedFloatingActionButton(
                     text = { Text(action.label) },
                     icon = { Icon(action.icon, null) },
                     onClick = action.onClick,
@@ -369,13 +370,23 @@ fun FlowBar(
 fun Tip(
     text: String,
     content: @Composable () -> Unit,
-) = TooltipBox(
-    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-    tooltip = { PlainTooltip { Text(text) } },
-    state = rememberTooltipState(),
-    content = content,
-)
+) {
+    // Touch screens have no hover; a tooltip box per row there only costs composition and layout.
+    if (!hoverTooltips) {
+        content()
+        return
+    }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(text) } },
+        state = rememberTooltipState(),
+        content = content,
+    )
+}
 
-/** Room the page FAB (80) plus its 16 dp margin takes. */
-private val PAGE_FAB_SPACE = 96.dp
+/** Whether [Tip] shows tooltips: desktop and web (mouse), not Android (touch). */
+expect val hoverTooltips: Boolean
+
+/** Room the page FAB (56) plus its 16 dp margin takes. */
+private val PAGE_FAB_SPACE = 72.dp
 private val BOTTOM_SPACE = 24.dp

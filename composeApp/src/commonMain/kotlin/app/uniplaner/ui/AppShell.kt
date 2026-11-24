@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -148,7 +147,7 @@ fun MainScreen(model: AppModel) {
                 bottomBar = { if (window.compact) NavBar(dest, badges) { nav.select(it) } },
                 floatingActionButton = {
                     if (window.compact && fab != null) {
-                        MediumExtendedFloatingActionButton(
+                        ExtendedFloatingActionButton(
                             text = { Text(fab.label) },
                             icon = { Icon(Icons.Rounded.Add, null) },
                             onClick = fab.onClick,
@@ -380,8 +379,8 @@ private fun AppRail(
     }
 }
 
-/** Room the phone FAB (80) plus its 16 dp margin takes above the navigation bar. */
-private val FAB_SPACE = 96.dp
+/** Room the phone FAB (56) plus its 16 dp margin takes above the navigation bar. */
+private val FAB_SPACE = 72.dp
 private const val TAB_SCALE = 0.96f
 private const val SCROLL_SLOP = 4f
 private const val MAX_BADGE = 99

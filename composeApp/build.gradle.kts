@@ -128,7 +128,8 @@ compose.desktop {
             // Each format builds only on its own OS (jpackage); `createDistributable` makes a portable app folder anywhere.
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
             packageName = "UniPlaner"
-            packageVersion = "1.0.0"
+            // CI sets APP_BUILD so each build has a higher version (MSI upgrades need it). Max 65535.
+            packageVersion = "1.0.${providers.environmentVariable("APP_BUILD").getOrElse("0")}"
             description = "Study planner for TUM: TUMonline, Moodle, Artemis and TUM Live in one place"
             vendor = "UniPlaner"
             // From `suggestRuntimeModules`; JavaFX (login window, player) comes as jars on the class path.
