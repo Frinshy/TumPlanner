@@ -2,14 +2,11 @@ package app.uniplaner.ui
 
 import app.uniplaner.data.Connection
 import app.uniplaner.data.SyncStatus
-import app.uniplaner.shared.model.ArtemisProgress
 import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.TaskView
-import app.uniplaner.shared.model.UnitSource
-import app.uniplaner.shared.model.UnitView
 
 // Plain derivations the screens share: sorting, grouping and the short texts built from the model.
 
@@ -45,13 +42,6 @@ fun List<LectureView>.numbers(): Map<String, Int> =
         .flatMap { list -> list.sortedBy { it.source.start ?: Long.MAX_VALUE }.mapIndexed { i, l -> l.id to i + 1 } }
         .toMap()
 
-/** Lectures with their units, newest first. */
-fun List<UnitView>.byLecture(): List<Pair<String, List<UnitView>>> =
-    groupBy { it.source.lectureId }
-        .values
-        .sortedByDescending { it.first().source.lectureStart ?: 0 }
-        .map { it.first().source.lectureTitle to it }
-
 /** Errors and unsynced changes for a page subtitle; null when all is well. */
 fun syncLine(s: SyncStatus): String? {
     // Short: it shares one line with the page's own subtitle. The full text is on the sync button and in Settings.
@@ -79,27 +69,6 @@ val EventKind.label: String?
             EventKind.DEADLINE -> "Deadline"
             EventKind.OTHER -> null
         }
-
-val UnitSource.Kind.label: String
-    get() =
-        when (this) {
-            UnitSource.Kind.SLIDES -> "Slides (PDF)"
-            UnitSource.Kind.TEXT -> "Text"
-            UnitSource.Kind.LINK -> "Link"
-            UnitSource.Kind.VIDEO -> "Video"
-            UnitSource.Kind.OTHER -> "Artemis"
-        }
-
-/** "34.5 of 50 points so far (69 %) · 30 still open · bonus 2". */
-fun ArtemisProgress.summary(): String =
-    listOfNotNull(
-        if (reachable > 0) "${earned.fmt()} of ${reachable.fmt()} points so far (${percent?.fmt()} %)" else "nothing graded yet",
-        open.takeIf { it > 0 }?.let { "${it.fmt()} still open" },
-        bonus.takeIf { it > 0 }?.let { "bonus ${it.fmt()}" },
-    ).joinToString(" · ")
-
-/** Share of reachable points earned, 0 to 1. */
-val ArtemisProgress.share: Float get() = if (reachable > 0) (earned / reachable).toFloat().coerceIn(0f, 1f) else 0f
 
 /** Up to [decimals] decimals, without trailing zeros unless [decimals] are asked for in full (grades: "1.0"). */
 internal fun Double.fmt(decimals: Int = -1): String {

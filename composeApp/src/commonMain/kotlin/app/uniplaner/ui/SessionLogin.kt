@@ -28,19 +28,13 @@ enum class LoginSite(
     val origin: String,
     val hint: String,
 ) {
-    // Starts the OIDC "TUM Login" directly. Artemis sets the cookie on its server before its web app loads,
-    // so this also works in engines that cannot run that app (JavaFX WebView lacks WebAssembly and crypto.subtle).
-    ARTEMIS(
-        Source.ARTEMIS,
-        "https://artemis.tum.de/oauth2/authorization/oidc?rememberMe=true",
-        "https://artemis.tum.de",
-        "Log in with your TUM ID. Tick \"keep me logged in\" so the next site needs only one click.",
-    ),
+    // No Artemis or Moodle here on purpose: a second session there can count against the user in online exams.
+    // Both connect through their calendar export links instead.
     TUMLIVE(
         Source.TUMLIVE,
         "https://live.rbg.tum.de/saml/out",
         "https://live.rbg.tum.de",
-        "Log in with your TUM ID. If you just logged in to Artemis, this is one click.",
+        "Log in with your TUM ID.",
     ),
 }
 

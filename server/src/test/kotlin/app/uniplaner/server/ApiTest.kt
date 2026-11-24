@@ -259,21 +259,18 @@ class ApiTest {
     }
 
     @Test
-    fun writeBackClearsForwardedFieldsAndRotatedSecretIsKept() =
+    fun writeBackClearsForwardedFields() =
         runBlocking {
             sync.ensureUser(me, "me@example.com")
             fake.output = mapOf("t1" to buildJsonObject { put("origin", "MOODLE") })
             connectors.connect(me, Source.MOODLE, "ok")
             val watched = Reg(JsonPrimitive(true), Hlc(5, 0, "n"))
             sync.push(me, listOf(Mutation("w1", "task", "t1", RecordState(mapOf("watched" to watched)))))
-            fake.rotate = "ok2"
             connectors.run(me, Source.MOODLE)
             assertEquals(listOf("t1"), fake.forwarded)
             val r = sync.changes(me, 0, 100).records.single { it.id == "t1" }
             assertEquals(JsonNull, r.user.fields["watched"]?.value, "forwarded marks are cleared; the source answers from now on")
-            fake.rotate = null
             connectors.run(me, Source.MOODLE)
-            assertEquals("ok2", fake.lastSecret)
             assertEquals(listOf("t1"), fake.forwarded, "nothing left to forward")
         }
 
@@ -303,8 +300,6 @@ class ApiTest {
         override val source = Source.MOODLE
         var output = emptyMap<String, kotlinx.serialization.json.JsonObject>()
         var fail: Exception? = null
-        var rotate: String? = null
-        var lastSecret: String? = null
         val forwarded = mutableListOf<String>()
         override val writeBack = mapOf("task" to setOf("watched"))
 
@@ -312,8 +307,7 @@ class ApiTest {
 
         override suspend fun sync(secret: String): SyncOutput {
             fail?.let { throw it }
-            lastSecret = secret
-            return SyncOutput(mapOf("task" to output), secret = rotate)
+            return SyncOutput(mapOf("task" to output))
         }
 
         override suspend fun writeBack(

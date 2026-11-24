@@ -5,7 +5,6 @@ import app.uniplaner.server.connectors.MoodleIcalConnector
 import app.uniplaner.server.connectors.TumLiveConnector
 import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.api.ConnectRequest
-import app.uniplaner.shared.api.FileLink
 import app.uniplaner.shared.api.Me
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
@@ -38,9 +37,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
-import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
@@ -67,7 +64,6 @@ class Services(
     val connectors: ConnectorService,
     val auth: AuthSettings,
     val allowedOrigins: List<String> = emptyList(),
-    val files: FileLinks = FileLinks(),
 )
 
 data class User(
@@ -155,7 +151,6 @@ fun Application.module(s: Services) {
     }
     routing {
         get(Paths.HEALTH) { call.respondText("ok") }
-        fileRoute(s)
         authenticate(AUTH) {
             get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
             syncRoutes(s)
@@ -204,24 +199,8 @@ private fun Route.connectorRoutes(s: Services) {
     }
 }
 
-/** No login here: the token from [Paths.ARTEMIS_UNIT_LINK] is the credential. */
-private fun Route.fileRoute(s: Services) {
-    get(Paths.FILE) {
-        val target = call.parameters["token"]?.let(s.files::resolve) ?: throw NotFound("link expired; open it again from the app")
-        val bytes = s.connectors.artemisUnitFile(target.user, target.artemisUnit)
-        call.response.header(HttpHeaders.ContentDisposition, "inline; filename=\"slides-${target.artemisUnit}.pdf\"")
-        call.response.header(HttpHeaders.CacheControl, "private, no-store")
-        call.respondBytes(bytes, ContentType.Application.Pdf)
-    }
-}
-
 @Suppress("ThrowsCount") // one bad-input check per route
 private fun Route.playerRoutes(s: Services) {
-    post(Paths.ARTEMIS_UNIT_LINK) {
-        val unitId = call.parameters["unitId"]?.toLongOrNull() ?: throw BadRequest("bad unit id")
-        val (token, expires) = s.files.create(FileLinks.Target(call.user().id, unitId))
-        call.respond(FileLink(Paths.FILE.replace("{token}", token), expires))
-    }
     get(Paths.TUMLIVE_WATCH) {
         val slug = call.parameters["slug"]?.takeIf { SLUG.matches(it) } ?: throw BadRequest("bad course slug")
         val streamId = call.parameters["streamId"]?.toLongOrNull() ?: throw BadRequest("bad stream id")

@@ -23,7 +23,6 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
-import app.uniplaner.shared.model.ArtemisProgress
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.DegreeProgress
 import app.uniplaner.shared.model.EventView
@@ -85,7 +83,6 @@ fun CoursesScreen(model: AppModel) {
                     upcoming.firstOrNull { it.courseId == c.id },
                     openTasks.filter { it.courseId == c.id },
                     lectures.filter { it.courseId == c.id }.backlog(),
-                    ArtemisProgress.of(tasks.filter { it.courseId == c.id }, now),
                     Modifier.animateItem(),
                 ) { nav.open(Navigator.course(c.id)) }
             }
@@ -145,7 +142,6 @@ private fun CourseCard(
     next: EventView?,
     open: List<TaskView>,
     backlog: List<LectureView>,
-    points: ArtemisProgress?,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -183,16 +179,6 @@ private fun CourseCard(
             if (pills.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     pills.forEach { Tag(it) }
-                }
-            }
-            points?.takeIf { it.reachable > 0 }?.let { p ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        "Artemis ${p.earned.fmt()} / ${p.reachable.fmt()} points",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    LinearWavyProgressIndicator(progress = { p.share }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

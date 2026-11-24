@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.OndemandVideo
@@ -24,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,10 +40,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
-import app.uniplaner.shared.model.ArtemisProgress
 import app.uniplaner.shared.model.CourseView
 
-/** One course: numbers on top, then open tasks and sessions; recordings, Artemis material and settings beside. */
+/** One course: numbers on top, then open tasks and sessions; recordings and settings beside. */
 @Suppress("LongMethod")
 @Composable
 fun CourseScreen(
@@ -57,7 +54,6 @@ fun CourseScreen(
     val events by model.events.collectAsState()
     val allTasks by model.tasks.collectAsState()
     val lectures by model.lectures.collectAsState()
-    val units by model.units.collectAsState()
     val c = courses.firstOrNull { it.id == id }
     if (c == null) {
         LaunchedEffect(id) { onBack() }
@@ -71,8 +67,6 @@ fun CourseScreen(
     val openTasks = tasks.filter { !it.done }.sortedForWork()
     val recordings = lectures.filter { it.courseId == id }
     val backlog = recordings.backlog()
-    val points = ArtemisProgress.of(tasks, now)
-    val material = units.filter { it.courseId == id }
     AppPage(
         c.title,
         subtitle = c.code,
@@ -91,15 +85,6 @@ fun CourseScreen(
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("${openTasks.size}", "open tasks", Modifier.weight(1f), Icons.Rounded.TaskAlt)
                     StatTile("${backlog.size}", "to watch", Modifier.weight(1f), Icons.Rounded.OndemandVideo) { nav.lectures(id) }
-                    StatTile(points?.percent?.let { "${it.fmt()} %" } ?: "–", "Artemis", Modifier.weight(1f), Icons.Rounded.Code)
-                }
-            }
-            points?.let { p ->
-                item(key = "points") {
-                    Column(Modifier.padding(top = 12.dp, start = 4.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (p.reachable > 0) LinearWavyProgressIndicator(progress = { p.share }, modifier = Modifier.fillMaxWidth())
-                        Text(p.summary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                 }
             }
         }
@@ -139,21 +124,6 @@ fun CourseScreen(
             }
         }
         val materialColumn: LazyListScope.() -> Unit = {
-            if (material.isNotEmpty()) {
-                item(key = "matH") { Section("Lecture material") }
-                material.byLecture().forEach { (title, list) ->
-                    item(key = "lecture-${list.first().source.lectureId}") {
-                        val done = list.count { it.completed }
-                        Text(
-                            "$title · $done of ${list.size} done",
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
-                        )
-                    }
-                    group(list, { it.id }) { u, shapes -> UnitRow(model, u, shapes) }
-                }
-            }
             item(key = "setH") { Section("Course settings") }
             item(key = "settings") { CourseSettings(model, c) }
         }

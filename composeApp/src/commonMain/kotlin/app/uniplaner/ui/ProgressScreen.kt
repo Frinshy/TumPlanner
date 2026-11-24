@@ -3,7 +3,6 @@
 package app.uniplaner.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,13 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
-import app.uniplaner.shared.model.ArtemisProgress
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.DegreeProgress
 import app.uniplaner.shared.model.GradeView
 import app.uniplaner.ui.theme.Dimens
 
-/** ECTS towards the degree, Artemis points per course, and the modules the user entered. */
+/** ECTS towards the degree and the modules the user entered. */
 @Composable
 fun ProgressScreen(
     model: AppModel,
@@ -49,10 +47,8 @@ fun ProgressScreen(
 ) {
     val grades by model.grades.collectAsState()
     val courses by model.courses.collectAsState()
-    val tasks by model.tasks.collectAsState()
     var editing by remember { mutableStateOf<GradeView?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val now = Fmt.now()
     val degree = DegreeProgress.of(grades)
     AppPage(
         "Progress",
@@ -63,22 +59,6 @@ fun ProgressScreen(
     ) { padding ->
         val overview: LazyListScope.() -> Unit = {
             item(key = "degree") { DegreeCard(degree) }
-            item(key = "artemisH") { Section("Artemis this semester") }
-            val withPoints = courses.mapNotNull { c -> ArtemisProgress.of(tasks.filter { it.courseId == c.id }, now)?.let { c to it } }
-            if (withPoints.isEmpty()) item(key = "artemisE") { Empty("No Artemis exercises with points yet.") }
-            group(withPoints, { "artemis-${it.first.id}" }) { (c, p), shapes ->
-                SegmentedListItem(
-                    shapes = shapes,
-                    colors = groupColors(),
-                    leadingContent = { CourseMark(c.id, c.short, size = 40.dp) },
-                    supportingContent = {
-                        Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(p.summary())
-                            if (p.reachable > 0) LinearWavyProgressIndicator(progress = { p.share }, modifier = Modifier.fillMaxWidth())
-                        }
-                    },
-                ) { Text(c.title) }
-            }
         }
         val modules: LazyListScope.() -> Unit = {
             item(key = "modulesH") { Section("Modules", count = grades.size.takeIf { it > 0 }) }

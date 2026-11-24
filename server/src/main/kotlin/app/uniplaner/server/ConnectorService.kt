@@ -1,6 +1,5 @@
 package app.uniplaner.server
 
-import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.Pending
@@ -163,7 +162,6 @@ class ConnectorService(
                 val secret = box.open(sealed, aad(user, source))
                 writeBack(user, connector, secret)
                 val out = connector.sync(secret)
-                out.secret?.takeIf { it != secret }?.let { updateSecret(user, source, it) }
                 out.collections.forEach { (collection, records) ->
                     sync.replaceSource(user, collection, source.name, records, allowEmpty = collection in out.mayBeEmpty)
                 }
@@ -214,38 +212,6 @@ class ConnectorService(
             reauth = error is NeedsReauth,
             cause = error,
         )
-    }
-
-    /** The PDF of an Artemis slides unit, fetched with the user's session. */
-    @Suppress("ThrowsCount")
-    suspend fun artemisUnitFile(
-        user: UUID,
-        unitId: Long,
-    ): ByteArray {
-        val connector = bySource[Source.ARTEMIS] as? ArtemisConnector ?: throw BadRequest("Artemis is not enabled")
-        val sealed = secretOf(user, Source.ARTEMIS) ?: throw SourceUnavailable("Artemis is not connected", reauth = true)
-        val result = runCatching { connector.unitFile(box.open(sealed, aad(user, Source.ARTEMIS)), unitId) }
-        val error = result.exceptionOrNull() ?: return result.getOrThrow()
-        if (error is kotlin.coroutines.cancellation.CancellationException) throw error
-        if (error is NeedsReauth) record(user, connector, error)
-        throw SourceUnavailable(error.message ?: "Artemis did not answer", reauth = error is NeedsReauth, cause = error)
-    }
-
-    /** A renewed credential replaces the old one without touching the connector state. */
-    private fun updateSecret(
-        user: UUID,
-        source: Source,
-        secret: String,
-    ) {
-        val sealed = box.seal(secret, aad(user, source))
-        db.tx { c ->
-            c.prepareStatement("UPDATE app.connector SET secret = ? WHERE user_id = ? AND source = ?").use {
-                it.setBytes(1, sealed)
-                it.setObject(2, user)
-                it.setString(3, source.name)
-                it.executeUpdate()
-            }
-        }
     }
 
     /** Runs every connector whose `next_run_at` has passed, one at a time. */

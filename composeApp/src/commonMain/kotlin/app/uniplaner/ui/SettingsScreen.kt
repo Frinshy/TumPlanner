@@ -284,12 +284,14 @@ private fun ConnectorBody(
                         when {
                             c.source == Source.TUMONLINE -> "Token or calendar URL"
                             c.source.usesCookie -> "Session cookie (jwt)"
+                            c.source == Source.ARTEMIS -> "Calendar URLs, one per course and line"
                             else -> "Calendar URL"
                         },
                     )
                 },
                 supportingText = { Text("This works like a password for your data. It is stored encrypted on your server.") },
-                singleLine = true,
+                singleLine = c.source != Source.ARTEMIS,
+                minLines = if (c.source == Source.ARTEMIS) 3 else 1,
                 modifier = Modifier.fillMaxWidth(),
             )
             Button(
@@ -312,6 +314,7 @@ private fun ConnectorBody(
                         when {
                             editing -> "Cancel"
                             c.source.usesCookie -> "New cookie"
+                            c.source == Source.ARTEMIS -> "Change URLs"
                             else -> "Change URL"
                         },
                     )
@@ -411,14 +414,14 @@ private fun Source.howTo(): String =
                 "or Storage (Firefox), then Cookies, then live.rbg.tum.de, and copy the value of \"jwt\". " +
                 "It lasts 7 days; after that you paste a new one."
         Source.ARTEMIS ->
-            "Log in at https://artemis.tum.de in your browser, with \"Remember me\" or a passkey for a longer session. " +
-                "Open the developer tools (F12), then Application (Chrome) or Storage (Firefox), then Cookies, " +
-                "then artemis.tum.de, and copy the value of \"jwt\". Artemis renews it while UniPlaner uses it."
+            "Artemis: open each course, then Calendar, then Subscribe. Tick Exercises, Exams and Tutorials, then copy the link " +
+                "(https://artemis.tum.de/api/calendar/courses/.../calendar-events-ics?token=...). Paste one link per course, " +
+                "one per line. UniPlaner never logs in to Artemis, so it cannot interfere with online exams."
         else -> ""
     }
 
 /** Sources whose secret is a pasted browser session cookie. */
-private val Source.usesCookie get() = this == Source.TUMLIVE || this == Source.ARTEMIS
+private val Source.usesCookie get() = this == Source.TUMLIVE
 
 private val TUM_ID = Regex("[a-z]{2}[0-9]{2}[a-z]{3}")
 

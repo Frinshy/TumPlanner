@@ -30,7 +30,7 @@ object Collections {
     /** User-only records of finished (or planned) modules: title, ECTS, grade. */
     const val GRADE = "grade"
 
-    /** Lecture units from Artemis: slides, texts, links. */
+    /** Lecture units from the old Artemis session connector; only still named so the server can clear them. */
     const val UNIT = "unit"
     const val CONNECTOR = "connector"
 
@@ -98,44 +98,8 @@ data class TaskSource(
     val courseId: String? = null,
     val courseName: String? = null,
     val url: String? = null,
-    val submitted: Boolean? = null,
-    val score: Double? = null,
-    val maxScore: Double? = null,
-    /** The exercise's points, known before any result (Artemis). */
-    val points: Double? = null,
-    val scoring: Scoring? = null,
     val archived: Boolean = false,
 )
-
-/** How an exercise counts towards the course score (Artemis `includedInOverallScore`). */
-@Serializable
-enum class Scoring { GRADED, BONUS, UNGRADED }
-
-/**
- * One unit of an Artemis lecture. [file]: a PDF the server can fetch for the user (slides); [link]: an outside page.
- * [lectureStart]/[lectureEnd] bound the lecture's week, which lets the player find the slides for a recording.
- */
-@Serializable
-data class UnitSource(
-    val origin: Source,
-    val title: String,
-    val kind: Kind,
-    val lectureId: Long,
-    val unitId: Long,
-    val lectureTitle: String,
-    val lectureStart: Long? = null,
-    val lectureEnd: Long? = null,
-    val release: Long? = null,
-    val courseName: String? = null,
-    val url: String? = null,
-    val file: Boolean = false,
-    val pages: Int? = null,
-    val link: String? = null,
-    val completed: Boolean = false,
-    val archived: Boolean = false,
-) {
-    enum class Kind { SLIDES, TEXT, LINK, VIDEO, OTHER }
-}
 
 /** A recorded lecture (TUM Live). [progress] is the watched fraction, 0 to 1. */
 @Serializable
@@ -206,9 +170,6 @@ object UserFields {
      */
     const val POSITION = "position"
 
-    /** Lecture units: the user's completed mark, forwarded to Artemis like [WATCHED] and then cleared. */
-    const val COMPLETED = "completed"
-
     /** Bookmarks: the recording's record id and the second into it. */
     const val LECTURE = "lecture"
     const val AT_SEC = "atSec"
@@ -262,9 +223,6 @@ data class TaskView(
     val courseName: String?,
     val origin: Source,
     val url: String?,
-    val submitted: Boolean?,
-    val score: Double?,
-    val maxScore: Double?,
     val done: Boolean,
     val priority: Int,
     val notes: String?,
@@ -273,8 +231,6 @@ data class TaskView(
     /** Stamp of [notes]; an edit sends it as its base so the server can spot concurrent edits. */
     val notesStamp: Hlc? = null,
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
-    val points: Double? = null,
-    val scoring: Scoring? = null,
 )
 
 fun SyncRecord.toTaskView(): TaskView? {
@@ -291,18 +247,13 @@ fun SyncRecord.toTaskView(): TaskView? {
         courseName = s?.courseName,
         origin = s?.origin ?: Source.USER,
         url = s?.url,
-        submitted = s?.submitted,
-        score = s?.score,
-        maxScore = s?.maxScore,
-        done = userBool(UserFields.DONE) ?: (s?.submitted == true),
+        done = userBool(UserFields.DONE) ?: false,
         priority = userInt(UserFields.PRIORITY) ?: 0,
         notes = userString(UserFields.NOTES),
         tags = user.tags(),
         estimateMin = userInt(UserFields.ESTIMATE_MIN)?.takeIf { it > 0 },
         notesStamp = notesStamp(),
         noteConflicts = Conflicts.copies(user, UserFields.NOTES),
-        points = s?.points ?: s?.maxScore,
-        scoring = s?.scoring,
     )
 }
 
@@ -398,37 +349,6 @@ fun SyncRecord.toLectureView(): LectureView? {
     if (user.deleted) return null
     val s = sourceAs(LectureSource.serializer())?.takeIf { !it.archived } ?: return null
     return LectureView(id, s, userBool(UserFields.WATCHED) ?: s.watched, s.courseId, userDouble(UserFields.POSITION) ?: s.progress)
-}
-
-data class UnitView(
-    val id: String,
-    val source: UnitSource,
-    val completed: Boolean,
-    val courseId: String? = null,
-)
-
-fun SyncRecord.toUnitView(): UnitView? {
-    if (user.deleted) return null
-    val s = sourceAs(UnitSource.serializer())?.takeIf { !it.archived } ?: return null
-    return UnitView(id, s, userBool(UserFields.COMPLETED) ?: s.completed)
-}
-
-/** The slides whose lecture week covers [at], else the latest released before it. */
-fun List<UnitView>.slidesFor(
-    courseId: String?,
-    at: Long?,
-): List<UnitView> {
-    if (courseId == null || at == null) return emptyList()
-    val slides = filter { it.courseId == courseId && it.source.kind == UnitSource.Kind.SLIDES && it.source.file }
-    val inWeek =
-        slides.filter { u ->
-            u.source.lectureStart.let { it != null && it <= at } &&
-                u.source.lectureEnd.let { it != null && at <= it }
-        }
-    if (inWeek.isNotEmpty()) return inWeek
-    val before = slides.filter { (it.source.lectureStart ?: Long.MAX_VALUE) <= at }
-    val lecture = before.maxByOrNull { it.source.lectureStart ?: 0 }?.source?.lectureId ?: return emptyList()
-    return before.filter { it.source.lectureId == lecture }
 }
 
 data class CourseView(

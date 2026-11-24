@@ -15,15 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Checkbox
@@ -46,8 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,8 +52,6 @@ import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
-import app.uniplaner.shared.model.UnitSource
-import app.uniplaner.shared.model.UnitView
 import app.uniplaner.ui.theme.colors
 
 /*
@@ -87,7 +78,6 @@ fun TaskRow(
             task.due?.let { (if (overdue) "Overdue · " else "") + Fmt.dueText(it) },
             course?.short ?: task.courseName,
             task.origin.takeIf { it != Source.USER }?.label,
-            task.score?.let { s -> task.maxScore?.let { "$s / $it" } ?: "$s" },
             task.estimateMin?.let { "~${Fmt.duration(it)}" },
             "notes".takeIf { !task.notes.isNullOrBlank() },
             "conflict".takeIf { task.noteConflicts.isNotEmpty() },
@@ -434,35 +424,6 @@ fun LectureCarousel(
         )
     }
 }
-
-/** One Artemis lecture unit: completed mark (sent back to Artemis); tap opens the slides, link or Artemis page. */
-@Composable
-fun UnitRow(
-    model: AppModel,
-    u: UnitView,
-    shapes: ListItemShapes,
-) {
-    val uri = LocalUriHandler.current
-    val details = listOfNotNull(u.source.kind.label, u.source.pages?.let { "$it pages" }).joinToString(" · ")
-    SegmentedListItem(
-        onClick = { model.openUnit(u) { uri.openUri(it) } },
-        shapes = shapes,
-        colors = groupColors(),
-        leadingContent = { Checkbox(checked = u.completed, onCheckedChange = { model.setCompleted(u, it) }) },
-        supportingContent = { Text(details) },
-        trailingContent = { Icon(u.source.kind.icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-    ) { Text(u.source.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-}
-
-private val UnitSource.Kind.icon: ImageVector
-    get() =
-        when (this) {
-            UnitSource.Kind.SLIDES -> Icons.Rounded.Description
-            UnitSource.Kind.TEXT -> Icons.AutoMirrored.Rounded.Article
-            UnitSource.Kind.LINK -> Icons.Rounded.Link
-            UnitSource.Kind.VIDEO -> Icons.Rounded.PlayCircle
-            UnitSource.Kind.OTHER -> Icons.AutoMirrored.Rounded.OpenInNew
-        }
 
 private const val SOON = 3 * 60 * 60_000L
 private const val SEC_PER_MIN = 60

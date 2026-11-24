@@ -15,12 +15,10 @@ import kotlin.time.Duration.Companion.hours
 
 /**
  * What one sync produced: for each collection, the full set of records this connector owns, by id.
- * [secret]: the source rotated the credential (a renewed session cookie); store this one from now on.
  * [mayBeEmpty]: collections where an empty result is real (a new semester without recordings yet).
  */
 data class SyncOutput(
     val collections: Map<String, Map<String, JsonObject>>,
-    val secret: String? = null,
     val mayBeEmpty: Set<String> = emptySet(),
 )
 

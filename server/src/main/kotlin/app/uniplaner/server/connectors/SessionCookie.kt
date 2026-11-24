@@ -1,8 +1,5 @@
 package app.uniplaner.server.connectors
 
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpHeaders
-import io.ktor.http.parseServerSetCookieHeader
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -10,7 +7,7 @@ import kotlinx.serialization.json.longOrNull
 import java.util.Base64
 
 /**
- * A pasted `jwt` session cookie (TUM Live, Artemis). The user copies it from the browser after logging in there,
+ * A pasted `jwt` session cookie (TUM Live). The user copies it from the browser after logging in there,
  * so their password and 2FA never touch UniPlaner. Accepts the bare value or `jwt=<value>`.
  */
 object SessionCookie {
@@ -61,16 +58,6 @@ object SessionCookie {
     }
 
     fun header(value: String): String = "$NAME=$value"
-
-    /** A renewed cookie the source sent back, if any. An empty value means the source ended the session. */
-    fun renewed(res: HttpResponse): String? =
-        res.headers
-            .getAll(HttpHeaders.SetCookie)
-            .orEmpty()
-            .map { parseServerSetCookieHeader(it) }
-            .firstOrNull { it.name == NAME }
-            ?.value
-            ?.takeIf { JWT.matches(it) }
 
     private const val MS = 1000L
 }

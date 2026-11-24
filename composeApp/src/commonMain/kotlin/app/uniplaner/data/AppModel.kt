@@ -24,7 +24,6 @@ import app.uniplaner.shared.model.Reminder
 import app.uniplaner.shared.model.Reminders
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
-import app.uniplaner.shared.model.UnitView
 import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
 import app.uniplaner.shared.model.toBookmarkView
@@ -33,7 +32,6 @@ import app.uniplaner.shared.model.toEventView
 import app.uniplaner.shared.model.toGradeView
 import app.uniplaner.shared.model.toLectureView
 import app.uniplaner.shared.model.toTaskView
-import app.uniplaner.shared.model.toUnitView
 import app.uniplaner.shared.sync.Conflicts
 import app.uniplaner.shared.sync.Edit
 import app.uniplaner.shared.sync.Hlc
@@ -60,7 +58,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -168,10 +165,6 @@ class AppModel(
 
     /** Modules the user entered for the ECTS tracker. */
     val grades: StateFlow<List<GradeView>> = _grades.asStateFlow()
-    private val _units = MutableStateFlow(emptyList<UnitView>())
-
-    /** Artemis lecture units (slides, texts, links), by lecture date. */
-    val units: StateFlow<List<UnitView>> = _units.asStateFlow()
     private val _playing = MutableStateFlow<String?>(null)
 
     /** Id of the recording open in the player, if any. */
@@ -407,29 +400,6 @@ class AppModel(
             engine.delete(Collections.GRADE, id)
             afterEdit()
         }
-
-    /** Shows right away; the server passes it on to Artemis on its next run. */
-    fun setCompleted(
-        unit: UnitView,
-        completed: Boolean,
-    ) = edit(unit.id, Edit(set = mapOf(UserFields.COMPLETED to JsonPrimitive(completed))), Collections.UNIT)
-
-    /**
-     * Where to open [unit]: a short-lived server link to the slides PDF (it needs the Artemis session), the unit's
-     * outside link, or else its Artemis page.
-     */
-    suspend fun unitUrl(unit: UnitView): String? =
-        when {
-            unit.source.file -> api.artemisUnitLink(unit.source.unitId).url
-            unit.source.link != null -> unit.source.link
-            else -> unit.source.url
-        }
-
-    /** Opens [unit] through [open] (the UI's URI handler); failures go to the snackbar. */
-    fun openUnit(
-        unit: UnitView,
-        open: (String) -> Unit,
-    ) = launchCatching { unitUrl(unit)?.let { url -> withContext(Dispatchers.Main) { open(url) } } }
 
     fun openPlayer(lecture: LectureView) {
         _playing.value = lecture.id
@@ -687,11 +657,6 @@ class AppModel(
                 }.sortedBy { it.source.start ?: Long.MAX_VALUE }
         _bookmarks.value = store.records(Collections.BOOKMARK).mapNotNull { it.toBookmarkView() }.sortedBy { it.atSec }
         _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
-        _units.value =
-            store
-                .records(Collections.UNIT)
-                .mapNotNull { r -> r.toUnitView()?.let { u -> u.copy(courseId = CourseMatcher.match(refs, null, u.source.courseName)) } }
-                .sortedWith(compareBy({ it.source.lectureStart ?: Long.MAX_VALUE }, { it.source.unitId }))
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
         _connectors.value =
             CONNECTABLE.map { s ->

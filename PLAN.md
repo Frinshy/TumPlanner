@@ -36,7 +36,7 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 | TUMonline | Yes: token web services (`wbservicesbasic.*`) | Server calls the XML API | TUMonline token you confirm in TUMonline | No (until you revoke it) | ✅ Best one |
 | TUMonline (alternative) | Personal iCal feed ("Veröffentlichen") | Server imports the feed | Secret feed URL | No | ✅ Fallback |
 | TUM Live | Yes: GoCast API v2 (JSON) | Server calls the API; clients play video | Session cookie (7 days) | About weekly (spike: does the session renew?) | ✅ Has watch progress built in |
-| Artemis | No public API, but a stable REST API used by the Artemis mobile apps | Server calls the REST API | Session cookie (10 days; with passkey 30 days, renewable up to 180) | Every 10 days; with passkey maybe every 6 months | ✅ Works |
+| Artemis | Official calendar subscription per course (`/api/calendar/courses/{id}/calendar-events-ics?token=…`) | Server reads the iCal feeds | Secret subscription URLs, one per course | No | ⚠️ Deadlines, exams, tutorials only |
 | Moodle | No: the mobile web service is disabled at TUM | Official calendar export | Secret export URL | No | ⚠️ Deadlines only |
 | Obsidian | Plain files | Syncthing copy on the VPS; desktop reads the local vault | Index and text | n/a | ✅ |
 | GoodNotes | No API, but Auto Backup as PDF to WebDAV, Google Drive, Dropbox or OneDrive | Auto Backup to a WebDAV folder on our VPS | PDFs and an index | n/a | ✅ Read-only |
@@ -148,11 +148,11 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 | TUMonline | API token | The app requests the token; you confirm it once in TUMonline |
 | Moodle | Calendar export URL | Paste it once |
 | TUM Live | Session cookie | In-app login window (TUM SSO with 2FA) |
-| Artemis | Session cookie | In-app login window (passkey preferred, or TUM SSO with 2FA) |
+| Artemis | Calendar subscription URLs, one per course | Paste them once |
 | Obsidian, GoodNotes | None (files on our VPS) | One-time Syncthing and WebDAV setup |
 
 - **In-app login window:** Android and desktop open a login window (Android WebView or Custom Tab; desktop embedded browser) and take only the session cookie. The password goes straight to TUM, never through our code.
-  - The web client cannot read another site's cookies. On the web you connect TUM Live and Artemis from the Android or desktop app once; the web app then uses the same server-side session.
+  - The web client cannot read another site's cookies. On the web you connect TUM Live from the Android or desktop app once; the web app then uses the same server-side session.
 - **Storage:** all tokens and cookies are encrypted with AES-GCM before they reach the database. The key lives only in the VPS environment, never in Supabase.
 - **Connector status:** `ok` → `degraded` (errors, back off) → `needs_reauth`. When a session expires you get a notification with a one-tap reconnect. All data stays visible meanwhile.
 - **Data safety:** items that disappear at the source are archived, never deleted. A sync that suddenly returns almost nothing (for example, 0 courses) counts as an error.
@@ -280,7 +280,7 @@ Clients stream directly from TUM Live using signed URLs that the server fetches.
 | | Android | Desktop | Web |
 |---|---|---|---|
 | Offline + local DB | ✅ SQLDelight | ✅ SQLDelight | Later |
-| Connect TUM Live / Artemis | In-app login window | In-app login window | Via Android/desktop |
+| Connect TUM Live | In-app login window | In-app login window | Via Android/desktop |
 | Obsidian | Server index | Local vault + server index | Server index |
 | Notifications | Local + push | OS notifications | Web Notifications |
 
@@ -372,6 +372,11 @@ Done so far:
   the app asks the server for a 10-minute link (`POST /v1/artemis/units/{id}/link` → `GET /v1/files/{token}`, no
   login, token in memory only) and opens it in the system PDF viewer or browser. Courses lists units per lecture;
   the player shows the slides of the lecture week the recording falls in.
+- **No Artemis or Moodle session (2026-11-24):** a second browser session on Artemis or Moodle can look like
+  cheating during online exams, so UniPlaner holds none. Moodle uses its calendar export; Artemis uses one calendar
+  subscription per course. Exercise due dates become tasks, exams and tutorial sessions become events; lectures stay
+  TUMonline's. Dropped with the session: Artemis scores and submitted state, lecture units, slides and the completed
+  write-back. An Artemis cookie stored by an older server version shows as `NEEDS_REAUTH` until the links are pasted.
 - The server cannot run this login itself: TUM login would need the password and 2FA on our side, which TUM
   rules forbid. It stores the sessions encrypted, keeps Artemis' renewed cookie and flags expiry as `NEEDS_REAUTH`.
 

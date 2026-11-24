@@ -3,46 +3,6 @@ package app.uniplaner.shared.model
 import app.uniplaner.shared.sync.SyncRecord
 import kotlin.math.round
 
-/**
- * Artemis points of one course. Only [Scoring.GRADED] exercises count towards [earned] and [reachable]; bonus
- * points are extra. [reachable]: points of exercises that are graded or past their due date, which is what the
- * course score so far is measured against. [open]: points of exercises still to hand in.
- */
-data class ArtemisProgress(
-    val earned: Double,
-    val reachable: Double,
-    val open: Double,
-    val bonus: Double,
-    val graded: Int,
-    val exercises: Int,
-) {
-    /** Percent of [reachable], or null before anything counts. */
-    val percent: Double? get() = if (reachable > 0) round1(earned * PERCENT / reachable) else null
-
-    companion object {
-        /** Summarises [tasks] (any source; only Artemis exercises with points count). */
-        fun of(
-            tasks: List<TaskView>,
-            now: Long,
-        ): ArtemisProgress? {
-            val ex = tasks.filter { it.origin == Source.ARTEMIS && (it.points ?: 0.0) > 0 && it.scoring != Scoring.UNGRADED }
-            if (ex.isEmpty()) return null
-            val (bonus, graded) = ex.partition { it.scoring == Scoring.BONUS }
-            val scored = graded.filter { it.score != null }
-            val past = graded.filter { it.score == null && it.due != null && it.due <= now }
-            val open = graded.filter { it.score == null && (it.due == null || it.due > now) }
-            return ArtemisProgress(
-                earned = round1(scored.sumOf { it.score ?: 0.0 }),
-                reachable = round1((scored + past).sumOf { it.points ?: 0.0 }),
-                open = round1(open.sumOf { it.points ?: 0.0 }),
-                bonus = round1(bonus.sumOf { it.score ?: 0.0 }),
-                graded = scored.size,
-                exercises = ex.size,
-            )
-        }
-    }
-}
-
 /** A module the user entered: done with a [grade], or planned/running without one. */
 data class GradeView(
     val id: String,
@@ -103,7 +63,6 @@ data class DegreeProgress(
 
 private fun round1(x: Double) = round(x * TEN) / TEN
 
-private const val PERCENT = 100.0
 private const val TEN = 10.0
 private const val HUNDRED = 100.0
 private const val PASS_LIMIT = 4.0

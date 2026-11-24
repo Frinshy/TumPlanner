@@ -138,8 +138,6 @@ private fun SourceBasics(task: TaskView) {
     val facts =
         listOfNotNull(
             task.due?.let { "Due ${Fmt.dueText(it)}" },
-            task.submitted?.let { if (it) "submitted" else "not submitted" },
-            task.score?.let { s -> task.maxScore?.let { "$s / $it points" } ?: "$s points" },
         )
     if (facts.isNotEmpty()) InfoLine(Icons.Rounded.AccessTime, facts.joinToString(" · "))
 }

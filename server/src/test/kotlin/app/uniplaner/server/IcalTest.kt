@@ -1,7 +1,9 @@
 package app.uniplaner.server
 
+import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.Ical
 import app.uniplaner.server.connectors.MoodleIcalConnector
+import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.TumOnlineIcalConnector
 import app.uniplaner.server.connectors.checkUrl
 import app.uniplaner.shared.model.Collections
@@ -12,9 +14,11 @@ import app.uniplaner.shared.model.TaskSource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import kotlinx.coroutines.runBlocking
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -89,6 +93,52 @@ class IcalTest {
         assertEquals("Einführung in die Informatik", s.title)
         assertEquals(EventKind.LECTURE, s.kind)
         assertEquals("MI HS 2 · MI HS 1", s.location)
+    }
+
+    @Test
+    fun artemisCalendarGivesDeadlinesExamsAndTutorials() {
+        // Shaped like Artemis' CalendarSubscriptionService output (ls1intum/Artemis develop, 2026-11-24).
+        val ev = { uid: String, summary: String ->
+            "BEGIN:VEVENT\nUID:urn:uuid:$uid\nSUMMARY:$summary\nDTSTART:20261201T225900Z\nDTEND:20261201T225900Z\nEND:VEVENT\n"
+        }
+        val out =
+            ArtemisConnector(http).map(
+                "512",
+                Ical.parse(
+                    ev("1", "pgdp2526 Exercise | Due: W01H01 Hello") +
+                        ev("2", "pgdp2526 Exercise | Release: W01H01 Hello") +
+                        ev("3", "pgdp2526 Aufgabe | Abgabefrist: Quiz 1") +
+                        ev("4", "pgdp2526 Exam | Endterm") +
+                        ev("5", "pgdp2526 Exam | Review Start: Endterm") +
+                        ev("6", "pgdp2526 Tutorial | Tutor group 3") +
+                        ev("7", "pgdp2526 Lecture | Woche 1"),
+                ),
+            )
+        val tasks = out.getValue(Collections.TASK).mapValues { ModelJson.decodeFromJsonElement(TaskSource.serializer(), it.value) }
+        assertEquals(setOf("artemis:urn:uuid:1", "artemis:urn:uuid:3"), tasks.keys)
+        val hello = tasks.getValue("artemis:urn:uuid:1")
+        assertEquals("W01H01 Hello", hello.title)
+        assertEquals("pgdp2526", hello.courseName)
+        assertEquals("https://artemis.tum.de/courses/512/exercises", hello.url)
+        assertEquals("Quiz 1", tasks.getValue("artemis:urn:uuid:3").title)
+        val events = out.getValue(Collections.EVENT).mapValues { ModelJson.decodeFromJsonElement(EventSource.serializer(), it.value) }
+        assertEquals(setOf("artemis:urn:uuid:4", "artemis:urn:uuid:6"), events.keys, "lectures come from TUMonline")
+        assertEquals(EventKind.EXAM, events.getValue("artemis:urn:uuid:4").kind)
+        assertEquals(EventKind.TUTORIAL, events.getValue("artemis:urn:uuid:6").kind)
+    }
+
+    @Test
+    fun artemisAcceptsOnlyCourseCalendarLinks() {
+        val ar = ArtemisConnector(http)
+        val a = "https://artemis.tum.de/api/calendar/courses/512/calendar-events-ics?token=abc&filterOptions=EXERCISES&language=ENGLISH"
+        val b = "https://artemis.tum.de/api/calendar/courses/7/calendar-events-ics?token=abc"
+        assertNull(ar.validate("$a\n\n $b "))
+        assertEquals("$a\n$b", ar.normalize(" $a\n$b\n$a"))
+        assertNotNull(ar.validate("https://artemis.tum.de/api/calendar/courses/x/calendar-events-ics?token=abc"))
+        assertNotNull(ar.validate("https://evil.com/api/calendar/courses/7/calendar-events-ics"))
+        assertNotNull(ar.validate(""))
+        // A session cookie stored by an older version asks for the links instead of being used.
+        assertFailsWith<NeedsReauth> { runBlocking { ar.sync("aGVhZGVy.cGF5bG9hZA.c2ln") } }
     }
 
     @Test

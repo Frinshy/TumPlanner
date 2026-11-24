@@ -1,6 +1,5 @@
 package app.uniplaner.server
 
-import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.SessionCookie
 import app.uniplaner.server.connectors.TumLiveConnector
@@ -10,10 +9,7 @@ import app.uniplaner.shared.api.WatchView
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.LectureSource
 import app.uniplaner.shared.model.ModelJson
-import app.uniplaner.shared.model.Scoring
 import app.uniplaner.shared.model.Source
-import app.uniplaner.shared.model.TaskSource
-import app.uniplaner.shared.model.UnitSource
 import app.uniplaner.shared.model.encodeSource
 import app.uniplaner.shared.sync.Hlc
 import app.uniplaner.shared.sync.RecordState
@@ -40,7 +36,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** TUM Live and Artemis against responses shaped like their DTOs (GoCast `dev`, Artemis `10.7`). */
+/** TUM Live against responses shaped like its DTOs (GoCast `dev`). */
 class SessionConnectorsTest {
     private val now = 1_764_000_000_000L
 
@@ -195,147 +191,7 @@ class SessionConnectorsTest {
             assertTrue(w.expiresAt > now)
         }
 
-    @Test
-    fun artemisMapsExercisesAndKeepsTheRenewedCookie() =
-        runBlocking {
-            val c = cookie()
-            val renewed = cookie(now + 7 * 86_400_000L)
-            val ar =
-                ArtemisConnector(
-                    client { req ->
-                        assertEquals("jwt=$c", req.headers[HttpHeaders.Cookie])
-                        assertNull(req.headers[HttpHeaders.Authorization], "Artemis rejects cookie and bearer together")
-                        when (req.url.encodedPath) {
-                            "/api/course/courses/for-dashboard" ->
-                                json(
-                                    DASHBOARD,
-                                    extra =
-                                        listOf(
-                                            HttpHeaders.SetCookie to "jwt=$renewed; Path=/; HttpOnly; Secure; SameSite=Lax",
-                                        ),
-                                )
-                            "/api/lecture/courses/512/lectures-for-overview" -> json(LECTURES)
-                            "/api/lecture/lectures/2180/details" -> json(LECTURE_DETAILS)
-                            else -> error("unexpected ${req.url}")
-                        }
-                    },
-                    now = { now },
-                )
-            val out = ar.sync(c)
-            assertEquals(renewed, out.secret)
-            val tasks =
-                out.collections
-                    .getValue(Collections.TASK)
-                    .mapValues { ModelJson.decodeFromJsonElement(TaskSource.serializer(), it.value) }
-            assertEquals(setOf("artemis:9001", "artemis:9002"), tasks.keys, "unreleased exercise 9003 is left out")
-            val hello = tasks.getValue("artemis:9001")
-            assertEquals(true, hello.submitted)
-            assertEquals(8.0, hello.score, "80 % of 10 points")
-            assertEquals(10.0, hello.maxScore)
-            assertEquals(Scoring.GRADED, hello.scoring)
-            assertEquals(ArtemisConnector.time("2025-11-02T22:59:00Z"), hello.due)
-            assertEquals("https://artemis.tum.de/courses/512/exercises/9001", hello.url)
-            assertEquals("Praktikum: Grundlagen der Programmierung", hello.courseName)
-            val quiz = tasks.getValue("artemis:9002")
-            assertEquals(false, quiz.submitted)
-            assertNull(quiz.score)
-            assertEquals(5.0, quiz.points, "points are known before any result")
-            assertEquals(Scoring.BONUS, quiz.scoring)
-        }
-
-    @Test
-    fun artemisListsLectureUnits() =
-        runBlocking {
-            val ar =
-                ArtemisConnector(
-                    client { req ->
-                        when (req.url.encodedPath) {
-                            "/api/course/courses/for-dashboard" -> json(DASHBOARD)
-                            "/api/lecture/courses/512/lectures-for-overview" -> json(LECTURES)
-                            "/api/lecture/lectures/2180/details" -> json(LECTURE_DETAILS)
-                            else -> error("unexpected ${req.url}")
-                        }
-                    },
-                    now = { now },
-                )
-            val out = ar.sync(cookie())
-            val units =
-                out.collections
-                    .getValue(Collections.UNIT)
-                    .mapValues { ModelJson.decodeFromJsonElement(UnitSource.serializer(), it.value) }
-            assertEquals(
-                setOf("artemis-unit:10280", "artemis-unit:10281"),
-                units.keys,
-                "exercise units are tasks already; unreleased units and the far-off lecture 2300 are left out",
-            )
-            val slides = units.getValue("artemis-unit:10280")
-            assertEquals(UnitSource.Kind.SLIDES, slides.kind)
-            assertTrue(slides.file)
-            assertEquals(3, slides.pages)
-            assertEquals("Woche 1 - Setup und Organisatorisches", slides.lectureTitle)
-            assertEquals(ArtemisConnector.time("2025-10-19T06:00:00Z"), slides.lectureStart)
-            assertEquals("https://artemis.tum.de/courses/512/lectures/2180", slides.url)
-            assertTrue(slides.completed)
-            val link = units.getValue("artemis-unit:10281")
-            assertEquals(UnitSource.Kind.LINK, link.kind)
-            assertEquals("https://example.org/notes", link.link)
-            assertEquals(setOf(Collections.UNIT), out.mayBeEmpty)
-        }
-
-    @Test
-    fun artemisSendsCompletionBackAndFetchesStudentSlides(): Unit =
-        runBlocking {
-            val ar =
-                ArtemisConnector(
-                    client { req ->
-                        if (req.method == HttpMethod.Post) respond("", HttpStatusCode.OK) else respond("%PDF-1.7", HttpStatusCode.OK)
-                    },
-                    now = { now },
-                )
-            val unit = UnitSource(Source.ARTEMIS, "Woche01", UnitSource.Kind.SLIDES, 2180, 10280, "Woche 1", file = true)
-            val record =
-                SyncRecord(
-                    Collections.UNIT,
-                    "artemis-unit:10280",
-                    encodeSource(UnitSource.serializer(), unit),
-                    RecordState(mapOf("completed" to Reg(JsonPrimitive(true), Hlc(1, 0, "n")))),
-                )
-            assertEquals(setOf("artemis-unit:10280"), ar.writeBack(cookie(), listOf(record)))
-            val post = requests.single()
-            assertEquals("/api/lecture/lectures/2180/lecture-units/10280/completion", post.url.encodedPath)
-            assertEquals("true", post.url.parameters["completed"])
-            assertEquals("%PDF-1.7", String(ar.unitFile(cookie(), 10280)))
-            assertEquals("/api/core/files/attachments/attachment-video-units/10280/student/slides.pdf", requests.last().url.encodedPath)
-        }
-
-    @Test
-    fun artemisExpiredSessionNeedsReauth(): Unit =
-        runBlocking {
-            val ar = ArtemisConnector(client { respond("", HttpStatusCode.Unauthorized) }, now = { now })
-            assertFailsWith<NeedsReauth> { ar.sync(cookie()) }
-        }
-
     private companion object {
-        // Shaped like the live answers (Artemis 10.7, 2026-11-23), moved to 2025 to fit the test clock.
-        val LECTURES =
-            """
-            [{"id":2180,"title":"Woche 1 - Setup und Organisatorisches","startDate":"2025-10-19T06:00:00Z",
-              "endDate":"2025-10-25T23:59:00Z","isTutorialLecture":false},
-             {"id":2300,"title":"Woche 12","startDate":"2026-01-19T06:00:00Z","isTutorialLecture":false}]
-            """.trimIndent()
-        val LECTURE_DETAILS =
-            """
-            {"id":2180,"title":"Woche 1 - Setup und Organisatorisches","startDate":"2025-10-19T06:00:00Z",
-             "endDate":"2025-10-25T23:59:00Z","isTutorialLecture":false,"course":{"id":512},
-             "lectureUnits":[
-               {"id":10280,"name":"Woche01","releaseDate":"2025-10-19T06:00:00Z","completed":true,"visibleToStudents":true,
-                "attachment":{"id":5959,"name":"Woche01","link":"attachments/attachment-video-units/10280/Woche01.pdf",
-                              "attachmentType":"FILE","displayPageNumbers":[1,2,3]},"type":"attachment"},
-               {"id":10281,"name":"Notes","releaseDate":"2025-10-19T06:00:00Z","type":"online","source":"https://example.org/notes"},
-               {"id":10282,"name":"Hello","type":"exercise"},
-               {"id":10283,"name":"Later","releaseDate":"2026-02-01T00:00:00Z","type":"text"}]}
-            """.trimIndent()
-
         // Shaped like the live answer (GoCast v1.17.4, 2026-11-23), signature replaced.
         val WATCH =
             """
@@ -375,21 +231,6 @@ class SessionConnectorsTest {
              "streams":[$STREAM,
               {"id":56790,"name":"","start":"0001-01-01T00:00:00Z","end":"0001-01-01T00:00:00Z","recording":true,"liveNow":false,"duration":0},
               {"id":56791,"name":"VL 5","start":"2026-12-01T09:15:00Z","recording":false,"isPlanned":true}]}}
-            """.trimIndent()
-
-        val DASHBOARD =
-            """
-            {"courses":[{"course":{"id":512,"title":"Praktikum: Grundlagen der Programmierung","shortName":"pgdp2526","semester":"WS25/26",
-              "exercises":[
-               {"type":"programming","id":9001,"title":"W01H01 Hello","maxPoints":10.0,"releaseDate":"2025-10-20T10:00:00Z",
-                "dueDate":"2025-11-02T22:59:00Z","studentParticipations":[{"id":77001,"type":"programming","hasSubmitted":true,
-                "submissions":[{"id":880001,"submitted":true,"results":[
-                  {"id":990000,"completionDate":"2025-10-30T18:01:30Z","score":40.0,"rated":true},
-                  {"id":990001,"completionDate":"2025-11-01T18:01:30+00:00","score":80.0,"rated":true}]}]}]},
-               {"type":"quiz","id":9002,"title":"Quiz 1","maxPoints":5.0,"includedInOverallScore":"INCLUDED_AS_BONUS","releaseDate":"2025-10-22T08:00:00Z"},
-               {"type":"text","id":9003,"title":"Later","releaseDate":"2099-01-01T00:00:00Z"}],
-              "lectures":[{"id":301,"title":"Lecture 1"}]},
-             "totalScores":{"maxPoints":15.0},"participationResults":[{"score":80.0,"rated":true,"participationId":77001}]}]}
             """.trimIndent()
     }
 }

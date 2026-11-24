@@ -2,7 +2,6 @@ package app.uniplaner.shared.client
 
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
-import app.uniplaner.shared.api.FileLink
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
 import app.uniplaner.shared.api.TumOnlineTokenRequest
@@ -77,10 +76,6 @@ class ServerApi(
         slug: String,
         streamId: Long,
     ): Watch = call(HttpMethod.Get, Paths.tumLiveWatch(slug, streamId), Watch.serializer())
-
-    /** Absolute URL, ready to open. */
-    suspend fun artemisUnitLink(unitId: Long): FileLink =
-        call(HttpMethod.Post, Paths.artemisUnitLink(unitId), FileLink.serializer()).let { it.copy(url = base + it.url) }
 
     private fun connector(source: Source) = "${Paths.CONNECTORS}/${source.name.lowercase()}"
 

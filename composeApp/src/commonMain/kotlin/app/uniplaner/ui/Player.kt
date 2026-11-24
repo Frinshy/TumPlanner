@@ -78,7 +78,6 @@ import app.uniplaner.data.AppModel
 import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.model.BookmarkView
 import app.uniplaner.shared.model.LectureView
-import app.uniplaner.shared.model.slidesFor
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -398,18 +397,6 @@ private fun PlayerBody(
                     }
                 }
                 val extras: @Composable ColumnScope.() -> Unit = {
-                    val units by model.units.collectAsState()
-                    val slides = units.slidesFor(lecture.courseId, lecture.source.start)
-                    if (slides.isNotEmpty()) {
-                        Text(
-                            "Slides for this lecture",
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                            slides.forEachIndexed { i, u -> UnitRow(model, u, ListItemDefaults.segmentedShapes(i, slides.size)) }
-                        }
-                    }
                     if (w.chapters.isNotEmpty()) {
                         Text("Chapters", style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.padding(top = 8.dp))
                         val current = w.chapters.lastOrNull { it.startSec <= position }
