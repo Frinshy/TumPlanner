@@ -47,6 +47,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -209,15 +210,20 @@ class AppModel(
     suspend fun signIn(
         email: String,
         password: String,
-    ) {
-        claim(auth.signIn(email, password))
-    }
+    ) = inModel { claim(auth.signIn(email, password)) }
 
     /** Returns false when Supabase wants the email confirmed first. */
     suspend fun signUp(
         email: String,
         password: String,
-    ): Boolean = auth.signUp(email, password)?.also { claim(it) } != null
+    ): Boolean = inModel { auth.signUp(email, password)?.also { claim(it) } != null }
+
+    /**
+     * Runs [block] in the model's scope. Signing in swaps the sign-in screen for the main one, which cancels the
+     * screen's coroutines; the work after the session appears (clearing another account's data, the first sync)
+     * must not die with it.
+     */
+    private suspend fun <T> inModel(block: suspend () -> T): T = scope.async { block() }.await()
 
     /**
      * Switches to another server after checking that its `/health` answers. Blank means the build-time default.
