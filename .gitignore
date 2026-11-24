@@ -39,4 +39,4 @@ fixtures-raw/
 graphify-out/
 
 # Deploy build output
-deploy/web/
+deploy/web/site/

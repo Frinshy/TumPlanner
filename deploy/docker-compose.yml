@@ -1,12 +1,14 @@
-# Production stack, served on the LAN at http://192.168.151.200. The database is Supabase Postgres.
-# deploy/deploy.sh builds the server and web app into this folder and runs compose here.
-# Secrets live in deploy/.env next to this file (gitignored; see deploy/.env.example).
+# Production stack. On a server, this file plus .env next to it is all you need: `docker compose up -d`.
+# It serves plain HTTP on one port (LISTEN) for a reverse proxy in front, which does TLS.
+# The images are built by CI on every push to main. Every setting is read from .env (see .env.example).
+# Update: docker compose pull && docker compose up -d
+# To build the images from this checkout instead, run deploy/build.sh.
 # Not "uniplaner": that is the dev Postgres project (root docker-compose.yml), and --remove-orphans would delete it.
 name: uniplaner-prod
 
 services:
   server:
-    build: ./server
+    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/uniplanner}-server:${UNIPLANER_VERSION:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -22,17 +24,12 @@ services:
       retries: 3
 
   caddy:
-    image: caddy:2-alpine
+    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/uniplanner}-web:${UNIPLANER_VERSION:-latest}
     restart: unless-stopped
     depends_on: [server]
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL in .env}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?set SUPABASE_PUBLISHABLE_KEY in .env}
+      APP_API_URL: ${APP_API_URL:-}
     ports:
-      - "${HTTP_PORT:-80}:80"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./web:/srv/web:ro
-      - caddy_data:/data
-      - caddy_config:/config
-
-volumes:
-  caddy_data:
-  caddy_config:
+      - "${LISTEN:-127.0.0.1:20080}:80"

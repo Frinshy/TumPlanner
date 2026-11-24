@@ -1,0 +1,8 @@
+# Builds the images from this checkout instead of pulling them. Used by deploy/build.sh.
+services:
+  server:
+    image: uniplaner-server:local
+    build: ./server
+  caddy:
+    image: uniplaner-web:local
+    build: ./web

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.authMessage
+import app.uniplaner.shared.client.ServerAddress
 import kotlinx.coroutines.launch
 
 /** Supabase email and password. Google sign-in comes once the OAuth client IDs exist. */
@@ -179,7 +181,10 @@ fun SignInScreen(model: AppModel) {
     }
 }
 
-/** Which UniPlaner server to use. Shows the current one; editing checks the new address before switching. */
+/**
+ * Which UniPlaner server to use. Shows the current one; editing checks the new address before switching.
+ * Address and port are separate fields; an empty address keeps the default server's.
+ */
 @Composable
 private fun ServerChooser(
     model: AppModel,
@@ -187,10 +192,12 @@ private fun ServerChooser(
 ) {
     val server by model.server.collectAsState()
     var editing by remember { mutableStateOf(false) }
-    var url by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val default = remember(model.defaultServer) { runCatching { ServerAddress.of(model.defaultServer) }.getOrNull() }
 
     fun apply() {
         if (checking) return
@@ -198,6 +205,11 @@ private fun ServerChooser(
         error = null
         scope.launch {
             try {
+                val url =
+                    when {
+                        address.isBlank() && port.isBlank() -> ""
+                        else -> ServerAddress(address.ifBlank { default?.address ?: model.defaultServer }, port).toUrl()
+                    }
                 model.setServer(url)
                 editing = false
             } catch (e: IllegalArgumentException) {
@@ -211,7 +223,9 @@ private fun ServerChooser(
     if (!editing) {
         TextButton(
             onClick = {
-                url = server
+                val current = runCatching { ServerAddress.of(server) }.getOrNull()
+                address = current?.address ?: server
+                port = current?.port.orEmpty()
                 error = null
                 editing = true
             },
@@ -220,18 +234,36 @@ private fun ServerChooser(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("Server address") },
-            placeholder = { Text(model.defaultServer) },
-            supportingText = { Text(error ?: "Leave empty for the default server.") },
-            isError = error != null,
-            singleLine = true,
-            enabled = !checking,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { apply() }),
-            modifier = Modifier.fillMaxWidth(),
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                label = { Text("Server address") },
+                placeholder = { Text(default?.address ?: model.defaultServer) },
+                isError = error != null,
+                singleLine = true,
+                enabled = !checking,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = port,
+                onValueChange = { v -> port = v.filter { it.isDigit() }.take(PORT_DIGITS) },
+                label = { Text("Port") },
+                placeholder = { Text(default?.port.orEmpty()) },
+                isError = error != null,
+                singleLine = true,
+                enabled = !checking,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { apply() }),
+                modifier = Modifier.width(PORT_FIELD_WIDTH.dp),
+            )
+        }
+        Text(
+            error ?: "Leave both empty for the default server. Empty port: 80 for http, 443 for https.",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = { editing = false }, enabled = !checking) { Text("Cancel") }
@@ -245,6 +277,9 @@ private fun ServerChooser(
         }
     }
 }
+
+private const val PORT_DIGITS = 5
+private const val PORT_FIELD_WIDTH = 112
 
 /** The app's mark and what it does. */
 @Composable

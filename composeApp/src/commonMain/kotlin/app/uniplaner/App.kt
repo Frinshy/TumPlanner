@@ -31,11 +31,17 @@ import app.uniplaner.ui.SignInScreen
 import app.uniplaner.ui.WindowClass
 import app.uniplaner.ui.theme.AppTheme
 
-/** Builds the app model with the build-time [AppConfig] (the server can be changed in the app). Each platform supplies its own storage. */
+/**
+ * Builds the app model with the build-time [AppConfig] (the server can be changed in the app). Each platform supplies its
+ * own storage. The web app passes the values its host serves at runtime (`config.js`) instead.
+ */
 fun createModel(
     blobs: BlobStore,
     notifier: Notifier = NoNotifier,
-): AppModel = AppModel(blobs, AppConfig.SUPABASE_URL, AppConfig.SUPABASE_PUBLISHABLE_KEY, AppConfig.API_URL, notifier)
+    supabaseUrl: String = AppConfig.SUPABASE_URL,
+    supabasePublishableKey: String = AppConfig.SUPABASE_PUBLISHABLE_KEY,
+    server: String = AppConfig.API_URL,
+): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

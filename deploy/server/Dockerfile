@@ -1,4 +1,4 @@
-# The distribution is built on the dev machine or CI (./gradlew :server:installDist) and copied to deploy/server/dist by deploy.sh.
+# dist/ is the server distribution (./gradlew :server:installDist), copied in by CI or deploy/build.sh.
 FROM eclipse-temurin:21-jre-alpine
 RUN adduser -D -H -u 10001 app
 COPY dist/ /opt/server/

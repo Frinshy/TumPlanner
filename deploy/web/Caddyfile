@@ -1,0 +1,35 @@
+# Plain HTTP on port 80 inside the container, for any host name. TLS is the job of the reverse proxy in front
+# (deploy/README.md); docker-compose.yml publishes this one port as LISTEN.
+:80 {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	@api path /v1/* /health
+	handle @api {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy server:8080
+	}
+
+	# Web app settings, filled from this container's environment on every request (config.js is a template).
+	handle /config.js {
+		root * /srv/runtime
+		header Cache-Control no-store
+		templates {
+			mime text/javascript application/javascript
+		}
+		file_server
+	}
+
+	# Web app (Compose wasm build).
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
