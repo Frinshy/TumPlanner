@@ -2,6 +2,9 @@ package app.uniplaner
 
 import android.Manifest
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,7 +17,22 @@ import app.uniplaner.shared.client.FileBlobStore
 /** Holds the one [AppModel] so it survives activity recreation (rotation, dark mode). */
 class UniPlanerApp : Application() {
     val notifier by lazy { AndroidNotifier(this) }
-    val model: AppModel by lazy { createModel(FileBlobStore(filesDir.toPath().resolve("uniplaner")), notifier) }
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    val model: AppModel by lazy {
+        createModel(FileBlobStore(filesDir.toPath().resolve("uniplaner")), notifier, isOnline = ::online).also { m ->
+            // Sync as soon as a network comes up again.
+            connectivity.registerDefaultNetworkCallback(
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = m.wake()
+                },
+            )
+        }
+    }
+
+    private fun online(): Boolean =
+        connectivity.activeNetwork
+            ?.let { connectivity.getNetworkCapabilities(it) }
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 }
 
 class MainActivity : ComponentActivity() {
@@ -29,5 +47,11 @@ class MainActivity : ComponentActivity() {
             app.notifier.askPermission = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
         setContent { App(app.model) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Back in the foreground: catch up with what changed meanwhile.
+        (application as UniPlanerApp).model.wake()
     }
 }

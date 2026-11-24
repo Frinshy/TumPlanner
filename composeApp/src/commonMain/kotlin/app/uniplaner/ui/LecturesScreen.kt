@@ -121,8 +121,8 @@ fun LecturesScreen(model: AppModel) {
         "Lectures",
         subtitle = subtitle,
         maxWidth = if (LocalWindowClass.current.twoPane) null else Dimens.readable,
-        onRefresh = model::requestSync,
-        refreshing = sync.running,
+        onRefresh = model::syncNow,
+        refreshing = sync.manual,
         actions = {
             val sort = if (oldestFirst) "Oldest first" else "Newest first"
             Tip("$sort (click to switch)") {

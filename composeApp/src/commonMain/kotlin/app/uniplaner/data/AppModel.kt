@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,16 +63,38 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
+/** How the last sync went, as far as the user cares. */
+enum class Connection {
+    /** Last sync worked (or none has run yet). */
+    OK,
+
+    /** The device has no network. */
+    NO_INTERNET,
+
+    /** The network is there (or unknown), but the server did not answer. */
+    UNREACHABLE,
+
+    /** The server answered with an error. */
+    SERVER_ERROR,
+}
+
 data class SyncStatus(
+    /** A sync is talking to the server right now (also the automatic ones). */
     val running: Boolean = false,
+    /** The user asked for this sync (pull to refresh, the sync button) and it has not finished yet. */
+    val manual: Boolean = false,
     val pending: Int = 0,
     val lastSuccess: Long? = null,
+    val connection: Connection = Connection.OK,
     val error: String? = null,
-)
+) {
+    val offline: Boolean get() = connection != Connection.OK
+}
 
 /** An own event being created or edited. Times are epoch ms. */
 data class EventDraft(
@@ -103,6 +126,8 @@ class AppModel(
     /** Build-time server ([AppConfig.API_URL]); used until the user picks another one on the sign-in screen. */
     val defaultServer: String,
     val notifier: Notifier = NoNotifier,
+    /** Whether the device has a network: true, false, or null when the platform cannot tell. */
+    private val isOnline: () -> Boolean? = { null },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
@@ -155,6 +180,11 @@ class AppModel(
     val connectors: StateFlow<List<ConnectorStatus>> = _connectors.asStateFlow()
     private val _sync = MutableStateFlow(SyncStatus())
     val sync: StateFlow<SyncStatus> = _sync.asStateFlow()
+
+    /** Counts the user's sync requests, so a sync that was already running does not end their spinner. */
+    @Volatile private var manualSeq = 0
+
+    @Volatile private var lastAttempt = 0L
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** One-off messages for a snackbar. */
@@ -170,6 +200,8 @@ class AppModel(
             auth.load()?.let { if (blobs.read(OWNER) != it.userId) claim(it) }
             refresh()
             _ready.value = true
+            // Catch up right after start, not only when the first period runs out.
+            requestSync()
             syncLoop()
         }
     }
@@ -213,6 +245,7 @@ class AppModel(
             watchCache.clear()
             store.clear()
             blobs.write(OWNER, s.userId)
+            _sync.value = SyncStatus()
             refresh()
         }
         requestSync()
@@ -226,11 +259,29 @@ class AppModel(
             forgetNotified()
             // Unsent edits are lost here; the next account must not see this one's data.
             store.clear()
+            _sync.value = SyncStatus()
             refresh()
         }
 
+    /** Background sync, e.g. after an edit. Batched with other quick requests; shows no spinner. */
     fun requestSync() {
         kick.trySend(Unit)
+    }
+
+    /** The user asked to sync (pull to refresh, the sync button, Ctrl+R): runs right away and shows progress. */
+    fun syncNow() {
+        if (session.value == null) return
+        manualSeq++
+        _sync.update { it.copy(manual = true) }
+        kick.trySend(Unit)
+    }
+
+    /**
+     * The app came to the front or the network came back. Syncs unless the last attempt was moments ago,
+     * so switching windows back and forth does not hammer the server.
+     */
+    fun wake() {
+        if (_sync.value.offline || now() - lastAttempt > WAKE_AFTER_MS) requestSync()
     }
 
     fun setDone(
@@ -553,30 +604,58 @@ class AppModel(
     }
 
     private suspend fun syncLoop() {
+        var failures = 0
         while (true) {
-            // Wake on demand, else every few minutes. A small delay batches quick successive edits.
-            withTimeoutOrNull(PERIOD_MS) { kick.receive() }
-            delay(DEBOUNCE_MS)
-            if (auth.session.value != null) syncOnce()
+            // Wake on demand, else on a timer: every couple of minutes while all is well, and sooner (backing
+            // off) while the server cannot be reached, so the app catches up on its own once it is back.
+            val wait = if (failures == 0) PERIOD_MS else (RETRY_MS shl (failures - 1).coerceAtMost(RETRY_STEPS)).coerceAtMost(PERIOD_MS)
+            withTimeoutOrNull(wait) { kick.receive() }
+            // A small delay batches quick successive edits; the user asking waits for nothing.
+            if (!_sync.value.manual) delay(DEBOUNCE_MS)
+            if (auth.session.value == null) {
+                _sync.update { it.copy(manual = false) }
+                continue
+            }
+            failures = if (syncOnce()) 0 else failures + 1
         }
     }
 
-    private suspend fun syncOnce() {
-        _sync.value = _sync.value.copy(running = true)
+    /** One push and pull. Returns whether it reached the server. */
+    private suspend fun syncOnce(): Boolean {
+        val asked = manualSeq
+        lastAttempt = now()
+        _sync.update { it.copy(running = true) }
         val res = engine.sync()
-        val error =
-            when (res) {
-                is SyncResult.Ok -> null
-                is SyncResult.Failed -> if (res.error is SignedOut) "Signed out, please sign in again" else "Offline or server unreachable"
+        val failure = (res as? SyncResult.Failed)?.error
+        val connection =
+            when {
+                failure == null -> Connection.OK
+                failure is ApiError -> Connection.SERVER_ERROR
+                isOnline() == false -> Connection.NO_INTERNET
+                else -> Connection.UNREACHABLE
             }
-        _sync.value =
-            SyncStatus(
+        val error =
+            when {
+                failure == null -> null
+                failure is SignedOut -> "Signed out, please sign in again"
+                failure is ApiError -> "Server error (${failure.message}). Changes are kept on this device."
+                connection == Connection.NO_INTERNET -> "No internet connection. Changes are kept on this device."
+                else -> "Can't reach the server. Changes are kept on this device."
+            }
+        val pending = store.pendingCount()
+        _sync.update {
+            it.copy(
                 running = false,
-                pending = store.pendingCount(),
-                lastSuccess = if (error == null) now() else _sync.value.lastSuccess,
+                // A request that came in while this sync ran gets its own run; keep its spinner until then.
+                manual = it.manual && manualSeq > asked,
+                pending = pending,
+                lastSuccess = if (failure == null) now() else it.lastSuccess,
+                connection = connection,
                 error = error,
             )
+        }
         refresh()
+        return failure == null
     }
 
     private suspend fun refresh() {
@@ -613,7 +692,8 @@ class AppModel(
                 known[s]?.let { ConnectorStatus(s, it.state, it.lastSuccess, it.lastError) }
                     ?: ConnectorStatus(s, ConnectorState.NOT_CONNECTED, null, null)
             }
-        _sync.value = _sync.value.copy(pending = store.pendingCount())
+        val pending = store.pendingCount()
+        _sync.update { it.copy(pending = pending) }
         notifyChanges()
     }
 
@@ -731,7 +811,12 @@ class AppModel(
 
     private companion object {
         const val TIMEOUT_MS = 30_000L
-        const val PERIOD_MS = 5 * 60_000L
+        const val PERIOD_MS = 2 * 60_000L
+
+        /** First retry after a failed sync; doubles up to [RETRY_STEPS] times, capped at [PERIOD_MS]. */
+        const val RETRY_MS = 5_000L
+        const val RETRY_STEPS = 4
+        const val WAKE_AFTER_MS = 30_000L
         const val DEBOUNCE_MS = 800L
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"

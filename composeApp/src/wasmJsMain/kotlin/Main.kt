@@ -7,6 +7,8 @@ import app.uniplaner.AppConfig
 import app.uniplaner.createModel
 import app.uniplaner.shared.client.LocalStorageBlobStore
 import app.uniplaner.webNotifier
+import kotlinx.browser.document
+import kotlinx.browser.window
 
 /**
  * Settings from `config.js` (window.UNIPLANER_CONFIG), which the deploy stack fills from its `.env` at runtime. Missing
@@ -28,11 +30,19 @@ fun main() {
             supabaseUrl = setting("supabaseUrl") ?: AppConfig.SUPABASE_URL,
             supabasePublishableKey = setting("supabasePublishableKey") ?: AppConfig.SUPABASE_PUBLISHABLE_KEY,
             server = server,
+            isOnline = { navigatorOnline() },
         )
+    // Sync as soon as the network is back or the tab is looked at again.
+    window.addEventListener("online", { model.wake() })
+    document.addEventListener("visibilitychange", { if (pageVisible()) model.wake() })
     ComposeViewport { App(model) }
 }
 
 private fun runtimeSetting(key: String): String? =
     js("{ var c = window.UNIPLANER_CONFIG; var v = c ? c[key] : undefined; return typeof v === 'string' ? v : null; }")
+
+private fun navigatorOnline(): Boolean = js("navigator.onLine")
+
+private fun pageVisible(): Boolean = js("document.visibilityState === 'visible'")
 
 private fun pageOrigin(): String = js("window.location.origin")

@@ -163,7 +163,9 @@ jobs:
       - name: Publish
         run: |
           short_sha="${GITHUB_SHA::7}"
-          gh release create "dev-${APP_BUILD}" dist/* \
+          # Artifacts keep subfolders (dist/deb, dist/msi, dist/dmg), so pass every file, not the top level.
+          mapfile -t files < <(find dist -type f)
+          gh release create "dev-${APP_BUILD}" "${files[@]}" \
             --target "$GITHUB_SHA" \
             --prerelease \
             --title "Dev build ${APP_BUILD} (${short_sha})" \

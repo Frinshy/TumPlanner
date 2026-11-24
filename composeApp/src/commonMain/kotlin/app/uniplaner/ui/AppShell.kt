@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Badge
@@ -116,7 +117,7 @@ fun MainScreen(model: AppModel) {
         when {
             d != null -> nav.select(d)
             e.key == Key.N && fab != null -> fab.onClick()
-            e.key == Key.R -> model.requestSync()
+            e.key == Key.R -> model.syncNow()
             e.key == Key.Comma -> nav.open(Navigator.SETTINGS)
             else -> return@Register false
         }
@@ -246,10 +247,21 @@ fun RowScope.CommonActions(model: AppModel) {
     val connectors by model.connectors.collectAsState()
     val session by model.session.collectAsState()
     val nav = LocalNavigator.current
-    if (sync.running) {
-        LoadingIndicator(Modifier.size(48.dp).padding(8.dp).semantics { contentDescription = "Syncing" })
-    } else {
-        Tip("Sync now (${Shortcuts.label("R")})") { IconButton(onClick = model::requestSync) { Icon(Icons.Rounded.Sync, "Sync now") } }
+    // Automatic syncs run quietly; the spinner is only for one the user asked for. While the server cannot be
+    // reached the button turns into an offline mark (tap retries), so the state is visible on every tab.
+    val shortcut = "Sync now (${Shortcuts.label("R")})"
+    when {
+        sync.manual -> LoadingIndicator(Modifier.size(48.dp).padding(8.dp).semantics { contentDescription = "Syncing" })
+        sync.offline ->
+            Tip("${sync.error} $shortcut") {
+                IconButton(onClick = model::syncNow) {
+                    Icon(Icons.Rounded.CloudOff, sync.error ?: "Offline", tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        else ->
+            Tip(listOfNotNull(sync.lastSuccess?.let { "Last sync ${Fmt.dueText(it)}" }, shortcut).joinToString(". ")) {
+                IconButton(onClick = model::syncNow) { Icon(Icons.Rounded.Sync, "Sync now") }
+            }
     }
     val attention = connectors.any { it.state.needsAttention() }
     Tip("Settings and connections (${Shortcuts.label(",")})") {

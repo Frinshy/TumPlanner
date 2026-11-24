@@ -17,6 +17,8 @@ import app.uniplaner.ui.LocalAppWindow
 import app.uniplaner.ui.Shortcuts
 import org.jetbrains.skia.Image
 import java.awt.Dimension
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import java.nio.file.Path
 
 fun main() {
@@ -41,7 +43,15 @@ fun main() {
             // Escape and shortcuts that nothing in the app used, even when nothing has focus.
             onKeyEvent = Shortcuts::handle,
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = Dimension(MIN_WIDTH, MIN_HEIGHT) }
+            LaunchedEffect(Unit) {
+                window.minimumSize = Dimension(MIN_WIDTH, MIN_HEIGHT)
+                // Coming back to the window catches up with what changed meanwhile.
+                window.addWindowFocusListener(
+                    object : WindowAdapter() {
+                        override fun windowGainedFocus(e: WindowEvent) = model.wake()
+                    },
+                )
+            }
             CompositionLocalProvider(LocalAppWindow provides window) { App(model) }
         }
     }

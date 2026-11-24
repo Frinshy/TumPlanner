@@ -1,5 +1,6 @@
 package app.uniplaner.ui
 
+import app.uniplaner.data.Connection
 import app.uniplaner.data.SyncStatus
 import app.uniplaner.shared.model.ArtemisProgress
 import app.uniplaner.shared.model.ConnectorState
@@ -53,8 +54,17 @@ fun List<UnitView>.byLecture(): List<Pair<String, List<UnitView>>> =
 
 /** Errors and unsynced changes for a page subtitle; null when all is well. */
 fun syncLine(s: SyncStatus): String? {
+    // Short: it shares one line with the page's own subtitle. The full text is on the sync button and in Settings.
+    val state =
+        when (s.connection) {
+            Connection.OK -> null
+            Connection.NO_INTERNET -> "No internet"
+            Connection.UNREACHABLE -> "Server unreachable"
+            Connection.SERVER_ERROR -> "Server error"
+        }
     val pending = if (s.pending > 0) "${s.pending} change(s) not synced yet" else null
-    return listOfNotNull(s.error, pending).joinToString(" · ").ifEmpty { null }
+    // Edits waiting while online are on their way within a second; only call them out when they are stuck.
+    return listOfNotNull(state, pending.takeIf { state != null }).joinToString(" · ").ifEmpty { null }
 }
 
 fun ConnectorState.needsAttention() =

@@ -202,9 +202,9 @@ private fun AccountCard(
             )
         }
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = model::requestSync, enabled = !sync.running) {
+            FilledTonalButton(onClick = model::syncNow, enabled = !sync.manual) {
                 Icon(Icons.Rounded.Sync, null, Modifier.padding(end = 8.dp))
-                Text(if (sync.running) "Syncing…" else "Sync now")
+                Text(if (sync.manual) "Syncing…" else "Sync now")
             }
             OutlinedButton(onClick = model::signOut) {
                 Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.padding(end = 8.dp))

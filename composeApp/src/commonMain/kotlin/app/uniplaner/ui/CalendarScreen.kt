@@ -129,8 +129,8 @@ fun CalendarScreen(
         title = "${Fmt.month(days.first())} ${days.first().year}",
         subtitle = syncLine(sync),
         maxWidth = if (view == CalView.AGENDA) Dimens.readable else null,
-        onRefresh = model::requestSync.takeIf { view == CalView.AGENDA },
-        refreshing = sync.running,
+        onRefresh = model::syncNow.takeIf { view == CalView.AGENDA },
+        refreshing = sync.manual,
         actions = {
             if (hiddenCount > 0 || showHidden) {
                 val text = if (showHidden) "Stop showing $hiddenCount hidden sessions" else "Show $hiddenCount hidden sessions"

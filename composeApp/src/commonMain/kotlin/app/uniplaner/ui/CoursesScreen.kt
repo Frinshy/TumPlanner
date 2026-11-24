@@ -60,8 +60,8 @@ fun CoursesScreen(model: AppModel) {
         "Courses",
         subtitle = syncLine(sync) ?: "${courses.size} this semester",
         maxWidth = null,
-        onRefresh = model::requestSync,
-        refreshing = sync.running,
+        onRefresh = model::syncNow,
+        refreshing = sync.manual,
         actions = { CommonActions(model) },
     ) { padding ->
         LazyVerticalGrid(

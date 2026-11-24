@@ -41,7 +41,8 @@ fun createModel(
     supabaseUrl: String = AppConfig.SUPABASE_URL,
     supabasePublishableKey: String = AppConfig.SUPABASE_PUBLISHABLE_KEY,
     server: String = AppConfig.API_URL,
-): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier)
+    isOnline: () -> Boolean? = { null },
+): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
