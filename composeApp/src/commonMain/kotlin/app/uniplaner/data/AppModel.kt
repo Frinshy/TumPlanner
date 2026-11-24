@@ -718,7 +718,8 @@ class AppModel(
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (
-                @Suppress("TooGenericExceptionCaught") e: Exception,
+                // Throwable: Ktor's JS/Wasm engine reports network failures as kotlin.Error, not Exception.
+                @Suppress("TooGenericExceptionCaught") e: Throwable,
             ) {
                 _messages.emit(e.message ?: "Something went wrong")
             }

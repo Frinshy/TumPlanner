@@ -75,8 +75,11 @@ fun SignInScreen(model: AppModel) {
                     message = "Check your inbox to confirm the address, then sign in."
                 }
                 if (!signUp) model.signIn(email, password.text.toString())
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
             } catch (
-                @Suppress("TooGenericExceptionCaught") e: Exception,
+                // Throwable: Ktor's JS/Wasm engine reports network failures as kotlin.Error, not Exception.
+                @Suppress("TooGenericExceptionCaught") e: Throwable,
             ) {
                 message = authMessage(e)
             } finally {

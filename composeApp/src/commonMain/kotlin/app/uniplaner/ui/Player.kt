@@ -162,7 +162,8 @@ fun PlayerScreen(
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (
-            @Suppress("TooGenericExceptionCaught") e: Exception,
+            // Throwable: Ktor's JS/Wasm engine reports network failures as kotlin.Error, not Exception.
+            @Suppress("TooGenericExceptionCaught") e: Throwable,
         ) {
             error = e.message ?: "Could not load the recording"
         }

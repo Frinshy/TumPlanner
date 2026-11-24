@@ -1,0 +1,37 @@
+# Packages a prebuilt UniPlaner app folder (jpackage app image with its own Java runtime) for pacman.
+# Run through install.sh, which builds or downloads the app and sets UNIPLANER_APP_DIR and UNIPLANER_VERSION.
+pkgname=uniplaner
+pkgver=${UNIPLANER_VERSION:-1.0.0}
+pkgrel=1
+pkgdesc="Study planner for TUM: TUMonline, Moodle, Artemis and TUM Live in one place"
+arch=('x86_64')
+license=('custom')
+depends=('libx11' 'libxext' 'libxrender' 'libxtst' 'libxi' 'alsa-lib' 'freetype2' 'fontconfig' 'gtk3')
+# The bundled Java runtime must stay as built: stripping or debug splitting can break it.
+options=('!strip' '!debug')
+
+package() {
+    if [[ ! -x "$UNIPLANER_APP_DIR/bin/UniPlaner" ]]; then
+        echo "UNIPLANER_APP_DIR does not point to an app folder with bin/UniPlaner. Use install.sh." >&2
+        return 1
+    fi
+
+    install -d "$pkgdir/opt/uniplaner"
+    cp -a "$UNIPLANER_APP_DIR/." "$pkgdir/opt/uniplaner/"
+
+    install -d "$pkgdir/usr/bin"
+    ln -s /opt/uniplaner/bin/UniPlaner "$pkgdir/usr/bin/uniplaner"
+
+    install -Dm644 "$UNIPLANER_APP_DIR/lib/UniPlaner.png" "$pkgdir/usr/share/pixmaps/uniplaner.png"
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/uniplaner.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=UniPlaner
+Comment=$pkgdesc
+Exec=/opt/uniplaner/bin/UniPlaner
+Icon=uniplaner
+Categories=Education;
+Terminal=false
+StartupWMClass=app-uniplaner-MainKt
+EOF
+}

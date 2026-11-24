@@ -25,6 +25,8 @@ set -a; . ./.env; set +a; ./gradlew :server:run
 
 - Desktop: `./gradlew :composeApp:run`
 - Web: `./gradlew :composeApp:wasmJsBrowserDevelopmentRun` (serves on http://localhost:8081, the origin in `ALLOWED_ORIGINS`)
+- Desktop install on Arch/CachyOS: `packaging/arch/install.sh` builds the app and installs it as the pacman package `uniplaner`
+  (`--ci` takes the `.deb` of the newest dev build from GitHub instead). Run again to update; `sudo pacman -R uniplaner` removes it.
 - Android: `./gradlew :androidApp:installDebug` (or `installRelease` to judge performance: debug builds of Compose stutter), then `adb reverse tcp:8080 tcp:8080` so the device reaches the local server
 
 The apps read `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `APP_API_URL` from the environment or `.env` at build time
