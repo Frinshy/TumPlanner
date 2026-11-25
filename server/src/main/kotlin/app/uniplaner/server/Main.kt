@@ -4,6 +4,7 @@ import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.MoodleIcalConnector
 import app.uniplaner.server.connectors.TumLiveConnector
 import app.uniplaner.server.connectors.TumOnlineConnector
+import app.uniplaner.shared.api.ArtemisCourseLink
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.Me
 import app.uniplaner.shared.api.Paths
@@ -177,6 +178,10 @@ private fun Route.connectorRoutes(s: Services) {
     post(Paths.TUMONLINE_TOKEN) {
         val body = call.receive<TumOnlineTokenRequest>()
         call.respond(s.connectors.requestTumOnlineToken(call.user().id, body.tumId))
+    }
+    put(Paths.ARTEMIS_COURSE) {
+        val body = call.receive<ArtemisCourseLink>()
+        call.respond(s.connectors.setArtemisLink(call.user().id, body.courseId, body.url))
     }
     route(Paths.CONNECTORS) {
         get { call.respond(s.connectors.list(call.user().id)) }

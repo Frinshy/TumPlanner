@@ -142,6 +142,32 @@ class IcalTest {
     }
 
     @Test
+    fun artemisLinksBelongToTheirCourse() {
+        val ar = ArtemisConnector(http)
+        val a = "https://artemis.tum.de/api/calendar/courses/512/calendar-events-ics?token=abc"
+        val b = "https://artemis.tum.de/api/calendar/courses/7/calendar-events-ics?token=def"
+        // An old cookie secret is dropped; a link moves to the course it was set on last; a course keeps one link.
+        val one = ar.withCourse("aGVhZGVy.cGF5bG9hZA.c2ln", "course:IN0015", b)
+        val two = ar.withCourse(ar.withCourse(one, "course:IN0004", b), "course:IN0015", a)
+        assertEquals("course:IN0004 $b\ncourse:IN0015 $a", two)
+        assertNull(ar.validate(two))
+        assertEquals(
+            mapOf("course:IN0004" to "https://artemis.tum.de/courses/7", "course:IN0015" to "https://artemis.tum.de/courses/512"),
+            ar.courses(two),
+        )
+        assertEquals("course:IN0015 $a", ar.withCourse(two, "course:IN0004", null))
+        assertEquals("", ar.withCourse("course:IN0004 $b", "course:IN0004", null))
+        val ev = "BEGIN:VEVENT\nUID:1\nSUMMARY:pgdp Exercise | Due: H1\nDTSTART:20261201T225900Z\nEND:VEVENT\n"
+        val task =
+            ar
+                .map("512", Ical.parse(ev), "course:IN0015")
+                .getValue(Collections.TASK)
+                .values
+                .single()
+        assertEquals("course:IN0015", ModelJson.decodeFromJsonElement(TaskSource.serializer(), task).courseId)
+    }
+
+    @Test
     fun onlyAllowedHostsAreFetched() {
         assertNull(
             checkUrl("https://www.moodle.tum.de/calendar/export_execute.php?x=1", "www.moodle.tum.de", "/calendar/export_execute.php"),

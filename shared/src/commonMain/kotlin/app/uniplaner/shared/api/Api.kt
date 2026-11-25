@@ -15,6 +15,9 @@ object Paths {
     /** POST [TumOnlineTokenRequest]: the server asks TUMonline for a token; the user then confirms it there. */
     const val TUMONLINE_TOKEN = "/v1/connectors/tumonline/token-request"
 
+    /** PUT [ArtemisCourseLink]: sets or removes one course's Artemis calendar link, then syncs Artemis. */
+    const val ARTEMIS_COURSE = "/v1/connectors/artemis/course"
+
     /** GET [Watch]: freshly signed stream URLs for one TUM Live recording. */
     const val TUMLIVE_WATCH = "/v1/tumlive/watch/{slug}/{streamId}"
 
@@ -36,6 +39,15 @@ data class ConnectorInfo(
     val state: ConnectorState,
     val lastSuccess: Long? = null,
     val lastError: String? = null,
+    /** Artemis: course record id to its Artemis course page, for courses with a calendar link. */
+    val courses: Map<String, String> = emptyMap(),
+)
+
+/** [url] is the course's Artemis calendar subscription link; null removes it. */
+@Serializable
+data class ArtemisCourseLink(
+    val courseId: String,
+    val url: String? = null,
 )
 
 /** [secret] is an export URL (Moodle, TUMonline iCal, Artemis calendar links) or a token. Never a password. */

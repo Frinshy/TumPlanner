@@ -108,6 +108,8 @@ data class ConnectorStatus(
     val state: ConnectorState,
     val lastSuccess: Long?,
     val lastError: String?,
+    /** Artemis: course id to its Artemis course page, for courses with a calendar link. */
+    val courses: Map<String, String> = emptyMap(),
 )
 
 /** Which notifications this device shows. Kept per device, not synced. */
@@ -545,6 +547,22 @@ class AppModel(
         requestSync()
     }
 
+    /** Sets [courseId]'s Artemis calendar link; blank removes it. Its deadlines then show in that course. */
+    fun setArtemisLink(
+        courseId: String,
+        url: String,
+    ) = launchCatching {
+        val info = api.setArtemisLink(courseId, url.trim().takeIf { it.isNotEmpty() })
+        _messages.emit(
+            when {
+                url.isBlank() -> "Artemis link removed"
+                info.state == ConnectorState.OK -> "Artemis linked"
+                else -> "Artemis: ${info.lastError}"
+            },
+        )
+        requestSync()
+    }
+
     /** The server asks TUMonline for a token; the user confirms it there, and the connector turns OK on its own. */
     fun requestTumOnlineToken(tumId: String) =
         launchCatching {
@@ -660,7 +678,7 @@ class AppModel(
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
         _connectors.value =
             CONNECTABLE.map { s ->
-                known[s]?.let { ConnectorStatus(s, it.state, it.lastSuccess, it.lastError) }
+                known[s]?.let { ConnectorStatus(s, it.state, it.lastSuccess, it.lastError, it.courses) }
                     ?: ConnectorStatus(s, ConnectorState.NOT_CONNECTED, null, null)
             }
         val pending = store.pendingCount()

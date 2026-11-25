@@ -1,5 +1,6 @@
 package app.uniplaner.shared.client
 
+import app.uniplaner.shared.api.ArtemisCourseLink
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
@@ -64,6 +65,15 @@ class ServerApi(
     suspend fun requestTumOnlineToken(tumId: String): ConnectorInfo =
         call(HttpMethod.Post, Paths.TUMONLINE_TOKEN, ConnectorInfo.serializer()) {
             json(TumOnlineTokenRequest.serializer(), TumOnlineTokenRequest(tumId))
+        }
+
+    /** Sets or, with a null [url], removes one course's Artemis calendar link. */
+    suspend fun setArtemisLink(
+        courseId: String,
+        url: String?,
+    ): ConnectorInfo =
+        call(HttpMethod.Put, Paths.ARTEMIS_COURSE, ConnectorInfo.serializer()) {
+            json(ArtemisCourseLink.serializer(), ArtemisCourseLink(courseId, url))
         }
 
     suspend fun disconnect(source: Source) {

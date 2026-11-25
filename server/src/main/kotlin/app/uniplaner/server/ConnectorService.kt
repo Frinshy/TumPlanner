@@ -1,5 +1,6 @@
 package app.uniplaner.server
 
+import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.Pending
@@ -79,7 +80,39 @@ class ConnectorService(
                     }
                 }
             }
-        return bySource.keys.sorted().map { rows[it] ?: ConnectorInfo(it, ConnectorState.NOT_CONNECTED) }
+        return bySource.keys.sorted().map { s ->
+            rows[s]?.let { if (s == Source.ARTEMIS) it.copy(courses = artemisCourses(user)) else it }
+                ?: ConnectorInfo(s, ConnectorState.NOT_CONNECTED)
+        }
+    }
+
+    private fun artemisCourses(user: UUID): Map<String, String> {
+        val connector = bySource[Source.ARTEMIS] as? ArtemisConnector ?: return emptyMap()
+        val sealed = secretOf(user, Source.ARTEMIS) ?: return emptyMap()
+        return runCatching { connector.courses(box.open(sealed, aad(user, Source.ARTEMIS))) }.getOrDefault(emptyMap())
+    }
+
+    /**
+     * Sets [courseId]'s Artemis calendar link, or removes it when [url] is null or blank, keeping the other courses'
+     * links. Removing the last one disconnects Artemis.
+     */
+    @Suppress("ThrowsCount") // one bad-input check each
+    suspend fun setArtemisLink(
+        user: UUID,
+        courseId: String,
+        url: String?,
+    ): ConnectorInfo {
+        val connector = bySource[Source.ARTEMIS] as? ArtemisConnector ?: throw BadRequest("Artemis is not enabled")
+        val id = courseId.trim().takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) } ?: throw BadRequest("bad course id")
+        val link = url?.trim()?.takeIf { it.isNotEmpty() }
+        link?.let { l -> connector.problem(l)?.let { throw BadRequest(it) } }
+        val old = secretOf(user, Source.ARTEMIS)?.let { runCatching { box.open(it, aad(user, Source.ARTEMIS)) }.getOrNull() }
+        val secret = connector.withCourse(old, id, link)
+        if (secret.isEmpty()) {
+            disconnect(user, Source.ARTEMIS)
+            return list(user).first { it.source == Source.ARTEMIS }
+        }
+        return connect(user, Source.ARTEMIS, secret)
     }
 
     /** Validates and stores [secret], then syncs once right away. */
@@ -337,7 +370,10 @@ class ConnectorService(
             user,
             Collections.CONNECTOR,
             info.source.name,
-            encodeSource(ConnectorSource.serializer(), ConnectorSource(info.source, info.state, info.lastSuccess, info.lastError)),
+            encodeSource(
+                ConnectorSource.serializer(),
+                ConnectorSource(info.source, info.state, info.lastSuccess, info.lastError, info.courses),
+            ),
         )
     }
 

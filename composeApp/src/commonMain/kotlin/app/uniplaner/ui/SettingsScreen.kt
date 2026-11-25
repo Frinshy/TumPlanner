@@ -259,7 +259,10 @@ private fun ConnectorBody(
         c.lastError?.takeIf { c.state.isProblem() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (c.state == ConnectorState.PENDING) PendingToken(model)
         val tumOnlineToken = c.source == Source.TUMONLINE && !editing
-        if (tumOnlineToken && (!connected || c.state == ConnectorState.NEEDS_REAUTH)) {
+        if (c.source == Source.ARTEMIS) {
+            // Links are set per course, in each course's settings.
+            Text(c.source.howTo(), style = MaterialTheme.typography.bodyMedium)
+        } else if (tumOnlineToken && (!connected || c.state == ConnectorState.NEEDS_REAUTH)) {
             TokenRequest(model)
             TextButton(onClick = { editing = true }) { Text("Use a token or iCal link instead") }
         } else if (site != null && !editing && (!connected || c.state == ConnectorState.NEEDS_REAUTH)) {
@@ -284,14 +287,12 @@ private fun ConnectorBody(
                         when {
                             c.source == Source.TUMONLINE -> "Token or calendar URL"
                             c.source.usesCookie -> "Session cookie (jwt)"
-                            c.source == Source.ARTEMIS -> "Calendar URLs, one per course and line"
                             else -> "Calendar URL"
                         },
                     )
                 },
                 supportingText = { Text("This works like a password for your data. It is stored encrypted on your server.") },
-                singleLine = c.source != Source.ARTEMIS,
-                minLines = if (c.source == Source.ARTEMIS) 3 else 1,
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Button(
@@ -309,15 +310,16 @@ private fun ConnectorBody(
                     Icon(Icons.Rounded.Sync, null, Modifier.padding(end = 8.dp))
                     Text("Sync now")
                 }
-                OutlinedButton(onClick = { editing = !editing }) {
-                    Text(
-                        when {
-                            editing -> "Cancel"
-                            c.source.usesCookie -> "New cookie"
-                            c.source == Source.ARTEMIS -> "Change URLs"
-                            else -> "Change URL"
-                        },
-                    )
+                if (c.source != Source.ARTEMIS) {
+                    OutlinedButton(onClick = { editing = !editing }) {
+                        Text(
+                            when {
+                                editing -> "Cancel"
+                                c.source.usesCookie -> "New cookie"
+                                else -> "Change URL"
+                            },
+                        )
+                    }
                 }
                 TextButton(onClick = { model.disconnect(c.source) }) { Text("Disconnect") }
             }
@@ -414,9 +416,7 @@ private fun Source.howTo(): String =
                 "or Storage (Firefox), then Cookies, then live.rbg.tum.de, and copy the value of \"jwt\". " +
                 "It lasts 7 days; after that you paste a new one."
         Source.ARTEMIS ->
-            "Artemis: open each course, then Calendar, then Subscribe. Tick Exercises, Exams and Tutorials, then copy the link " +
-                "(https://artemis.tum.de/api/calendar/courses/.../calendar-events-ics?token=...). Paste one link per course, " +
-                "one per line. UniPlaner never logs in to Artemis, so it cannot interfere with online exams."
+            "Artemis is linked per course: open a course in Courses, then \"Artemis calendar\" in its settings. $ARTEMIS_HOW_TO"
         else -> ""
     }
 

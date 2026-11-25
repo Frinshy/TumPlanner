@@ -148,7 +148,7 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 | TUMonline | API token | The app requests the token; you confirm it once in TUMonline |
 | Moodle | Calendar export URL | Paste it once |
 | TUM Live | Session cookie | In-app login window (TUM SSO with 2FA) |
-| Artemis | Calendar subscription URLs, one per course | Paste them once |
+| Artemis | Calendar subscription URL per course | Paste it in each course's settings; its tasks and events land in that course |
 | Obsidian, GoodNotes | None (files on our VPS) | One-time Syncthing and WebDAV setup |
 
 - **In-app login window:** Android and desktop open a login window (Android WebView or Custom Tab; desktop embedded browser) and take only the session cookie. The password goes straight to TUM, never through our code.
@@ -377,6 +377,10 @@ Done so far:
   subscription per course. Exercise due dates become tasks, exams and tutorial sessions become events; lectures stay
   TUMonline's. Dropped with the session: Artemis scores and submitted state, lecture units, slides and the completed
   write-back. An Artemis cookie stored by an older server version shows as `NEEDS_REAUTH` until the links are pasted.
+- **Artemis link per course (2026-11-25):** each course's settings take its Artemis calendar link
+  (`PUT /v1/connectors/artemis/course`). The server stores `<course id> <url>` lines and tags tasks and events with
+  that course id, so they show in the course without name matching. The status record lists linked courses (never the
+  token) for the course page's "Open in Artemis".
 - The server cannot run this login itself: TUM login would need the password and 2FA on our side, which TUM
   rules forbid. It stores the sessions encrypted, keeps Artemis' renewed cookie and flags expiry as `NEEDS_REAUTH`.
 

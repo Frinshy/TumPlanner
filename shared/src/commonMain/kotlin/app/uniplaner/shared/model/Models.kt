@@ -135,6 +135,8 @@ data class ConnectorSource(
     val state: ConnectorState,
     val lastSuccess: Long? = null,
     val lastError: String? = null,
+    /** Artemis: course record id to its Artemis course page, for courses with a calendar link. */
+    val courses: Map<String, String> = emptyMap(),
 )
 
 /** Field names of user-owned data. Shared so client and server agree. */

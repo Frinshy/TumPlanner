@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.OndemandVideo
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.model.CourseView
+import app.uniplaner.shared.model.Source
 
 /** One course: numbers on top, then open tasks and sessions; recordings and settings beside. */
 @Suppress("LongMethod")
@@ -54,6 +57,8 @@ fun CourseScreen(
     val events by model.events.collectAsState()
     val allTasks by model.tasks.collectAsState()
     val lectures by model.lectures.collectAsState()
+    val connectors by model.connectors.collectAsState()
+    val artemis = connectors.firstOrNull { it.source == Source.ARTEMIS }?.courses?.get(id)
     val c = courses.firstOrNull { it.id == id }
     if (c == null) {
         LaunchedEffect(id) { onBack() }
@@ -73,6 +78,11 @@ fun CourseScreen(
         onBack = onBack,
         maxWidth = null,
         actions = {
+            artemis?.let { url ->
+                Tip("Open in Artemis") {
+                    IconButton(onClick = { uri.openUri(url) }) { Icon(Icons.Rounded.Code, "Open in Artemis") }
+                }
+            }
             c.url?.let { url ->
                 Tip("Open in TUMonline") {
                     IconButton(onClick = { uri.openUri(url) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open in TUMonline") }
@@ -125,7 +135,7 @@ fun CourseScreen(
         }
         val materialColumn: LazyListScope.() -> Unit = {
             item(key = "setH") { Section("Course settings") }
-            item(key = "settings") { CourseSettings(model, c) }
+            item(key = "settings") { CourseSettings(model, c, artemis != null) }
         }
         val extra: LazyListScope.() -> Unit = {
             recordingsColumn()
@@ -159,29 +169,42 @@ fun CourseScreen(
     }
 }
 
-/** Show in calendar and the short name the week grid uses (blank goes back to the automatic one). */
+/**
+ * Show in calendar, the short name the week grid uses (blank goes back to the automatic one) and the course's Artemis
+ * calendar link.
+ */
 @Composable
 private fun CourseSettings(
     model: AppModel,
     c: CourseView,
+    artemisLinked: Boolean,
 ) {
     var editing by remember { mutableStateOf(false) }
+    var linking by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         SwitchRow(
             "Show in calendar",
             !c.hidden,
             { model.setCourseHidden(c.id, !it) },
-            ListItemDefaults.segmentedShapes(0, 2),
+            ListItemDefaults.segmentedShapes(0, 3),
             "Off hides its sessions from Calendar and Today. Tasks stay.",
         )
         SegmentedListItem(
             onClick = { editing = true },
-            shapes = ListItemDefaults.segmentedShapes(1, 2),
+            shapes = ListItemDefaults.segmentedShapes(1, 3),
             colors = groupColors(),
             supportingContent = { Text(if (c.shortManual) c.short else "${c.short} (automatic)") },
             trailingContent = { Icon(Icons.Rounded.Edit, "Edit short name") },
         ) { Text("Short name") }
+        SegmentedListItem(
+            onClick = { linking = true },
+            shapes = ListItemDefaults.segmentedShapes(2, 3),
+            colors = groupColors(),
+            supportingContent = { Text(if (artemisLinked) "Linked: deadlines, exams and tutorials show here" else "Not linked") },
+            trailingContent = { Icon(Icons.Rounded.Edit, "Edit Artemis calendar link") },
+        ) { Text("Artemis calendar") }
     }
+    if (linking) ArtemisLinkSheet(model, c, artemisLinked) { linking = false }
     if (!editing) return
     var text by remember { mutableStateOf(if (c.shortManual) c.short else "") }
     FormSheet(
@@ -204,6 +227,49 @@ private fun CourseSettings(
         )
     }
 }
+
+/** One course's Artemis calendar link. The link is secret, so the server never sends it back; saving replaces it. */
+@Composable
+private fun ArtemisLinkSheet(
+    model: AppModel,
+    c: CourseView,
+    linked: Boolean,
+    onDismiss: () -> Unit,
+) {
+    var url by remember { mutableStateOf("") }
+    FormSheet(
+        title = "Artemis calendar",
+        onDismiss = onDismiss,
+        actions = {
+            if (linked) {
+                TextButton(onClick = {
+                    model.setArtemisLink(c.id, "")
+                    onDismiss()
+                }) { Text("Remove link") }
+            }
+            FormActions("Save", url.isNotBlank(), onDismiss) {
+                model.setArtemisLink(c.id, url)
+                onDismiss()
+            }
+        },
+    ) {
+        Text(ARTEMIS_HOW_TO, style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it.trim() },
+            singleLine = true,
+            label = { Text(if (linked) "New calendar link" else "Calendar link") },
+            supportingText = { Text("This works like a password for your data. It is stored encrypted on your server.") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Where to find a course's Artemis calendar link; shared with the Artemis entry in Settings. */
+internal const val ARTEMIS_HOW_TO =
+    "In Artemis, open the course, then Calendar, then Subscribe. Tick Exercises, Exams and Tutorials and copy the link " +
+        "(https://artemis.tum.de/api/calendar/courses/.../calendar-events-ics?token=...). " +
+        "UniPlaner never logs in to Artemis, so it cannot interfere with online exams."
 
 private const val MAX_UPCOMING = 12
 private const val MAX_RECORDINGS = 5
