@@ -3,31 +3,23 @@
 package app.uniplaner.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Add
@@ -41,14 +33,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -72,15 +63,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.platform.SoundEffect
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,8 +79,8 @@ import kotlinx.coroutines.launch
 /**
  * The app frame. Navigation is always visible; pages (settings, a course, progress, a login) stack on top of the
  * tab inside the content area.
- * - Phones: a floating toolbar of the tabs over the content, the tab's create button docked as its FAB,
- *   full-bleed pages that end above it.
+ * - Phones: the navigation bar docked at the bottom, the tab's create button floating above it at the end,
+ *   full-bleed pages that end above the bar.
  * - Tablets and desktop: the wide navigation rail on the window background with the create button on top
  *   (collapsed on medium and expanded windows, expanded on large ones); pages are rounded panes beside it.
  */
@@ -141,9 +129,8 @@ fun MainScreen(model: AppModel) {
         }
     }
 
-    // Phones: room the floating toolbar covers at the bottom, so content can end above it.
-    val navSpace =
-        if (window.compact) NAV_SPACE + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+    // Phones: room the tab's create button covers above the navigation bar, so the last item can scroll clear of it.
+    val fabSpace = if (window.compact && fab != null) SHELL_FAB_SPACE else 0.dp
     CompositionLocalProvider(LocalNavigator provides nav, LocalDetailRenderer provides renderDetail) {
         // Wide windows: rail and panes sit on a tinted window background.
         val background = if (window.compact) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
@@ -152,9 +139,9 @@ fun MainScreen(model: AppModel) {
             Scaffold(
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
-                // In the FAB slot, so the snackbar rises above it; the content runs on underneath.
-                floatingActionButton = { if (window.compact) FloatingNav(dest, badges, { nav.select(it) }, fab) },
-                floatingActionButtonPosition = FabPosition.Center,
+                bottomBar = { if (window.compact) AppNavBar(dest, badges) { nav.select(it) } },
+                floatingActionButton = { if (window.compact) ShellFab(fab) },
+                floatingActionButtonPosition = FabPosition.End,
                 snackbarHost = { SnackbarHost(snackbar) },
                 // Pages place themselves under the status bar; only the navigation bar's space is taken here.
                 contentWindowInsets = WindowInsets(0),
@@ -168,7 +155,7 @@ fun MainScreen(model: AppModel) {
                 ) {
                     // Under a page the tabs stay composed (scroll and state survive) but leave the accessibility tree.
                     Box(Modifier.fillMaxSize().then(if (page != null) Modifier.clearAndSetSemantics {} else Modifier)) {
-                        CompositionLocalProvider(LocalFabSpace provides navSpace) {
+                        CompositionLocalProvider(LocalFabSpace provides fabSpace) {
                             // No transition between destinations, so switching feels like one app.
                             val d = dest
                             tabs.SaveableStateProvider(d.name) {
@@ -191,18 +178,14 @@ fun MainScreen(model: AppModel) {
                     if (page != null) {
                         val route = page
                         Surface(Modifier.fillMaxSize(), color = background) {
-                            // Pages end above the floating toolbar, so their own FAB and bottom stay clear of it.
-                            val below = PaddingValues(bottom = navSpace)
-                            Box(Modifier.padding(below).consumeWindowInsets(below)) {
-                                DetailScope(active = true) {
-                                    when {
-                                        route == Navigator.SETTINGS -> SettingsScreen(model, nav::back)
-                                        route == Navigator.PROGRESS -> ProgressScreen(model, nav::back)
-                                        route.startsWith(
-                                            Navigator.COURSE,
-                                        ) -> CourseScreen(model, route.removePrefix(Navigator.COURSE), nav::back)
-                                        route.startsWith(Navigator.LOGIN) -> SessionLoginFlow(model, Navigator.loginSites(route), nav::back)
-                                    }
+                            DetailScope(active = true) {
+                                when {
+                                    route == Navigator.SETTINGS -> SettingsScreen(model, nav::back)
+                                    route == Navigator.PROGRESS -> ProgressScreen(model, nav::back)
+                                    route.startsWith(
+                                        Navigator.COURSE,
+                                    ) -> CourseScreen(model, route.removePrefix(Navigator.COURSE), nav::back)
+                                    route.startsWith(Navigator.LOGIN) -> SessionLoginFlow(model, Navigator.loginSites(route), nav::back)
                                 }
                             }
                         }
@@ -286,23 +269,26 @@ private fun NavIcon(
 }
 
 /**
- * Phones: the Material 3 Expressive floating toolbar as navigation, one icon per tab, with the tab's create button
- * docked at the end. It stays put while the content scrolls.
+ * Phones: the Material 3 Expressive (flexible) navigation bar, docked at the bottom, one labelled item per tab.
+ * Tab switches are silent; Compose's clickable would otherwise play the system click sound.
  */
 @Composable
-private fun FloatingNav(
+private fun AppNavBar(
     dest: Dest,
     badges: Map<Dest, Int>,
     onSelect: (Dest) -> Unit,
-    fab: FabSpec?,
 ) {
-    // One toolbar for every tab; the FAB slides in and out beside it, so the width and centering animate instead
-    // of jumping between toolbar variants.
-    var last by remember { mutableStateOf(fab) }
-    if (fab != null) last = fab
-    // Tab switches are silent; Compose's clickable would otherwise play the system click sound.
     CompositionLocalProvider(LocalSoundEffect provides Silent) {
-        FloatingNavBar(dest, badges, onSelect, fab, last)
+        ShortNavigationBar {
+            Dest.entries.forEach { d ->
+                ShortNavigationBarItem(
+                    selected = d == dest,
+                    onClick = { onSelect(d) },
+                    icon = { NavIcon(d, d == dest, badges[d]) },
+                    label = { Text(d.label) },
+                )
+            }
+        }
     }
 }
 
@@ -310,71 +296,21 @@ private object Silent : SoundEffect {
     override fun playClickSound() = Unit
 }
 
+/** Phones: the tab's create button above the navigation bar. It scales in and out; the bar never moves. */
 @Composable
-private fun FloatingNavBar(
-    dest: Dest,
-    badges: Map<Dest, Int>,
-    onSelect: (Dest) -> Unit,
-    fab: FabSpec?,
-    last: FabSpec?,
-) {
-    // Nudged down into half of the Scaffold's 16 dp FAB margin, so the bar sits closer to the bottom edge.
-    Row(
-        Modifier.windowInsetsPadding(WindowInsets.navigationBars).offset(y = NAV_LOWER),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            modifier = Modifier.selectableGroup(),
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-            // Tight, so five labelled tabs and the FAB fit a 360 dp phone.
-            contentPadding = PaddingValues(horizontal = 6.dp),
-        ) {
-            Dest.entries.forEach { d -> FloatingNavItem(d, d == dest, badges[d]) { onSelect(d) } }
-        }
-        AnimatedVisibility(
-            visible = fab != null,
-            enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
-            exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
-        ) {
-            last?.let { f ->
-                Tip("${f.label} (${Shortcuts.label("N")})") {
-                    // The FAB fills its constraints (it expects the toolbar's slot), so it needs a fixed size here.
-                    FloatingToolbarDefaults.VibrantFloatingActionButton(
-                        onClick = f.onClick,
-                        modifier = Modifier.padding(start = 8.dp).size(56.dp),
-                    ) { Icon(Icons.Rounded.Add, f.label) }
-                }
+private fun ShellFab(fab: FabSpec?) {
+    // Kept after the tab loses its button, so the exit animation still has a label to show.
+    var last by remember { mutableStateOf(fab) }
+    if (fab != null) last = fab
+    AnimatedVisibility(visible = fab != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+        last?.let { f ->
+            Tip("${f.label} (${Shortcuts.label("N")})") {
+                ExtendedFloatingActionButton(
+                    text = { Text(f.label) },
+                    icon = { Icon(Icons.Rounded.Add, null) },
+                    onClick = f.onClick,
+                )
             }
-        }
-    }
-}
-
-/** One tab in the [FloatingNav]: its icon with the tab's name under it, on a tonal pill while selected. */
-@Composable
-private fun FloatingNavItem(
-    d: Dest,
-    selected: Boolean,
-    badge: Int?,
-    onClick: () -> Unit,
-) {
-    val c = MaterialTheme.colorScheme
-    val indicator by animateColorAsState(
-        if (selected) c.secondaryContainer else Color.Transparent,
-        MaterialTheme.motionScheme.fastEffectsSpec(),
-    )
-    Column(
-        Modifier
-            .size(width = 56.dp, height = 52.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(indicator)
-            .selectable(selected, onClick = onClick, role = Role.Tab),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides if (selected) c.onSecondaryContainer else LocalContentColor.current) {
-            NavIcon(d, selected, badge)
-            Text(d.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -438,9 +374,6 @@ private fun AppRail(
     }
 }
 
-/** How far the phone's floating toolbar sits below the Scaffold's usual FAB spot. */
-private val NAV_LOWER = 8.dp
-
-/** Room the phone's floating toolbar (64) plus its margin (16, minus [NAV_LOWER]) takes above the navigation bar. */
-private val NAV_SPACE = 80.dp - NAV_LOWER
+/** Room the phone's create button (56) plus its 16 dp margin takes above the navigation bar. */
+private val SHELL_FAB_SPACE = 72.dp
 private const val MAX_BADGE = 99
