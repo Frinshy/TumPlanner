@@ -2,7 +2,12 @@
 
 package app.uniplaner.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -288,25 +293,32 @@ private fun FloatingNav(
     onSelect: (Dest) -> Unit,
     fab: FabSpec?,
 ) {
-    val colors = FloatingToolbarDefaults.standardFloatingToolbarColors()
-    val modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).selectableGroup()
-    val items: @Composable RowScope.() -> Unit = {
-        Dest.entries.forEach { d -> FloatingNavItem(d, d == dest, badges[d]) { onSelect(d) } }
-    }
-    if (fab == null) {
-        HorizontalFloatingToolbar(expanded = true, modifier = modifier, colors = colors, content = items)
-    } else {
+    // One toolbar for every tab; the FAB slides in and out beside it, so the width and centering animate instead
+    // of jumping between toolbar variants.
+    var last by remember { mutableStateOf(fab) }
+    if (fab != null) last = fab
+    Row(Modifier.windowInsetsPadding(WindowInsets.navigationBars), verticalAlignment = Alignment.CenterVertically) {
         HorizontalFloatingToolbar(
             expanded = true,
-            floatingActionButton = {
-                Tip("${fab.label} (${Shortcuts.label("N")})") {
-                    FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = fab.onClick) { Icon(Icons.Rounded.Add, fab.label) }
+            modifier = Modifier.selectableGroup(),
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        ) {
+            Dest.entries.forEach { d -> FloatingNavItem(d, d == dest, badges[d]) { onSelect(d) } }
+        }
+        AnimatedVisibility(
+            visible = fab != null,
+            enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+            exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
+        ) {
+            last?.let { f ->
+                Tip("${f.label} (${Shortcuts.label("N")})") {
+                    FloatingToolbarDefaults.VibrantFloatingActionButton(
+                        onClick = f.onClick,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) { Icon(Icons.Rounded.Add, f.label) }
                 }
-            },
-            modifier = modifier,
-            colors = colors,
-            content = items,
-        )
+            }
+        }
     }
 }
 
