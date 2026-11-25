@@ -59,7 +59,11 @@ actual fun VideoSurface(
                 .Builder(context)
                 // Lecture audio: takes audio focus (pauses music, ducks for calls) and pauses when headphones unplug.
                 .setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                    AudioAttributes
+                        .Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
                     true,
                 ).setHandleAudioBecomingNoisy(true)
                 .build()
@@ -69,8 +73,13 @@ actual fun VideoSurface(
                             .Builder()
                             .setUri(url)
                             .setMimeType(MimeTypes.APPLICATION_M3U8)
-                            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(subtitle).build())
-                            .build(),
+                            .setMediaMetadata(
+                                MediaMetadata
+                                    .Builder()
+                                    .setTitle(title)
+                                    .setArtist(subtitle)
+                                    .build(),
+                            ).build(),
                     )
                     seekTo((startSec * MS).toLong())
                     prepare()
