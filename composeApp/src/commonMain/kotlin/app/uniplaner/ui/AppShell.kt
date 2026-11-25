@@ -21,12 +21,13 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.Add
@@ -77,6 +78,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalSoundEffect
+import androidx.compose.ui.platform.SoundEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -297,11 +300,35 @@ private fun FloatingNav(
     // of jumping between toolbar variants.
     var last by remember { mutableStateOf(fab) }
     if (fab != null) last = fab
-    Row(Modifier.windowInsetsPadding(WindowInsets.navigationBars), verticalAlignment = Alignment.CenterVertically) {
+    // Tab switches are silent; Compose's clickable would otherwise play the system click sound.
+    CompositionLocalProvider(LocalSoundEffect provides Silent) {
+        FloatingNavBar(dest, badges, onSelect, fab, last)
+    }
+}
+
+private object Silent : SoundEffect {
+    override fun playClickSound() = Unit
+}
+
+@Composable
+private fun FloatingNavBar(
+    dest: Dest,
+    badges: Map<Dest, Int>,
+    onSelect: (Dest) -> Unit,
+    fab: FabSpec?,
+    last: FabSpec?,
+) {
+    // Nudged down into half of the Scaffold's 16 dp FAB margin, so the bar sits closer to the bottom edge.
+    Row(
+        Modifier.windowInsetsPadding(WindowInsets.navigationBars).offset(y = NAV_LOWER),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         HorizontalFloatingToolbar(
             expanded = true,
             modifier = Modifier.selectableGroup(),
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+            // Tight, so five labelled tabs and the FAB fit a 360 dp phone.
+            contentPadding = PaddingValues(horizontal = 6.dp),
         ) {
             Dest.entries.forEach { d -> FloatingNavItem(d, d == dest, badges[d]) { onSelect(d) } }
         }
@@ -312,9 +339,10 @@ private fun FloatingNav(
         ) {
             last?.let { f ->
                 Tip("${f.label} (${Shortcuts.label("N")})") {
+                    // The FAB fills its constraints (it expects the toolbar's slot), so it needs a fixed size here.
                     FloatingToolbarDefaults.VibrantFloatingActionButton(
                         onClick = f.onClick,
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = Modifier.padding(start = 8.dp).size(56.dp),
                     ) { Icon(Icons.Rounded.Add, f.label) }
                 }
             }
@@ -322,7 +350,7 @@ private fun FloatingNav(
     }
 }
 
-/** One tab in the [FloatingNav]: its icon, on a tonal circle while selected. */
+/** One tab in the [FloatingNav]: its icon with the tab's name under it, on a tonal pill while selected. */
 @Composable
 private fun FloatingNavItem(
     d: Dest,
@@ -335,19 +363,18 @@ private fun FloatingNavItem(
         if (selected) c.secondaryContainer else Color.Transparent,
         MaterialTheme.motionScheme.fastEffectsSpec(),
     )
-    Tip(d.label) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(indicator)
-                .selectable(selected, onClick = onClick, role = Role.Tab)
-                .semantics { contentDescription = d.label },
-            contentAlignment = Alignment.Center,
-        ) {
-            CompositionLocalProvider(LocalContentColor provides if (selected) c.onSecondaryContainer else LocalContentColor.current) {
-                NavIcon(d, selected, badge)
-            }
+    Column(
+        Modifier
+            .size(width = 56.dp, height = 52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(indicator)
+            .selectable(selected, onClick = onClick, role = Role.Tab),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (selected) c.onSecondaryContainer else LocalContentColor.current) {
+            NavIcon(d, selected, badge)
+            Text(d.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -411,6 +438,9 @@ private fun AppRail(
     }
 }
 
-/** Room the phone's floating toolbar (64) plus its 16 dp margin takes above the system navigation bar. */
-private val NAV_SPACE = 80.dp
+/** How far the phone's floating toolbar sits below the Scaffold's usual FAB spot. */
+private val NAV_LOWER = 8.dp
+
+/** Room the phone's floating toolbar (64) plus its margin (16, minus [NAV_LOWER]) takes above the navigation bar. */
+private val NAV_SPACE = 80.dp - NAV_LOWER
 private const val MAX_BADGE = 99
