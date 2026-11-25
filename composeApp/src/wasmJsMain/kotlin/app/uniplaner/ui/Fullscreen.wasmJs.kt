@@ -28,6 +28,10 @@ actual fun FullscreenEffect(onExit: () -> Unit) {
     }
 }
 
+/** The browser offers its own picture-in-picture on the video element. */
+@Composable
+actual fun pictureInPicture(playing: Boolean): Boolean = false
+
 private fun enterFullscreen(): Unit =
     js("{ if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); }")
 

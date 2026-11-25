@@ -48,6 +48,10 @@ actual fun FullscreenEffect(onExit: () -> Unit) {
     }
 }
 
+/** No picture-in-picture on desktop. */
+@Composable
+actual fun pictureInPicture(playing: Boolean): Boolean = false
+
 private fun ComposeWindow.isFullscreen() = placement == WindowPlacement.Fullscreen
 
 private fun ComposeWindow.setFullscreen(on: Boolean) {

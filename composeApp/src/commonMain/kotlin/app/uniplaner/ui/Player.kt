@@ -101,11 +101,14 @@ data class Playback(
 
 /**
  * Plays the HLS playlist at [url] from [startSec] at [rate], filling [modifier]. Hands its controls to [onPlayer]
- * once and reports through [onState]. Callers key it by [url]: another view means a new player.
+ * once and reports through [onState]. Callers key it by [url]: another view means a new player. [title] and
+ * [subtitle] name it to the system's media controls where there are any.
  */
 @Composable
 expect fun VideoSurface(
     url: String,
+    title: String,
+    subtitle: String,
     startSec: Double,
     rate: Float,
     modifier: Modifier,
@@ -126,6 +129,13 @@ expect val videoOverlay: Boolean
  */
 @Composable
 expect fun FullscreenEffect(onExit: () -> Unit)
+
+/**
+ * Lets the system float the video in a small window when the user leaves the app while it [playing]
+ * (picture-in-picture on Android). Returns whether it floats now, so the screen shows only the video.
+ */
+@Composable
+expect fun pictureInPicture(playing: Boolean): Boolean
 
 /** Player for the recording [lectureId]; position and watched mark go back to TUM Live. */
 @Composable
@@ -298,6 +308,7 @@ private fun PlayerBody(
 
     val chrome = remember { Chrome() }
     AutoHide(chrome, state.playing)
+    val pip = pictureInPicture(state.playing)
     if (fullscreen) {
         // Registered after the screen's own back, so back and Escape leave fullscreen first.
         SystemBack { fullscreen = false }
@@ -341,6 +352,8 @@ private fun PlayerBody(
                 key(view.url) {
                     VideoSurface(
                         url = view.url,
+                        title = title,
+                        subtitle = subtitle,
                         startSec = startAt,
                         rate = rate,
                         modifier = Modifier.fillMaxSize(),
@@ -382,6 +395,8 @@ private fun PlayerBody(
             },
     ) {
         when {
+            // The floating window has room for the video only; the system draws its own controls.
+            pip -> Box(Modifier.fillMaxSize().background(Color.Black)) { video() }
             fullscreen && videoOverlay -> stage(Modifier.fillMaxSize())
             fullscreen ->
                 Column(Modifier.fillMaxSize().background(Color.Black)) {

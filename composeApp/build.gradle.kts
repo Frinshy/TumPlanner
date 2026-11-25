@@ -102,6 +102,8 @@ kotlin {
             implementation(libs.media3.exoplayer)
             implementation(libs.media3.hls)
             implementation(libs.media3.ui)
+            // Media session: system media controls, lock screen, headset buttons, picture-in-picture controls.
+            implementation(libs.media3.session)
             implementation(libs.androidx.activity.compose)
         }
         wasmJsMain.dependencies {

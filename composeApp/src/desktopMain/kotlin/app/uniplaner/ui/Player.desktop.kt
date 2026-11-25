@@ -43,6 +43,8 @@ import kotlin.math.roundToInt
 @Composable
 actual fun VideoSurface(
     url: String,
+    title: String,
+    subtitle: String,
     startSec: Double,
     rate: Float,
     modifier: Modifier,

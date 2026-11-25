@@ -31,7 +31,7 @@ actual fun FullscreenEffect(onExit: () -> Unit) {
     }
 }
 
-private tailrec fun Context.activity(): Activity? =
+internal tailrec fun Context.activity(): Activity? =
     when (this) {
         is Activity -> this
         is ContextWrapper -> baseContext.activity()
