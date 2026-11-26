@@ -34,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,6 +104,7 @@ fun TodayScreen(model: AppModel) {
     val numbers = remember(lectures) { lectures.numbers() }
     // Started ones first, then the oldest not watched: the next few to catch up on.
     val catchUp = (resume + backlog).distinct()
+    val exams = events.upcomingExams(now).take(MAX_EXAMS)
     val wide = LocalWindowClass.current.twoPane
 
     val banner: @Composable () -> Unit = {
@@ -141,7 +143,20 @@ fun TodayScreen(model: AppModel) {
         Section("Due soon", count = week.size.takeIf { it > 0 }, action = { SeeAll("All tasks") { nav.select(Dest.TASKS, TaskTab.TODO) } })
     }
     val catchUpHeader: @Composable () -> Unit = {
-        Section("Catch up", count = backlog.size, action = { SeeAll("All lectures") { nav.lectures(null) } })
+        Column {
+            Section("Catch up", count = backlog.size, action = { SeeAll("All lectures") { nav.lectures(null) } })
+            if (backlog.isNotEmpty()) {
+                Text(
+                    listOfNotNull(backlog.backlogText(), backlog.catchUpPace(today)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                )
+            }
+        }
+    }
+    val examsHeader: @Composable () -> Unit = {
+        Section("Exams", count = exams.size, action = { SeeAll("Calendar") { nav.select(Dest.CALENDAR) } })
     }
 
     AppPage(
@@ -184,6 +199,10 @@ fun TodayScreen(model: AppModel) {
                                 }
                             }
                             Column(Modifier.weight(1f)) {
+                                if (exams.isNotEmpty()) {
+                                    examsHeader()
+                                    Group(exams) { e, shapes -> ExamRow(e, now, courses, shapes) }
+                                }
                                 dueHeader()
                                 if (deadlines.isEmpty()) Empty("No deadlines in the next 7 days.", Icons.Rounded.DoneAll)
                                 Group(deadlines) { t, shapes -> TaskRow(model, t, shapes, now) }
@@ -212,6 +231,10 @@ fun TodayScreen(model: AppModel) {
                     Row(Modifier.fillMaxWidth().padding(top = Dimens.gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         stats(Modifier.weight(1f), false)
                     }
+                }
+                if (exams.isNotEmpty()) {
+                    item(key = "exams") { examsHeader() }
+                    group(exams, { "x" + it.id }) { e, shapes -> ExamRow(e, now, courses, shapes) }
                 }
                 item(key = "schedule") { scheduleHeader() }
                 if (todays.isEmpty()) item(key = "free") { Empty("Nothing scheduled today.", Icons.Rounded.WbSunny) }
@@ -288,10 +311,12 @@ private fun NowCard(
         onClick = onClick,
     ) {
         val label =
-            if (live) {
-                "Now · ends ${Fmt.relative(s.end)}"
-            } else {
-                "Next · ${if (s.start - now < SOON) Fmt.relative(s.start) else Fmt.dueText(s.start)}"
+            when {
+                live -> "Now · ends ${Fmt.relative(s.end)}"
+                s.start - now < SOON -> "Next · ${Fmt.relative(s.start)}"
+                // Not today: the day leads, so "Next" never reads as "later today".
+                daysUntil(now, s.start) > 0 -> Fmt.dueText(s.start).replaceFirstChar { it.uppercase() }
+                else -> "Next · ${Fmt.dueText(s.start)}"
             }
         Text(listOfNotNull(label, s.kind.label).joinToString(" · "), style = MaterialTheme.typography.labelLargeEmphasized)
         Text(
@@ -300,7 +325,17 @@ private fun NowCard(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
+        if (live && s.end > s.start) {
+            // How far through the session we are; the wave keeps moving while it runs.
+            LinearWavyProgressIndicator(
+                progress = { ((now - s.start).toFloat() / (s.end - s.start)).coerceIn(0f, 1f) },
+                color = content,
+                trackColor = content.copy(alpha = TRACK_ALPHA),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+        } else {
+            Spacer(Modifier.height(4.dp))
+        }
         InfoLine(Icons.Rounded.AccessTime, "${Fmt.time(s.start)}–${Fmt.time(s.end)}")
         val room = s.rooms().firstOrNull()
         room?.let { (name, _) -> InfoLine(Icons.Rounded.LocationOn, name) }
@@ -347,6 +382,8 @@ private const val MINUTE = 60_000L
 private const val SOON = 3 * 60 * MINUTE
 private const val DEADLINE_WINDOW = 7 * 24 * 60 * MINUTE
 private const val MAX_DEADLINES = 8
+private const val MAX_EXAMS = 3
+private const val TRACK_ALPHA = 0.3f
 private const val MAX_CAROUSEL = 8
 private const val MAX_CARDS_TWO = 4
 private const val MAX_CARDS_THREE = 6

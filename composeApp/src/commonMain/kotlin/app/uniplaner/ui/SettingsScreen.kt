@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,15 +49,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.ConnectorStatus
 import app.uniplaner.data.SyncStatus
+import app.uniplaner.data.ThemeMode
 import app.uniplaner.data.label
 import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.Source
 import app.uniplaner.ui.theme.Dimens
+import app.uniplaner.ui.theme.platformColorScheme
 
 /** Account, connections and notifications: everything set up once, reached from the avatar on every tab. */
 @Composable
@@ -133,6 +140,8 @@ fun SettingsScreen(
             }
         }
         val notifications: LazyListScope.() -> Unit = {
+            item(key = "lookH") { Section("Appearance") }
+            item(key = "look") { AppearanceSettings(model) }
             item(key = "notifyH") { Section("Notifications") }
             item(key = "notify") { NotificationSettings(model) }
         }
@@ -353,6 +362,58 @@ private fun PendingToken(model: AppModel) {
         style = MaterialTheme.typography.bodyMedium,
     )
     Button(onClick = { model.syncConnector(Source.TUMONLINE) }) { Text("Check now") }
+}
+
+/** Per device: light, dark or the system's theme; on Android 12+ also the wallpaper's colours. */
+@Composable
+private fun AppearanceSettings(model: AppModel) {
+    val look by model.appearance.collectAsState()
+    // Only offered where the platform has wallpaper colours.
+    val hasDynamic = platformColorScheme(false) != null
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        SegmentedListItem(
+            shapes = ListItemDefaults.segmentedShapes(0, if (hasDynamic) 2 else 1),
+            colors = groupColors(),
+            supportingContent = {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                ) {
+                    val modes = ThemeMode.entries
+                    modes.forEachIndexed { i, mode ->
+                        ToggleButton(
+                            checked = look.theme == mode,
+                            onCheckedChange = { model.setAppearance(look.copy(theme = mode)) },
+                            modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                            shapes =
+                                when (i) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                },
+                        ) {
+                            Text(
+                                when (mode) {
+                                    ThemeMode.SYSTEM -> "System"
+                                    ThemeMode.LIGHT -> "Light"
+                                    ThemeMode.DARK -> "Dark"
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { Text("Theme") }
+        if (hasDynamic) {
+            SwitchRow(
+                "Wallpaper colours",
+                look.dynamicColor,
+                { model.setAppearance(look.copy(dynamicColor = it)) },
+                ListItemDefaults.segmentedShapes(1, 2),
+                "Off uses UniPlaner's own purple. Course colours stay the same.",
+            )
+        }
+    }
 }
 
 /** Per device: deadline reminders (24 h and 2 h before) and news (recordings, exercises, logins to renew). */

@@ -97,6 +97,9 @@ kotlin {
             implementation(libs.kotlinx.datetime)
         }
         commonMain { kotlin.srcDir(generateAppConfig) }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
         androidMain.dependencies {
             // Recording player (TUM Live HLS).
             implementation(libs.media3.exoplayer)

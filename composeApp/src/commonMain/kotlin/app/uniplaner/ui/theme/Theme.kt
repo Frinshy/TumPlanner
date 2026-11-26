@@ -23,9 +23,12 @@ import app.uniplaner.shared.model.EventKind
 @Composable
 fun AppTheme(
     dark: Boolean = isSystemInDarkTheme(),
+    /** Use the wallpaper's colours where the platform has them. */
+    dynamic: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colors = platformColorScheme(dark) ?: if (dark) DarkColors else LightColors
+    val colors = platformColorScheme(dark).takeIf { dynamic } ?: if (dark) DarkColors else LightColors
+    SystemBarsAppearance(dark)
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
@@ -38,6 +41,10 @@ fun AppTheme(
 /** The wallpaper-based scheme where the platform has one (Android 12+); null elsewhere. */
 @Composable
 expect fun platformColorScheme(dark: Boolean): ColorScheme?
+
+/** Light or dark status and navigation bar icons to match the app, not the system, when they differ. */
+@Composable
+expect fun SystemBarsAppearance(dark: Boolean)
 
 /** Spacing and sizes shared by every screen. */
 object Dimens {

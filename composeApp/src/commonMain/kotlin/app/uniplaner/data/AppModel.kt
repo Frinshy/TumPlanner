@@ -118,6 +118,23 @@ data class NotifySettings(
     val news: Boolean = true,
 )
 
+/** Light, dark, or whatever the system uses. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** How the app looks on this device. Kept per device, not synced: a phone and a laptop may differ. */
+data class Appearance(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** Android 12+: colours from the wallpaper instead of the app's own purple. */
+    val dynamicColor: Boolean = true,
+)
+
+/** A one-off message for the snackbar, with an optional action such as "Undo". */
+data class Message(
+    val text: String,
+    val action: String? = null,
+    val onAction: (() -> Unit)? = null,
+)
+
 /** UI-facing state and actions. One instance per app process; screens only read its flows and call its methods. */
 class AppModel(
     private val blobs: BlobStore,
@@ -128,6 +145,8 @@ class AppModel(
     val notifier: Notifier = NoNotifier,
     /** Whether the device has a network: true, false, or null when the platform cannot tell. */
     private val isOnline: () -> Boolean? = { null },
+    /** Called after [WidgetFeed] changed, so a home-screen widget can redraw. */
+    private val onWidgetFeed: () -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
@@ -155,6 +174,8 @@ class AppModel(
 
     /** Recordings (TUM Live), oldest first. */
     val lectures: StateFlow<List<LectureView>> = _lectures.asStateFlow()
+    private val _appearance = MutableStateFlow(Appearance())
+    val appearance: StateFlow<Appearance> = _appearance.asStateFlow()
     private val _notify = MutableStateFlow(NotifySettings())
     val notify: StateFlow<NotifySettings> = _notify.asStateFlow()
     private var scheduled: List<Reminder>? = null
@@ -181,14 +202,29 @@ class AppModel(
     @Volatile private var manualSeq = 0
 
     @Volatile private var lastAttempt = 0L
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _messages = MutableSharedFlow<Message>(extraBufferCapacity = 8)
 
     /** One-off messages for a snackbar. */
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    val messages: SharedFlow<Message> = _messages.asSharedFlow()
+
+    private suspend fun say(text: String) = _messages.emit(Message(text))
+
+    /** Tells the user what just happened and offers to take it back. */
+    private fun offerUndo(
+        text: String,
+        undo: () -> Unit,
+    ) {
+        _messages.tryEmit(Message(text, "Undo", undo))
+    }
 
     init {
         scope.launch {
             blobs.read(SERVER)?.let { _server.value = it }
+            _appearance.value =
+                Appearance(
+                    ThemeMode.entries.firstOrNull { it.name == blobs.read(THEME) } ?: ThemeMode.SYSTEM,
+                    blobs.read(DYNAMIC_COLOR) != "false",
+                )
             _notify.value = NotifySettings(blobs.read(NOTIFY_DEADLINES) != "false", blobs.read(NOTIFY_NEWS) != "false")
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
@@ -288,7 +324,10 @@ class AppModel(
     fun setDone(
         task: TaskView,
         done: Boolean,
-    ) = edit(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done))))
+    ) {
+        edit(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done))))
+        if (done) offerUndo("Done: ${task.title}") { setDone(task, false) }
+    }
 
     fun setPriority(
         task: TaskView,
@@ -331,6 +370,12 @@ class AppModel(
         Collections.COURSE,
     )
 
+    /** [index] into the course palette; null goes back to the automatic colour. */
+    fun setCourseColor(
+        courseId: String,
+        index: Int?,
+    ) = edit(courseId, Edit(set = mapOf(UserFields.COLOR to (index?.let(::JsonPrimitive) ?: JsonNull))), Collections.COURSE)
+
     fun addTask(
         title: String,
         due: Long?,
@@ -347,7 +392,10 @@ class AppModel(
     fun setWatched(
         lecture: LectureView,
         watched: Boolean,
-    ) = edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+    ) {
+        edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+        if (watched) offerUndo("Marked as watched") { setWatched(lecture, false) }
+    }
 
     /** Creates a bookmark when [id] is null, else changes its note. */
     fun saveBookmark(
@@ -368,11 +416,7 @@ class AppModel(
         Collections.BOOKMARK,
     )
 
-    fun deleteBookmark(id: String) =
-        launchCatching {
-            engine.delete(Collections.BOOKMARK, id)
-            afterEdit()
-        }
+    fun deleteBookmark(id: String) = remove(Collections.BOOKMARK, id, "Bookmark deleted")
 
     /** Creates a module entry when [id] is null, else updates it. [grade] null: not graded yet. */
     fun saveGrade(
@@ -397,11 +441,7 @@ class AppModel(
         Collections.GRADE,
     )
 
-    fun deleteGrade(id: String) =
-        launchCatching {
-            engine.delete(Collections.GRADE, id)
-            afterEdit()
-        }
+    fun deleteGrade(id: String) = remove(Collections.GRADE, id, "Module deleted")
 
     fun openPlayer(lecture: LectureView) {
         _playing.value = lecture.id
@@ -524,26 +564,36 @@ class AppModel(
         edit(id ?: "user:${newId()}", Edit(set = set), Collections.EVENT)
     }
 
-    fun deleteEvent(event: EventView) =
-        launchCatching {
-            check(event.own) { "Only own events can be deleted" }
-            engine.delete(Collections.EVENT, event.id)
-            afterEdit()
-        }
+    /** Own events only; imported ones get hidden instead. */
+    fun deleteEvent(event: EventView) {
+        if (event.own) remove(Collections.EVENT, event.id, "Event deleted")
+    }
 
     /** Own tasks only; connector tasks come back on the next sync anyway, so they get marked done instead. */
-    fun deleteTask(task: TaskView) =
-        launchCatching {
-            engine.delete(Collections.TASK, task.id)
-            afterEdit()
+    fun deleteTask(task: TaskView) = remove(Collections.TASK, task.id, "Task deleted")
+
+    /** Deletes a record (a tombstone, so it syncs) and offers to bring it back. */
+    private fun remove(
+        collection: String,
+        id: String,
+        text: String,
+    ) = launchCatching {
+        engine.delete(collection, id)
+        afterEdit()
+        offerUndo(text) {
+            launchCatching {
+                engine.delete(collection, id, deleted = false)
+                afterEdit()
+            }
         }
+    }
 
     fun connect(
         source: Source,
         secret: String,
     ) = launchCatching {
         val info = api.connect(source, secret)
-        _messages.emit(if (info.state == ConnectorState.OK) "${source.label} connected" else "${source.label}: ${info.lastError}")
+        say(if (info.state == ConnectorState.OK) "${source.label} connected" else "${source.label}: ${info.lastError}")
         requestSync()
     }
 
@@ -553,7 +603,7 @@ class AppModel(
         url: String,
     ) = launchCatching {
         val info = api.setArtemisLink(courseId, url.trim().takeIf { it.isNotEmpty() })
-        _messages.emit(
+        say(
             when {
                 url.isBlank() -> "Artemis link removed"
                 info.state == ConnectorState.OK -> "Artemis linked"
@@ -567,7 +617,7 @@ class AppModel(
     fun requestTumOnlineToken(tumId: String) =
         launchCatching {
             api.requestTumOnlineToken(tumId)
-            _messages.emit("Token requested. Confirm \"UniPlaner\" in TUMonline (Token-Verwaltung).")
+            say("Token requested. Confirm \"UniPlaner\" in TUMonline (Token-Verwaltung).")
             requestSync()
         }
 
@@ -683,7 +733,26 @@ class AppModel(
             }
         val pending = store.pendingCount()
         _sync.update { it.copy(pending = pending) }
+        writeWidgetFeed()
         notifyChanges()
+    }
+
+    private var lastFeed: String? = null
+
+    private suspend fun writeWidgetFeed() {
+        val feed = WidgetFeed.encode(_events.value, _tasks.value, _courses.value, now())
+        if (feed == lastFeed) return
+        lastFeed = feed
+        blobs.write(WidgetFeed.BLOB, feed)
+        onWidgetFeed()
+    }
+
+    fun setAppearance(appearance: Appearance) {
+        _appearance.value = appearance
+        scope.launch {
+            blobs.write(THEME, appearance.theme.name)
+            blobs.write(DYNAMIC_COLOR, appearance.dynamicColor.toString())
+        }
     }
 
     fun setNotify(settings: NotifySettings) {
@@ -790,7 +859,7 @@ class AppModel(
                 // Throwable: Ktor's JS/Wasm engine reports network failures as kotlin.Error, not Exception.
                 @Suppress("TooGenericExceptionCaught") e: Throwable,
             ) {
-                _messages.emit(e.message ?: "Something went wrong")
+                say(e.message ?: "Something went wrong")
             }
         }
     }
@@ -813,6 +882,8 @@ class AppModel(
         const val RATE = "player-rate.txt"
         const val NOTIFY_DEADLINES = "notify-deadlines.txt"
         const val NOTIFY_NEWS = "notify-news.txt"
+        const val THEME = "theme.txt"
+        const val DYNAMIC_COLOR = "dynamic-color.txt"
         const val KNOWN_LECTURES = "known-lectures.txt"
         const val KNOWN_EXERCISES = "known-exercises.txt"
         const val KNOWN_REAUTH = "known-reauth.txt"

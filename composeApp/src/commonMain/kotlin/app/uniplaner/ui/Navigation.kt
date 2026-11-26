@@ -82,6 +82,24 @@ internal class Navigator(
             lectureCourseState.value = value
         }
 
+    /** Whether the search palette is open. */
+    var searching by mutableStateOf(false)
+
+    /**
+     * Details to open once the tab just selected shows (the search palette picks a task in Tasks, say). The tab's
+     * details host takes it and clears it.
+     */
+    var pendingDetail by mutableStateOf<Detail?>(null)
+
+    /** Goes to [dest] and opens [detail] there. */
+    fun show(
+        dest: Dest,
+        detail: Detail,
+    ) {
+        select(dest)
+        pendingDetail = detail
+    }
+
     /** The page on top, null on a tab's start. */
     val page: String? get() = stack.lastOrNull()
 

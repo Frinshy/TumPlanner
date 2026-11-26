@@ -20,11 +20,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -33,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -40,8 +45,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
@@ -74,6 +81,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
+import app.uniplaner.ui.theme.LocalCourseColors
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -100,7 +109,19 @@ fun MainScreen(model: AppModel) {
     // The tab whose "create" the FAB asked for; the tab opens its form and clears it.
     var creating by remember { mutableStateOf<Dest?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(model) { model.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(model) {
+        // The newest message replaces the one showing, so ticking off five tasks leaves one "Undo" (for the last).
+        model.messages.collectLatest { m ->
+            val result =
+                snackbar.showSnackbar(
+                    m.text,
+                    actionLabel = m.action,
+                    withDismissAction = m.action != null,
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) m.onAction?.invoke()
+        }
+    }
     val tabs = rememberSaveableStateHolder()
     if (page != null) {
         SystemBack(nav::back)
@@ -109,12 +130,15 @@ fun MainScreen(model: AppModel) {
     }
     val fab = dest.create?.takeIf { page == null }?.let { label -> FabSpec(label) { creating = dest } }
     val badges = navBadges(model)
+    val courses by model.courses.collectAsState()
+    val courseColors = remember(courses) { courses.mapNotNull { c -> c.color?.let { c.id to it } }.toMap() }
     Shortcuts.Register { e ->
         val d = Dest.entries.firstOrNull { it.key == e.key }
         when {
             d != null -> nav.select(d)
             e.key == Key.N && fab != null -> fab.onClick()
             e.key == Key.R -> model.syncNow()
+            e.key == Key.K && model.playing.value == null -> nav.searching = true
             e.key == Key.Comma -> nav.open(Navigator.SETTINGS)
             else -> return@Register false
         }
@@ -131,11 +155,25 @@ fun MainScreen(model: AppModel) {
 
     // Phones: room the tab's create button covers above the navigation bar, so the last item can scroll clear of it.
     val fabSpace = if (window.compact && fab != null) SHELL_FAB_SPACE else 0.dp
-    CompositionLocalProvider(LocalNavigator provides nav, LocalDetailRenderer provides renderDetail) {
+    CompositionLocalProvider(
+        LocalNavigator provides nav,
+        LocalDetailRenderer provides renderDetail,
+        LocalCourseColors provides courseColors,
+    ) {
         // Wide windows: rail and panes sit on a tinted window background.
         val background = if (window.compact) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
         Row(Modifier.fillMaxSize().background(background)) {
-            if (!window.compact) AppRail(dest, badges, { nav.select(it) }, fab, expandByDefault = window == WindowClass.LARGE)
+            if (!window.compact) {
+                AppRail(
+                    // While Progress is open its rail item is the selected one, not the tab beneath.
+                    dest.takeIf { page != Navigator.PROGRESS },
+                    badges,
+                    { nav.select(it) },
+                    fab,
+                    expandByDefault = window == WindowClass.LARGE,
+                    progressOpen = page == Navigator.PROGRESS,
+                ) { nav.select(nav.tab).also { nav.open(Navigator.PROGRESS) } }
+            }
             Scaffold(
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
@@ -173,6 +211,7 @@ fun MainScreen(model: AppModel) {
                             }
                         }
                     }
+                    if (nav.searching) SearchPalette(model) { nav.searching = false }
                     // Pages cover the tab; the navigation stays, so every tab is one tap away. Picking one closes
                     // the pages.
                     if (page != null) {
@@ -206,6 +245,14 @@ private fun DetailScope(
     content: @Composable () -> Unit,
 ) {
     val details = rememberDetails()
+    val nav = LocalNavigator.current
+    LaunchedEffect(active, nav.pendingDetail) {
+        val pending = nav.pendingDetail
+        if (active && pending != null) {
+            details.open(pending)
+            nav.pendingDetail = null
+        }
+    }
     CompositionLocalProvider(LocalDetails provides details) {
         content()
         if (active && !LocalWindowClass.current.twoPane) details.current?.let { LocalDetailRenderer.current(it) }
@@ -221,6 +268,9 @@ fun RowScope.CommonActions(model: AppModel) {
     val nav = LocalNavigator.current
     // Automatic syncs run quietly; the spinner is only for one the user asked for. While the server cannot be
     // reached the button turns into an offline mark (tap retries), so the state is visible on every tab.
+    Tip("Search (${Shortcuts.label("K")})") {
+        IconButton(onClick = { nav.searching = true }) { Icon(Icons.Rounded.Search, "Search") }
+    }
     val shortcut = "Sync now (${Shortcuts.label("R")})"
     when {
         sync.manual -> LoadingIndicator(Modifier.size(48.dp).padding(8.dp).semantics { contentDescription = "Syncing" })
@@ -320,12 +370,15 @@ private fun ShellFab(fab: FabSpec?) {
  * top. It follows the window (expanded on large windows, collapsed below) and the menu button switches it by hand.
  */
 @Composable
+@Suppress("LongParameterList")
 private fun AppRail(
-    dest: Dest,
+    dest: Dest?,
     badges: Map<Dest, Int>,
     onSelect: (Dest) -> Unit,
     fab: FabSpec?,
     expandByDefault: Boolean,
+    progressOpen: Boolean,
+    onProgress: () -> Unit,
 ) {
     val state =
         rememberWideNavigationRailState(if (expandByDefault) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed)
@@ -371,6 +424,15 @@ private fun AppRail(
                 railExpanded = expanded,
             )
         }
+        // Progress is a page, not a tab, but on wide windows it earns a place: ECTS and grades are worth a glance.
+        HorizontalDivider(Modifier.padding(horizontal = 28.dp, vertical = 8.dp).width(if (expanded) 160.dp else 40.dp))
+        WideNavigationRailItem(
+            selected = progressOpen,
+            onClick = onProgress,
+            icon = { Icon(if (progressOpen) Icons.Rounded.Insights else Icons.Outlined.Insights, null) },
+            label = { Text("Progress") },
+            railExpanded = expanded,
+        )
     }
 }
 

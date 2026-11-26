@@ -364,6 +364,8 @@ data class CourseView(
     val shortManual: Boolean = false,
     /** The name as the source spells it, for matching; [title] may be renamed by the user. */
     val sourceTitle: String = title,
+    /** Index into the app's course palette the user picked; null: one picked from the id. */
+    val color: Int? = null,
 ) {
     val ref get() = CourseMatcher.Course(id, sourceTitle, code)
 }
@@ -381,5 +383,6 @@ fun SyncRecord.toCourseView(): CourseView? {
         short = short ?: s.shortTitle ?: CourseMatcher.shortName(s.title),
         shortManual = short != null,
         sourceTitle = s.title,
+        color = userInt(UserFields.COLOR)?.takeIf { it >= 0 },
     )
 }

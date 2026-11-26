@@ -24,6 +24,18 @@
             </intent-filter>
         </activity>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <!-- Home-screen widget: now or next session and the nearest deadlines. -->
+        <receiver
+            android:name=".TodayWidgetReceiver"
+            android:exported="true"
+            android:label="UniPlaner: today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_widget" />
+        </receiver>
         <!-- Publishes the recording player's media session: the system media controls and notification. -->
         <service
             android:name="app.uniplaner.ui.PlaybackService"

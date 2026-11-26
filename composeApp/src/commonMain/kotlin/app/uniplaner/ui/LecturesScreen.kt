@@ -239,7 +239,7 @@ fun LecturesScreen(model: AppModel) {
 }
 
 /** Everything a search may hit: title, course name and short name, number, day and date. */
-private fun searchText(
+internal fun searchText(
     l: LectureView,
     courses: List<CourseView>,
     numbers: Map<String, Int>,

@@ -62,12 +62,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
+import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.TimeGrid
 import app.uniplaner.shared.model.rooms
 import app.uniplaner.ui.theme.Dimens
-import app.uniplaner.ui.theme.colors
+import app.uniplaner.ui.theme.eventColors
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -409,8 +410,17 @@ private fun DayColumn(
             val live = now in e.source.start until e.source.end
             val wide = laneWidth >= WIDE_BLOCK
             val short = e.courseId?.let(shorts::get)
-            val kind = e.source.kind.colors()
-            val color = if (live) c.onPrimary else kind.content
+            val kind = eventColors(e.source.kind, e.courseId)
+            // Lectures are filled, tutorials outlined in the course's colour, so the kind reads without the label.
+            val outlined = !live && e.source.kind == EventKind.TUTORIAL
+            val color =
+                if (live) {
+                    c.onPrimary
+                } else if (outlined) {
+                    c.onSurface
+                } else {
+                    kind.content
+                }
             val shape = RoundedCornerShape(BLOCK_CORNER)
             Column(
                 Modifier
@@ -418,9 +428,19 @@ private fun DayColumn(
                     .width(laneWidth - 2.dp)
                     .height(height - 2.dp)
                     .clip(shape)
-                    .background(if (live) c.primary else kind.container)
-                    .then(if (e.id == open) Modifier.border(2.dp, c.onSurface, shape) else Modifier)
-                    .alpha(if (e.visible) 1f else HIDDEN_ALPHA)
+                    .background(
+                        when {
+                            live -> c.primary
+                            outlined -> c.surfaceContainerLow
+                            else -> kind.container
+                        },
+                    ).then(
+                        when {
+                            e.id == open -> Modifier.border(2.dp, c.onSurface, shape)
+                            outlined -> Modifier.border(2.dp, kind.accent, shape)
+                            else -> Modifier
+                        },
+                    ).alpha(if (e.visible) 1f else HIDDEN_ALPHA)
                     .clickable { onOpen(e.id) }
                     .semantics { contentDescription = "${e.source.title}, ${Fmt.time(e.source.start)} to ${Fmt.time(e.source.end)}" }
                     .padding(horizontal = 8.dp, vertical = 6.dp),

@@ -1,6 +1,7 @@
 package app.uniplaner
 
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.NoNotifier
 import app.uniplaner.data.Notifier
+import app.uniplaner.data.ThemeMode
 import app.uniplaner.shared.client.BlobStore
 import app.uniplaner.ui.LocalWindowClass
 import app.uniplaner.ui.MainScreen
@@ -42,12 +44,20 @@ fun createModel(
     supabasePublishableKey: String = AppConfig.SUPABASE_PUBLISHABLE_KEY,
     server: String = AppConfig.API_URL,
     isOnline: () -> Boolean? = { null },
-): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline)
+    onWidgetFeed: () -> Unit = {},
+): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline, onWidgetFeed)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun App(model: AppModel) {
-    AppTheme {
+    val appearance by model.appearance.collectAsState()
+    val dark =
+        when (appearance.theme) {
+            ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+        }
+    AppTheme(dark = dark, dynamic = appearance.dynamicColor) {
         // Escape that nothing focused used goes back (desktop and web; Android has its own back); Ctrl/Cmd keys
         // run the shortcuts. The root takes focus at start so keys arrive before anything else is focused.
         val focus = remember { FocusRequester() }
