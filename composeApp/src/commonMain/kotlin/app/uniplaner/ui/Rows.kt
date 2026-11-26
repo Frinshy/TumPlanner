@@ -20,10 +20,13 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -206,6 +209,8 @@ fun EventRow(
     now: Long,
     shapes: ListItemShapes,
     showDay: Boolean = false,
+    recording: LectureView? = null,
+    onWatch: (LectureView) -> Unit = {},
 ) {
     val details = LocalDetails.current
     val detail = Detail.Event(e.id)
@@ -229,7 +234,8 @@ fun EventRow(
             Modifier.alpha(
                 when {
                     !e.visible -> HIDDEN_ALPHA
-                    past -> PAST_ALPHA
+                    // A recording still to watch keeps a past session at full strength.
+                    past && recording?.watched != false -> PAST_ALPHA
                     else -> 1f
                 },
             ),
@@ -260,7 +266,33 @@ fun EventRow(
                 { Text(parts.joinToString(" · "), color = if (live) c.primary else c.onSurfaceVariant) }
             },
         supportingContent = s.location?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        trailingContent = recording?.let { l -> { WatchButton(l) { onWatch(l) } } },
     ) { Text(s.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+}
+
+/** Plays a session's recording straight from a list; a ring shows how far it was watched. */
+@Composable
+fun WatchButton(
+    l: LectureView,
+    onClick: () -> Unit,
+) {
+    val label = watchLabel(l)
+    Tip(label) {
+        Box(contentAlignment = Alignment.Center) {
+            val started = !l.watched && l.progress > 0
+            if (started) {
+                CircularProgressIndicator(
+                    progress = { l.progress.toFloat() },
+                    modifier = Modifier.size(WATCH_RING),
+                    strokeWidth = 3.dp,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+            FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(WATCH_BUTTON)) {
+                Icon(if (l.watched) Icons.Rounded.Replay else Icons.Rounded.PlayArrow, label)
+            }
+        }
+    }
 }
 
 /** A task due on a day, for day lists (agenda): the same row frame as a session, with the due time. */
@@ -502,3 +534,6 @@ private val MARK_ICON = 20.dp
 private val CARD_ART = 112.dp
 private val CAROUSEL_ITEM = 260.dp
 private val CAROUSEL_HEIGHT = 206.dp
+
+private val WATCH_BUTTON = 40.dp
+private val WATCH_RING = 46.dp

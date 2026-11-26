@@ -102,6 +102,7 @@ fun TodayScreen(model: AppModel) {
 
     val hero = current ?: next
     val numbers = remember(lectures) { lectures.numbers() }
+    val recordings = remember(lectures, todays) { lectures.recordingsFor(todays) }
     // Started ones first, then the oldest not watched: the next few to catch up on.
     val catchUp = (resume + backlog).distinct()
     val exams = events.upcomingExams(now).take(MAX_EXAMS)
@@ -192,7 +193,9 @@ fun TodayScreen(model: AppModel) {
                             Column(Modifier.weight(1f)) {
                                 scheduleHeader()
                                 if (todays.isEmpty()) Empty("Nothing scheduled today.", Icons.Rounded.WbSunny)
-                                Group(todays) { e, shapes -> EventRow(e, now, shapes) }
+                                Group(
+                                    todays,
+                                ) { e, shapes -> EventRow(e, now, shapes, recording = recordings[e.id], onWatch = model::openPlayer) }
                                 if (!three && catchUp.isNotEmpty()) {
                                     catchUpHeader()
                                     CardColumns(model, catchUp.take(MAX_CARDS_TWO), courses, numbers, 2)
@@ -238,7 +241,9 @@ fun TodayScreen(model: AppModel) {
                 }
                 item(key = "schedule") { scheduleHeader() }
                 if (todays.isEmpty()) item(key = "free") { Empty("Nothing scheduled today.", Icons.Rounded.WbSunny) }
-                group(todays, { "t" + it.id }) { e, shapes -> EventRow(e, now, shapes) }
+                group(todays, { "t" + it.id }) { e, shapes ->
+                    EventRow(e, now, shapes, recording = recordings[e.id], onWatch = model::openPlayer)
+                }
                 item(key = "due") { dueHeader() }
                 if (deadlines.isEmpty()) item(key = "nodue") { Empty("No deadlines in the next 7 days.", Icons.Rounded.DoneAll) }
                 group(deadlines, { "d" + it.id }) { t, shapes -> TaskRow(model, t, shapes, now) }

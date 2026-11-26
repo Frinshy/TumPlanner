@@ -13,6 +13,7 @@ import app.uniplaner.ui.Fmt
 import app.uniplaner.ui.catchUpPace
 import app.uniplaner.ui.countdown
 import app.uniplaner.ui.daysUntil
+import app.uniplaner.ui.recordingsFor
 import app.uniplaner.ui.upcomingExams
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -39,6 +40,31 @@ class DerivedTest {
         due: Long?,
         done: Boolean = false,
     ) = TaskView(id, "T $id", due, "c1", false, null, Source.USER, null, done, 0, null, emptySet())
+
+    @Test
+    fun sessionsFindTheirPlayableRecordingOfTheSameCourse() {
+        val held = event("held", now - day, EventKind.LECTURE)
+        val other = event("other", now - 2 * day, EventKind.LECTURE)
+        val none = event("none", now - 3 * day, EventKind.LECTURE)
+
+        fun rec(
+            id: String,
+            start: Long,
+            course: String = "c1",
+            url: String? = "https://live.rbg.tum.de/w/ds/$id",
+        ) = LectureView(id, LectureSource(Source.TUMLIVE, id, start = start, courseId = course, url = url), false, course)
+        val lectures =
+            listOf(
+                // Started a few minutes late: still this session.
+                rec("1", held.source.start + 5 * 60_000L),
+                // Same slot, but another course.
+                rec("2", other.source.start, course = "c2"),
+                // Right course, but no stream to play.
+                rec("3", none.source.start, url = null),
+            )
+        val found = lectures.recordingsFor(listOf(held, other, none))
+        assertEquals(mapOf("held" to "1"), found.mapValues { it.value.id })
+    }
 
     @Test
     fun widgetFeedRoundTripsUpcomingSessionsAndOpenDeadlines() {
