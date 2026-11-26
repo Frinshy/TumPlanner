@@ -2,11 +2,21 @@
 
 package app.uniplaner.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.rounded.Add
@@ -66,8 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoundEffect
 import androidx.compose.ui.platform.SoundEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -116,8 +129,17 @@ fun MainScreen(model: AppModel) {
         }
     }
     val tabs = rememberSaveableStateHolder()
+    // The page a predictive back gesture is pulling away, and how far. Kept after the gesture commits, so the page
+    // leaves from where the finger let go; cleared once it has gone.
+    var backGesture by remember { mutableStateOf<Pair<String, BackProgress>?>(null) }
     if (page != null) {
-        SystemBack(nav::back)
+        PredictiveBack(
+            // Only a page right on top of the tab previews: what the shrinking page reveals is then the tab it
+            // goes back to. Deeper pages go back without the preview.
+            onProgress = { p -> if (nav.depth == 1) backGesture = page to p },
+            onCancel = { backGesture = null },
+            onBack = nav::back,
+        )
     } else if (dest != Dest.TODAY) {
         TabBack { nav.select(Dest.TODAY) }
     }
@@ -186,18 +208,28 @@ fun MainScreen(model: AppModel) {
                     // Under a page the tabs stay composed (scroll and state survive) but leave the accessibility tree.
                     Box(Modifier.fillMaxSize().then(if (page != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                         CompositionLocalProvider(LocalFabSpace provides fabSpace) {
-                            // No transition between destinations, so switching feels like one app.
-                            val d = dest
-                            tabs.SaveableStateProvider(d.name) {
-                                DetailScope(active = page == null) {
-                                    val create = creating == d
-                                    val done = { creating = null }
-                                    when (d) {
-                                        Dest.TODAY -> TodayScreen(model)
-                                        Dest.CALENDAR -> CalendarScreen(model, create, done)
-                                        Dest.TASKS -> TasksScreen(model, create, done)
-                                        Dest.LECTURES -> LecturesScreen(model)
-                                        Dest.COURSES -> CoursesScreen(model)
+                            // Fade through between tabs: the old one fades out quickly, the new one fades in while
+                            // it grows the last few percent. Short, so switching still feels instant.
+                            val motion = MaterialTheme.motionScheme
+                            AnimatedContent(
+                                dest,
+                                transitionSpec = {
+                                    (fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultEffectsSpec(), TAB_ENTER_SCALE))
+                                        .togetherWith(fadeOut(motion.fastEffectsSpec()))
+                                },
+                                label = "tab",
+                            ) { d ->
+                                tabs.SaveableStateProvider(d.name) {
+                                    DetailScope(active = page == null) {
+                                        val create = creating == d
+                                        val done = { creating = null }
+                                        when (d) {
+                                            Dest.TODAY -> TodayScreen(model)
+                                            Dest.CALENDAR -> CalendarScreen(model, create, done)
+                                            Dest.TASKS -> TasksScreen(model, create, done)
+                                            Dest.LECTURES -> LecturesScreen(model)
+                                            Dest.COURSES -> CoursesScreen(model)
+                                        }
                                     }
                                 }
                             }
@@ -206,8 +238,7 @@ fun MainScreen(model: AppModel) {
                     if (nav.searching) SearchPalette(model) { nav.searching = false }
                     // Pages cover the tab; the navigation stays, so every tab is one tap away. Picking one closes
                     // the pages.
-                    if (page != null) {
-                        val route = page
+                    PageLayer(page, nav, backGesture, onSettled = { backGesture = null }) { route ->
                         Surface(Modifier.fillMaxSize(), color = background) {
                             DetailScope(active = true) {
                                 when {
@@ -224,6 +255,77 @@ fun MainScreen(model: AppModel) {
                 }
             }
         }
+    }
+}
+
+/**
+ * The pages above the tab, with motion: a page slides in a little from the trailing side as it fades in (shared
+ * axis), and leaves the same way back; one page replacing another moves along the same axis. While a predictive
+ * back gesture pulls the top page away it shrinks, rounds its corners and shifts with the finger, showing the tab
+ * beneath, then leaves from there when the gesture commits.
+ */
+@Composable
+private fun PageLayer(
+    page: String?,
+    nav: Navigator,
+    backGesture: Pair<String, BackProgress>?,
+    onSettled: () -> Unit,
+    content: @Composable (String) -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    val transition = updateTransition(page, label = "page")
+    // Once the page a gesture pulled has finished leaving, forget the gesture.
+    val settled = transition.currentState == transition.targetState
+    val gestureRoute = backGesture?.first
+    LaunchedEffect(settled, page, gestureRoute) {
+        if (settled && gestureRoute != null && gestureRoute != page) onSettled()
+    }
+    transition.AnimatedContent(
+        transitionSpec = {
+            // Leaving the stack means going back: the motion runs the other way.
+            val back = initialState != null && initialState !in nav
+            val towards = if (back) -1 else 1
+            val enter =
+                if (targetState == null) {
+                    EnterTransition.None
+                } else {
+                    slideInHorizontally(motion.defaultSpatialSpec()) { towards * it / PAGE_SHIFT } + fadeIn(motion.defaultEffectsSpec())
+                }
+            val exit =
+                if (initialState == null) {
+                    ExitTransition.None
+                } else {
+                    slideOutHorizontally(motion.fastSpatialSpec()) { -towards * it / PAGE_SHIFT } + fadeOut(motion.fastEffectsSpec())
+                }
+            // Going back, the page that leaves stays on top while it fades, over what it reveals.
+            (enter togetherWith exit).apply { targetContentZIndex = if (back) -1f else 0f }
+        },
+    ) { route ->
+        if (route == null) return@AnimatedContent
+        val gesture = backGesture?.takeIf { it.first == route }?.second
+        // Follows the finger exactly; a cancelled gesture eases the page back to full size from the same side.
+        val fraction by animateFloatAsState(
+            gesture?.fraction ?: 0f,
+            if (gesture != null) snap() else motion.defaultEffectsSpec(),
+            label = "back",
+        )
+        val edge = remember { BooleanArray(1) { true } }
+        gesture?.let { edge[0] = it.fromLeft }
+        val corner = with(LocalDensity.current) { PREVIEW_CORNER.toPx() }
+        val shift = with(LocalDensity.current) { PREVIEW_SHIFT.toPx() }
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                if (fraction > 0f) {
+                    val p = PreviewEasing.transform(fraction.coerceIn(0f, 1f))
+                    val scale = 1f - (1f - PREVIEW_SCALE) * p
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = (if (edge[0]) 1f else -1f) * shift * p
+                    shape = RoundedCornerShape(corner * p)
+                    clip = true
+                }
+            },
+        ) { content(route) }
     }
 }
 
@@ -408,6 +510,18 @@ private fun AppRail(
         )
     }
 }
+
+/** Tabs fade in from this scale. */
+private const val TAB_ENTER_SCALE = 0.96f
+
+/** Pages slide in by a tenth of their width. */
+private const val PAGE_SHIFT = 10
+
+/** How far a page shrinks, how round it gets and how far it moves while a back gesture pulls it away. */
+private const val PREVIEW_SCALE = 0.9f
+private val PREVIEW_CORNER = 32.dp
+private val PREVIEW_SHIFT = 24.dp
+private val PreviewEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 /** Room the phone's create button (56) plus its 16 dp margin takes above the navigation bar. */
 private val SHELL_FAB_SPACE = 72.dp

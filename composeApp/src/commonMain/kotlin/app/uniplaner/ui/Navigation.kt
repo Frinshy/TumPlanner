@@ -103,6 +103,9 @@ internal class Navigator(
     /** The page on top, null on a tab's start. */
     val page: String? get() = stack.lastOrNull()
 
+    /** How many pages are stacked on the tab. */
+    val depth: Int get() = stack.size
+
     /** Whether [route] is somewhere in the stack; tells a push from a pop. */
     operator fun contains(route: String?) = route in stack
 

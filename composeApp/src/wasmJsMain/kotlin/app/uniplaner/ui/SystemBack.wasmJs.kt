@@ -8,6 +8,14 @@ import androidx.compose.runtime.Composable
 @Composable
 actual fun SystemBack(onBack: () -> Unit) = BackDispatcher.Register(onBack)
 
+/** No gesture to follow: Escape goes back at once. */
+@Composable
+actual fun PredictiveBack(
+    onProgress: (BackProgress) -> Unit,
+    onCancel: () -> Unit,
+    onBack: () -> Unit,
+) = BackDispatcher.Register(onBack)
+
 @Composable
 actual fun TabBack(onBack: () -> Unit) = Unit
 

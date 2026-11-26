@@ -2,8 +2,12 @@
 
 package app.uniplaner.ui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +39,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -61,6 +66,8 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,15 +165,15 @@ fun Section(
         Text(
             title,
             style = MaterialTheme.typography.titleMediumEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.semantics { heading() },
         )
         count?.let {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                 Text(
                     it.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.labelMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -340,8 +347,12 @@ fun SwitchRow(
     shapes: ListItemShapes,
     hint: String? = null,
 ) {
+    val haptics = rememberHaptics()
     SegmentedListItem(
-        onClick = { onCheckedChange(!checked) },
+        onClick = {
+            haptics.toggle(!checked)
+            onCheckedChange(!checked)
+        },
         shapes = shapes,
         colors = groupColors(),
         verticalAlignment = Alignment.CenterVertically,
@@ -381,7 +392,8 @@ fun Empty(
                 MaterialShapes.Cookie9Sided,
                 MaterialTheme.colorScheme.secondaryContainer,
                 MaterialTheme.colorScheme.onSecondaryContainer,
-                size = 80.dp,
+                Modifier.springIn(),
+                size = 96.dp,
             )
         }
         Text(
@@ -407,6 +419,16 @@ fun HeroCard(
     onClick: (() -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val motion = MaterialTheme.motionScheme
+    // Pressed, the corners tighten and the decoration turns: the card answers the finger, not just a ripple.
+    val corner by animateDpAsState(if (pressed) HERO_CORNER_PRESSED else HERO_CORNER, motion.fastSpatialSpec(), label = "corner")
+    val turn by animateFloatAsState(
+        if (pressed) DECOR_ROTATION + DECOR_PRESS_TURN else DECOR_ROTATION,
+        motion.defaultSpatialSpec(),
+        label = "turn",
+    )
     val inner: @Composable () -> Unit = {
         Box {
             decoration?.let {
@@ -417,26 +439,28 @@ fun HeroCard(
                     content.copy(alpha = DECOR_ICON_ALPHA),
                     // In the corner and partly cut off by the card, so it never sits under the text.
                     Modifier.align(Alignment.BottomEnd).offset(x = 28.dp, y = 28.dp),
-                    size = 148.dp,
-                    rotation = DECOR_ROTATION,
+                    size = 160.dp,
+                    rotation = turn,
                 )
             }
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
         }
     }
     val m = modifier.fillMaxWidth()
+    val cardShape = RoundedCornerShape(corner)
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            shape = MaterialTheme.shapes.extraLargeIncreased,
+            shape = cardShape,
             color = container,
             contentColor = content,
-            modifier = m,
+            interactionSource = interaction,
+            modifier = m.squish(interaction, HERO_SQUISH),
         ) {
             inner()
         }
     } else {
-        Surface(shape = MaterialTheme.shapes.extraLargeIncreased, color = container, contentColor = content, modifier = m) { inner() }
+        Surface(shape = cardShape, color = container, contentColor = content, modifier = m) { inner() }
     }
 }
 
@@ -510,7 +534,14 @@ fun StatTile(
     }
     val color = MaterialTheme.colorScheme.surfaceContainer
     if (onClick != null) {
-        Surface(onClick = onClick, shape = MaterialTheme.shapes.largeIncreased, color = color, modifier = modifier) { body() }
+        val interaction = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.largeIncreased,
+            color = color,
+            interactionSource = interaction,
+            modifier = modifier.squish(interaction),
+        ) { body() }
     } else {
         Surface(shape = MaterialTheme.shapes.largeIncreased, color = color, modifier = modifier) { body() }
     }
@@ -530,11 +561,15 @@ fun <T> SegmentedToggle(
     fill: Boolean = true,
     icon: ((T) -> ImageVector?)? = null,
 ) {
+    val haptics = rememberHaptics()
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, o ->
             ToggleButton(
                 checked = o == selected,
-                onCheckedChange = { onSelect(o) },
+                onCheckedChange = {
+                    if (o != selected) haptics.tick()
+                    onSelect(o)
+                },
                 shapes = connectedShapes(i, options.size),
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             ) {
@@ -718,6 +753,10 @@ private const val MAX_LABEL = 5
 private const val DECOR_ALPHA = 0.10f
 private const val DECOR_ICON_ALPHA = 0.25f
 private const val DECOR_ROTATION = 12f
+private const val DECOR_PRESS_TURN = 30f
+private const val HERO_SQUISH = 0.98f
+private val HERO_CORNER = 32.dp
+private val HERO_CORNER_PRESSED = 20.dp
 private val SCROLLBAR_GAP = 4.dp
 private val BOARD_COLUMN = 264.dp
 private val BOARD_GAP = 12.dp
