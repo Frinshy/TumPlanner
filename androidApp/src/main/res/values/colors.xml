@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TUM blue, the seed of the app's colour scheme. -->
+    <color name="ic_launcher_background">#3070B3</color>
+    <color name="ic_launcher_header">#D3E4FF</color>
+    <!-- The app's surface colour, so the window behind the first frame (and the splash screen) matches it. -->
+    <color name="window_background">#F9F9FE</color>
+</resources>

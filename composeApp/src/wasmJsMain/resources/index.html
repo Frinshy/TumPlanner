@@ -4,6 +4,10 @@
     <link rel="icon" type="image/png" href="icon.png">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- The app's surface colour, light or dark, for the browser chrome and the page while the app loads. -->
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#F9F9FE" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0C0E12" media="(prefers-color-scheme: dark)">
     <title>UniPlaner</title>
     <style>
         /* Compose draws into a canvas inside <body>; let it fill the whole window. */
@@ -13,6 +17,10 @@
             margin: 0;
             padding: 0;
             overflow: hidden;
+            background: #F9F9FE;
+        }
+        @media (prefers-color-scheme: dark) {
+            html, body { background: #0C0E12; }
         }
     </style>
     <script src="config.js"></script>

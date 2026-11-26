@@ -4,7 +4,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-PRIMARY = (103, 80, 164, 255)  # Material 3 baseline primary, the app's theme
+PRIMARY = (48, 112, 179, 255)  # TUM blue #3070B3, the seed of the app's colour scheme
+HEADER = (211, 228, 255, 255)  # light tone of the same blue, as in the Android adaptive icon
 ON_PRIMARY = (255, 255, 255, 255)
 S = 1024  # drawn large, scaled down
 
@@ -16,8 +17,8 @@ def draw() -> Image.Image:
     # Calendar page with a binding strip and two rings.
     page = (232, 262, 792, 792)
     d.rounded_rectangle(page, radius=70, fill=ON_PRIMARY)
-    d.rounded_rectangle((232, 262, 792, 392), radius=70, fill=(234, 221, 255, 255))
-    d.rectangle((232, 330, 792, 392), fill=(234, 221, 255, 255))
+    d.rounded_rectangle((232, 262, 792, 392), radius=70, fill=HEADER)
+    d.rectangle((232, 330, 792, 392), fill=HEADER)
     for x in (382, 642):
         d.rounded_rectangle((x - 26, 200, x + 26, 330), radius=26, fill=ON_PRIMARY)
         d.rounded_rectangle((x - 14, 212, x + 14, 318), radius=14, fill=PRIMARY)
@@ -42,6 +43,7 @@ def main() -> None:
     for name, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
         d = ROOT / "androidApp" / "src" / "main" / "res" / f"mipmap-{name}"
         d.mkdir(parents=True, exist_ok=True)
+        # Fallback only: Android 8+ uses the adaptive icon in mipmap-anydpi-v26 (with its themed layer).
         icon.resize((px, px), Image.LANCZOS).save(d / "ic_launcher.png")
 
 

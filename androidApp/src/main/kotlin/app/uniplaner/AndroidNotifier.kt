@@ -92,7 +92,7 @@ class AndroidNotifier(
             val n =
                 Notification
                     .Builder(context, CHANNEL)
-                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(title)
                     .setContentText(text)
                     .setStyle(Notification.BigTextStyle().bigText(text))

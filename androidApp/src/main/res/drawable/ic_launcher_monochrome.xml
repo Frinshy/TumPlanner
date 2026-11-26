@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The themed-icon layer: the same calendar in one colour. The system tints every opaque pixel, so the page is an
+    outline and the check a stroke instead of colours on a fill.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Page outline -->
+    <path
+        android:pathData="M41,36H67A6,6 0,0 1,73 42V68A6,6 0,0 1,67 74H41A6,6 0,0 1,35 68V42A6,6 0,0 1,41 36Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4" />
+    <!-- Binding strip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,47V42A6,6 0,0 1,41 36H67A6,6 0,0 1,73 42V47Z" />
+    <!-- Rings -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44.5,28.5A2.5,2.5 0,0 1,47 31V38A2.5,2.5 0,0 1,42 38V31A2.5,2.5 0,0 1,44.5 28.5Z M63.5,28.5A2.5,2.5 0,0 1,66 31V38A2.5,2.5 0,0 1,61 38V31A2.5,2.5 0,0 1,63.5 28.5Z" />
+    <!-- Check -->
+    <path
+        android:pathData="M44,59L51,66L64.5,52"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
