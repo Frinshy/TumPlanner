@@ -16,6 +16,11 @@
 		reverse_proxy server:8080
 	}
 
+	# Supabase Auth, self-hosted in the same stack (docker-compose.yml).
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+
 	# Web app settings, filled from this container's environment on every request (config.js is a template).
 	handle /config.js {
 		root * /srv/runtime

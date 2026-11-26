@@ -1,5 +1,6 @@
 # Production stack. On a server, this file plus .env next to it is all you need: `docker compose up -d`.
 # It serves plain HTTP on one port (LISTEN) for a reverse proxy in front, which does TLS.
+# It runs Supabase too (Postgres and Auth), so the stack needs nothing outside this host.
 # The images are built by CI on every push to main. Every setting is read from .env (see .env.example).
 # Update: docker compose pull && docker compose up -d
 # To build the images from this checkout instead, run deploy/build.sh.
@@ -10,13 +11,26 @@ services:
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/frinshy/uniplanner}-server:${UNIPLANER_VERSION:-latest}
     restart: unless-stopped
-    env_file: .env
+    # Only what the server needs; not the whole .env, which also holds Auth's signing key.
     environment:
       SERVER_PORT: "8080"
+      SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?set SECRETS_ENCRYPTION_KEY in .env}
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
       # Same origin as the web app, so no CORS needed.
       ALLOWED_ORIGINS: ""
+      DATABASE_URL: jdbc:postgresql://db:5432/postgres
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL in .env}
+      # Inside the stack; the issuer in the tokens is still SUPABASE_URL/auth/v1.
+      SUPABASE_JWKS_URL: http://auth:9999/.well-known/jwks.json
+      SUPABASE_JWT_AUDIENCE: authenticated
     read_only: true
     tmpfs: [/tmp]
+    depends_on:
+      db: { condition: service_healthy }
+      auth: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 30s
@@ -26,10 +40,99 @@ services:
   caddy:
     image: ${IMAGE_PREFIX:-ghcr.io/frinshy/uniplanner}-web:${UNIPLANER_VERSION:-latest}
     restart: unless-stopped
-    depends_on: [server]
+    depends_on: [server, auth]
     environment:
       SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL in .env}
-      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?set SUPABASE_PUBLISHABLE_KEY in .env}
+      # Sent by the apps as apikey; nothing in this stack checks it, but the apps want one.
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-self-hosted}
       APP_API_URL: ${APP_API_URL:-}
     ports:
       - "${LISTEN:-127.0.0.1:20080}:80"
+
+  # --- Supabase, self-hosted. Only what the apps use: Postgres and Auth. ---
+  # Neither publishes a port. Auth is reached through caddy at /auth/v1, so SUPABASE_URL is this stack's own address.
+
+  db:
+    # Supabase's Postgres: has the roles and the auth schema Auth expects.
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf -c log_min_messages=fatal
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_PORT: "5432"
+      PGPORT: "5432"
+      POSTGRES_DB: postgres
+      PGDATABASE: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - db-config:/etc/postgresql-custom
+    configs:
+      # Runs once, on an empty data volume. Changing POSTGRES_PASSWORD later does not change the roles.
+      - source: db-roles
+        target: /docker-entrypoint-initdb.d/init-scripts/99-roles.sql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  auth:
+    image: supabase/gotrue:v2.198.0
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: ${SUPABASE_URL}
+      GOTRUE_SITE_URL: ${SUPABASE_URL}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_DB_MAX_POOL_SIZE: "10"
+      # Tokens: ES256, signed with AUTH_JWT_KEYS and published at /auth/v1/.well-known/jwks.json for the server.
+      GOTRUE_JWT_KEYS: ${AUTH_JWT_KEYS:?set AUTH_JWT_KEYS in .env (deploy/supabase-keys.sh)}
+      GOTRUE_JWT_SECRET: ${AUTH_JWT_SECRET:?set AUTH_JWT_SECRET in .env (deploy/supabase-keys.sh)}
+      # Same issuer and audience as Supabase's cloud, so the server checks both the same way.
+      GOTRUE_JWT_ISSUER: ${SUPABASE_URL}/auth/v1
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_DISABLE_SIGNUP: ${AUTH_DISABLE_SIGNUP:-false}
+      # true: no confirmation mail, so no SMTP needed. ALLOWED_EMAILS still decides who may use the server.
+      GOTRUE_MAILER_AUTOCONFIRM: ${AUTH_AUTOCONFIRM:-true}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-UniPlaner}
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+configs:
+  # Gives Supabase's service roles the database password (from Supabase's docker/volumes/db/roles.sql).
+  db-roles:
+    content: |
+      \set pgpass `echo "$$POSTGRES_PASSWORD"`
+      ALTER USER authenticator WITH PASSWORD :'pgpass';
+      ALTER USER pgbouncer WITH PASSWORD :'pgpass';
+      ALTER USER supabase_auth_admin WITH PASSWORD :'pgpass';
+      ALTER USER supabase_functions_admin WITH PASSWORD :'pgpass';
+      ALTER USER supabase_storage_admin WITH PASSWORD :'pgpass';
+
+volumes:
+  db-data:
+  db-config:
