@@ -8,9 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,12 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Badge
@@ -36,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,8 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
-import androidx.compose.material3.WideNavigationRailValue
-import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -83,15 +77,14 @@ import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.ui.theme.LocalCourseColors
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /**
  * The app frame. Navigation is always visible; pages (settings, a course, progress, a login) stack on top of the
  * tab inside the content area.
  * - Phones: the navigation bar docked at the bottom, the tab's create button floating above it at the end,
  *   full-bleed pages that end above the bar.
- * - Tablets and desktop: the wide navigation rail on the window background with the create button on top
- *   (collapsed on medium and expanded windows, expanded on large ones); pages are rounded panes beside it.
+ * - Tablets and desktop: the collapsed navigation rail on the window background with the create button on top;
+ *   pages are rounded panes beside it.
  */
 @Composable
 fun MainScreen(model: AppModel) {
@@ -170,7 +163,6 @@ fun MainScreen(model: AppModel) {
                     badges,
                     { nav.select(it) },
                     fab,
-                    expandByDefault = window == WindowClass.LARGE,
                     progressOpen = page == Navigator.PROGRESS,
                 ) { nav.select(nav.tab).also { nav.open(Navigator.PROGRESS) } }
             }
@@ -366,50 +358,31 @@ private fun ShellFab(fab: FabSpec?) {
 }
 
 /**
- * Tablets and desktop: the wide rail on the window background, with the menu button and the create button on
- * top. It follows the window (expanded on large windows, collapsed below) and the menu button switches it by hand.
+ * Tablets and desktop: the navigation rail on the window background, always collapsed (labels under the icons),
+ * with the create button on top.
  */
 @Composable
-@Suppress("LongParameterList")
 private fun AppRail(
     dest: Dest?,
     badges: Map<Dest, Int>,
     onSelect: (Dest) -> Unit,
     fab: FabSpec?,
-    expandByDefault: Boolean,
     progressOpen: Boolean,
     onProgress: () -> Unit,
 ) {
-    val state =
-        rememberWideNavigationRailState(if (expandByDefault) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed)
-    LaunchedEffect(expandByDefault) { if (expandByDefault) state.expand() else state.collapse() }
-    val scope = rememberCoroutineScope()
-    val expanded = state.targetValue == WideNavigationRailValue.Expanded
     WideNavigationRail(
-        state = state,
         colors = WideNavigationRailDefaults.colors(containerColor = Color.Transparent),
         header = {
-            Column(Modifier.padding(start = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val menu = if (expanded) "Collapse navigation" else "Expand navigation"
-                Tip(menu) {
-                    IconButton(onClick = { scope.launch { state.toggle() } }) {
-                        Icon(if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu, menu)
-                    }
-                }
-                // Fixed height, so the items do not jump between tabs with and without a create button.
-                Box(Modifier.height(56.dp)) {
-                    fab?.let {
-                        Tip("${it.label} (${Shortcuts.label("N")})") {
-                            ExtendedFloatingActionButton(
-                                text = { Text(it.label) },
-                                icon = { Icon(Icons.Rounded.Add, if (expanded) null else it.label) },
-                                onClick = it.onClick,
-                                expanded = expanded,
-                                // Inside the rail the FAB rests flat.
-                                elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            )
-                        }
+            // Fixed height, so the items do not jump between tabs with and without a create button.
+            Box(Modifier.padding(start = 20.dp).height(56.dp)) {
+                fab?.let {
+                    Tip("${it.label} (${Shortcuts.label("N")})") {
+                        FloatingActionButton(
+                            onClick = it.onClick,
+                            // Inside the rail the FAB rests flat.
+                            elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        ) { Icon(Icons.Rounded.Add, it.label) }
                     }
                 }
             }
@@ -421,17 +394,17 @@ private fun AppRail(
                 onClick = { onSelect(d) },
                 icon = { NavIcon(d, d == dest, badges[d]) },
                 label = { Text(d.label) },
-                railExpanded = expanded,
+                railExpanded = false,
             )
         }
         // Progress is a page, not a tab, but on wide windows it earns a place: ECTS and grades are worth a glance.
-        HorizontalDivider(Modifier.padding(horizontal = 28.dp, vertical = 8.dp).width(if (expanded) 160.dp else 40.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 28.dp, vertical = 8.dp).width(40.dp))
         WideNavigationRailItem(
             selected = progressOpen,
             onClick = onProgress,
             icon = { Icon(if (progressOpen) Icons.Rounded.Insights else Icons.Outlined.Insights, null) },
             label = { Text("Progress") },
-            railExpanded = expanded,
+            railExpanded = false,
         )
     }
 }
