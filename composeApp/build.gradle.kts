@@ -74,6 +74,8 @@ kotlin {
             version = release(37) { minorApiLevel = 1 }
         }
         minSdk = 26
+        // Compose resources (the app's font) are packed as Android assets.
+        androidResources { enable = true }
     }
     jvm("desktop") {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -92,6 +94,7 @@ kotlin {
             api(compose.runtime)
             implementation(compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.resources)
             implementation(libs.compose.icons.core)
             implementation(libs.compose.icons.extended)
             implementation(libs.kotlinx.datetime)
@@ -124,6 +127,11 @@ kotlin {
             }
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "app.uniplaner.ui.resources"
+    publicResClass = false
 }
 
 compose.desktop {
