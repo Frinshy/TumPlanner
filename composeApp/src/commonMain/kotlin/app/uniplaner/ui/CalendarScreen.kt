@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +46,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.TimeGrid
 import app.uniplaner.shared.model.rooms
@@ -97,6 +101,7 @@ fun CalendarScreen(
     val events by model.events.collectAsState()
     val tasks by model.tasks.collectAsState()
     val courses by model.courses.collectAsState()
+    val lectures by model.lectures.collectAsState()
     val sync by model.sync.collectAsState()
     val details = LocalDetails.current
     val shorts = courses.associate { it.id to it.short }
@@ -108,6 +113,7 @@ fun CalendarScreen(
     val date = LocalDate.fromEpochDays(anchor)
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val shown = events.filter { showHidden || it.visible }
+    val recordings = remember(lectures, shown) { lectures.recordingsFor(shown) }
     val days =
         when (view) {
             CalView.DAY -> listOf(date)
@@ -187,15 +193,20 @@ fun CalendarScreen(
         },
     ) { padding ->
         when (view) {
-            CalView.AGENDA -> Agenda(days, today, shown, tasks, padding)
-            CalView.DAY -> TimeGridView(days, today, shown, tasks, shorts, padding) { details.open(Detail.Event(it)) }
+            CalView.AGENDA -> Agenda(days, today, shown, tasks, recordings, model::openPlayer, padding)
+            CalView.DAY ->
+                TimeGridView(days, today, shown, tasks, shorts, recordings, model::openPlayer, padding) {
+                    details.open(Detail.Event(it))
+                }
             CalView.WEEK -> {
                 // Weekends only when something happens on them.
                 val busy =
                     days.filter { d ->
                         d.dayOfWeek < DayOfWeek.SATURDAY || on(d, shown, tasks).let { it.first.isNotEmpty() || it.second.isNotEmpty() }
                     }
-                TimeGridView(busy, today, shown, tasks, shorts, padding) { details.open(Detail.Event(it)) }
+                TimeGridView(busy, today, shown, tasks, shorts, recordings, model::openPlayer, padding) {
+                    details.open(Detail.Event(it))
+                }
             }
         }
     }
@@ -249,6 +260,8 @@ private fun Agenda(
     today: LocalDate,
     events: List<EventView>,
     tasks: List<TaskView>,
+    recordings: Map<String, LectureView>,
+    onWatch: (LectureView) -> Unit,
     padding: PaddingValues,
 ) {
     val now = Fmt.now()
@@ -271,7 +284,7 @@ private fun Agenda(
             }
             group(items, { "$day/" + if (it is AgendaItem.Session) it.e.id else (it as AgendaItem.Due).t.id }) { item, shapes ->
                 when (item) {
-                    is AgendaItem.Session -> EventRow(item.e, now, shapes)
+                    is AgendaItem.Session -> EventRow(item.e, now, shapes, recording = recordings[item.e.id], onWatch = onWatch)
                     is AgendaItem.Due -> DeadlineRow(item.t, shapes)
                 }
             }
@@ -280,6 +293,7 @@ private fun Agenda(
 }
 
 /** Hour grid with one column per day. Overlapping sessions share the column width. */
+@Suppress("LongParameterList")
 @Composable
 private fun TimeGridView(
     days: List<LocalDate>,
@@ -287,6 +301,8 @@ private fun TimeGridView(
     events: List<EventView>,
     tasks: List<TaskView>,
     shorts: Map<String, String>,
+    recordings: Map<String, LectureView>,
+    onWatch: (LectureView) -> Unit,
     padding: PaddingValues,
     onOpen: (String) -> Unit,
 ) {
@@ -344,7 +360,19 @@ private fun TimeGridView(
                     }
                 }
                 days.forEachIndexed { i, d ->
-                    DayColumn(d, perDay[i].first.filter { !it.source.allDay }, first, last, now, shorts, open, Modifier.weight(1f), onOpen)
+                    DayColumn(
+                        d,
+                        perDay[i].first.filter { !it.source.allDay },
+                        first,
+                        last,
+                        now,
+                        shorts,
+                        recordings,
+                        onWatch,
+                        open,
+                        Modifier.weight(1f),
+                        onOpen,
+                    )
                 }
             }
             ColumnScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
@@ -388,6 +416,8 @@ private fun DayColumn(
     last: Int,
     now: Long,
     shorts: Map<String, String>,
+    recordings: Map<String, LectureView>,
+    onWatch: (LectureView) -> Unit,
     open: String?,
     modifier: Modifier,
     onOpen: (String) -> Unit,
@@ -451,7 +481,16 @@ private fun DayColumn(
                         .firstOrNull()
                         ?.let { it.second ?: it.first }
                 val facts = listOfNotNull(Fmt.time(e.source.start), e.source.kind.label, room)
-                BlockText(if (wide || short == null) e.source.title else short, color, MaterialTheme.typography.labelLargeEmphasized, 2)
+                val title = if (wide || short == null) e.source.title else short
+                val recording = recordings[e.id]?.takeIf { laneWidth >= BADGE_MIN_WIDTH && height >= BADGE_MIN_HEIGHT }
+                if (recording == null) {
+                    BlockText(title, color, MaterialTheme.typography.labelLargeEmphasized, 2)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BlockText(title, color, MaterialTheme.typography.labelLargeEmphasized, 2, Modifier.weight(1f))
+                        PlayBadge(recording, color) { onWatch(recording) }
+                    }
+                }
                 // Narrow blocks: one fact per line, so nothing breaks mid-word.
                 if (wide) BlockText(facts.joinToString(" · "), color) else facts.forEach { BlockText(it, color) }
             }
@@ -481,7 +520,30 @@ private fun BlockText(
     color: Color,
     style: TextStyle = MaterialTheme.typography.labelSmall,
     lines: Int = 1,
-) = Text(text, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    modifier: Modifier = Modifier,
+) = Text(text, style = style, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+
+/** A session block's own play control: opens the recording without the details sheet in between. */
+@Composable
+private fun PlayBadge(
+    l: LectureView,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    val label = watchLabel(l)
+    Tip(label) {
+        Box(
+            Modifier
+                .size(BADGE)
+                .clip(CircleShape)
+                .background(color.copy(alpha = BADGE_ALPHA))
+                .clickable(onClickLabel = label, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (l.watched) Icons.Rounded.Replay else Icons.Rounded.PlayArrow, label, Modifier.size(BADGE_ICON), tint = color)
+        }
+    }
+}
 
 @Composable
 private fun Chip(
@@ -524,6 +586,11 @@ private val HOUR_LABEL = 48.dp
 private val MIN_BLOCK = 24.dp
 private val WIDE_BLOCK = 140.dp
 private val BLOCK_CORNER = 12.dp
+private val BADGE = 24.dp
+private val BADGE_ICON = 16.dp
+private val BADGE_MIN_WIDTH = 64.dp
+private val BADGE_MIN_HEIGHT = 40.dp
+private const val BADGE_ALPHA = 0.16f
 private const val HOUR_MS = 3_600_000L
 private const val HOURS = 24
 private const val DEFAULT_FIRST = 8

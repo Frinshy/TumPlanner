@@ -56,6 +56,29 @@ fun List<LectureView>.recordingOf(e: EventView): LectureView? {
     }
 }
 
+/**
+ * Each of [events] that has a playable recording, by event id, matched as [recordingOf] does. Lookups for whole
+ * lists (agenda, week grid) without scanning every recording per session.
+ */
+fun List<LectureView>.recordingsFor(events: List<EventView>): Map<String, LectureView> {
+    val byCourse = filter { it.stream != null }.groupBy { it.courseId }
+    if (byCourse.isEmpty()) return emptyMap()
+    return buildMap {
+        for (e in events) {
+            val course = e.courseId ?: continue
+            byCourse[course]?.recordingOf(e)?.let { put(e.id, it) }
+        }
+    }
+}
+
+/** What a play control says about [l]: "Watch recording", "Resume · 23 min left", "Watch again". */
+fun watchLabel(l: LectureView): String =
+    when {
+        l.watched -> "Watch again"
+        l.progress > 0 && l.remainingMin > 0 -> "Resume · ${Fmt.duration(l.remainingMin)} left"
+        else -> "Watch recording"
+    }
+
 /** Number of each recording within its course, counted from the first: "lecture 7". */
 fun List<LectureView>.numbers(): Map<String, Int> =
     groupBy { it.courseId ?: it.source.courseName }

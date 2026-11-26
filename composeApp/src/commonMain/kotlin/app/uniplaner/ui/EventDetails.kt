@@ -10,11 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -40,6 +43,7 @@ import app.uniplaner.data.AppModel
 import app.uniplaner.data.EventDraft
 import app.uniplaner.data.label
 import app.uniplaner.shared.model.Collections
+import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.navigaTumUrl
 import app.uniplaner.shared.model.rooms
 import app.uniplaner.ui.theme.colors
@@ -90,6 +94,14 @@ fun EventDetailsSheet(
         val time = if (s.allDay) "all day" else "${Fmt.time(s.start)}–${Fmt.time(s.end)}"
         InfoLine(Icons.Rounded.AccessTime, "${Fmt.dayLong(Fmt.local(s.start).date)} · $time")
         val recording = lectures.recordingOf(e)?.takeIf { it.stream != null }
+        // A held lecture of a course that is recorded, whose recording has not come in yet.
+        val pending =
+            recording == null &&
+                s.kind == EventKind.LECTURE &&
+                s.end <= Fmt.now() &&
+                e.courseId != null &&
+                lectures.any { it.courseId == e.courseId }
+        if (pending) InfoLine(Icons.Rounded.OndemandVideo, "Recording not up yet; it shows here once TUM Live has it")
         if (recording != null || s.url != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recording?.let { l ->
@@ -98,7 +110,16 @@ fun EventDetailsSheet(
                         model.openPlayer(l)
                     }) {
                         Icon(Icons.Rounded.PlayArrow, null, Modifier.padding(end = 8.dp))
-                        Text(if (l.watched) "Watch again" else "Watch recording")
+                        Text(watchLabel(l))
+                    }
+                    val text = if (l.watched) "Mark as not watched" else "Mark as watched"
+                    OutlinedButton(onClick = { model.setWatched(l, !l.watched) }) {
+                        Icon(
+                            if (l.watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            null,
+                            Modifier.padding(end = 8.dp),
+                        )
+                        Text(text)
                     }
                 }
                 s.url?.let { url ->
