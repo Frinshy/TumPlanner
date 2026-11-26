@@ -180,6 +180,15 @@ class AppModel(
     val notify: StateFlow<NotifySettings> = _notify.asStateFlow()
     private var scheduled: List<Reminder>? = null
     private val notifyLock = Mutex()
+
+    /** Keeps refreshes in order, so one that read the store earlier cannot overwrite a newer one. */
+    private val refreshLock = Mutex()
+
+    /**
+     * Task edits shown before they reach the store. The engine shares its lock with sync, so a write can wait out a
+     * whole network round-trip; ticking a task off should not.
+     */
+    private val previews = MutableStateFlow(mapOf<String, Pair<Any, (TaskView) -> TaskView>>())
     private val _bookmarks = MutableStateFlow(emptyList<BookmarkView>())
 
     /** Bookmarks in recordings, by time. */
@@ -325,14 +334,14 @@ class AppModel(
         task: TaskView,
         done: Boolean,
     ) {
-        edit(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done))))
+        editTask(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done)))) { it.copy(done = done) }
         if (done) offerUndo("Done: ${task.title}") { setDone(task, false) }
     }
 
     fun setPriority(
         task: TaskView,
         priority: Int,
-    ) = edit(task.id, Edit(set = mapOf(UserFields.PRIORITY to JsonPrimitive(priority))))
+    ) = editTask(task.id, Edit(set = mapOf(UserFields.PRIORITY to JsonPrimitive(priority)))) { it.copy(priority = priority) }
 
     /** [courseId] null: back to automatic matching. Empty string: explicitly no course. */
     fun setCourse(
@@ -642,6 +651,27 @@ class AppModel(
         afterEdit()
     }
 
+    /** Like [edit] for a task, but shows [preview] of the change right away. */
+    private fun editTask(
+        id: String,
+        edit: Edit,
+        preview: (TaskView) -> TaskView,
+    ) {
+        val token = Any()
+        previews.update { it + (id to (token to preview)) }
+        _tasks.update { list -> list.map { if (it.id == id) preview(it) else it } }
+        launchCatching {
+            try {
+                engine.edit(Collections.TASK, id, edit)
+            } finally {
+                // Dropped before the refresh: from here on the store holds the change (or the edit failed and
+                // the refresh shows the truth again). Only this edit's own preview, not a newer one on the same task.
+                previews.update { if (it[id]?.first === token) it - id else it }
+                afterEdit()
+            }
+        }
+    }
+
     private suspend fun afterEdit() {
         refresh()
         requestSync()
@@ -702,11 +732,15 @@ class AppModel(
         return failure == null
     }
 
-    private suspend fun refresh() {
+    private suspend fun refresh() = refreshLock.withLock { refreshLocked() }
+
+    private suspend fun refreshLocked() {
         val courses = store.records(Collections.COURSE).mapNotNull { it.toCourseView() }.sortedBy { it.title }
         val refs = courses.map { it.ref }
         _courses.value = courses
-        _tasks.value = store.records(Collections.TASK).mapNotNull { it.toTaskView()?.matched(refs) }
+        val stored = store.records(Collections.TASK).mapNotNull { it.toTaskView()?.matched(refs) }
+        val shown = previews.value
+        _tasks.value = if (shown.isEmpty()) stored else stored.map { t -> shown[t.id]?.second?.invoke(t) ?: t }
         val hiddenCourses = courses.filter { it.hidden }.map { it.id }.toSet()
         val hiddenSeries = hiddenSeries()
         _events.value =
