@@ -31,16 +31,21 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +57,8 @@ import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
-import app.uniplaner.ui.theme.colors
+import app.uniplaner.ui.theme.eventColors
+import kotlinx.coroutines.launch
 
 /*
  * The rows every list is made of. Each is a segmented list item, so tasks, sessions, recordings and material look
@@ -82,35 +88,95 @@ fun TaskRow(
             "notes".takeIf { !task.notes.isNullOrBlank() },
             "conflict".takeIf { task.noteConflicts.isNotEmpty() },
         ).joinToString(" · ")
-    SegmentedListItem(
-        selected = details.isOpen(detail) && LocalWindowClass.current.twoPane,
-        onClick = { details.toggle(detail) },
-        onLongClick = { model.setPriority(task, if (task.priority > 0) 0 else 1) },
-        onLongClickLabel = if (task.priority > 0) "Unmark important" else "Mark important",
-        shapes = shapes,
-        colors = groupColors(),
-        leadingContent = { Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) }) },
-        supportingContent =
-            facts.takeIf { it.isNotEmpty() }?.let {
-                {
-                    Text(
-                        it,
-                        color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            },
-        trailingContent = { StarToggle(task.priority > 0) { model.setPriority(task, if (it) 1 else 0) } },
+    TaskSwipe(
+        task,
+        shapes,
+        enabled = LocalWindowClass.current.compact,
+        onDone = { model.setDone(task, !task.done) },
+        onImportant = { model.setPriority(task, if (task.priority > 0) 0 else 1) },
     ) {
-        Text(
-            task.title,
-            textDecoration = if (task.done) TextDecoration.LineThrough else null,
-            color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        SegmentedListItem(
+            selected = details.isOpen(detail) && LocalWindowClass.current.twoPane,
+            onClick = { details.toggle(detail) },
+            onLongClick = { model.setPriority(task, if (task.priority > 0) 0 else 1) },
+            onLongClickLabel = if (task.priority > 0) "Unmark important" else "Mark important",
+            shapes = shapes,
+            colors = groupColors(),
+            leadingContent = { Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) }) },
+            supportingContent =
+                facts.takeIf { it.isNotEmpty() }?.let {
+                    {
+                        Text(
+                            it,
+                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+            trailingContent = { StarToggle(task.priority > 0) { model.setPriority(task, if (it) 1 else 0) } },
+        ) {
+            Text(
+                task.title,
+                textDecoration = if (task.done) TextDecoration.LineThrough else null,
+                color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
+}
+
+/**
+ * Phones: swipe a task right to tick it off (or back on), left to mark it important. The row springs back; the
+ * snackbar's "Undo" covers a slip. Off on wide windows, where a mouse has the checkbox and star close at hand.
+ */
+@Composable
+private fun TaskSwipe(
+    task: TaskView,
+    shapes: ListItemShapes,
+    enabled: Boolean,
+    onDone: () -> Unit,
+    onImportant: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val state = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+    val c = MaterialTheme.colorScheme
+    SwipeToDismissBox(
+        state = state,
+        backgroundContent = {
+            val toDone = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val container = if (toDone) c.primaryContainer else c.tertiaryContainer
+            val content = if (toDone) c.onPrimaryContainer else c.onTertiaryContainer
+            val icon = if (toDone) Icons.Rounded.CheckCircle else Icons.Rounded.Star
+            val label =
+                when {
+                    toDone -> if (task.done) "Not done" else "Done"
+                    else -> if (task.priority > 0) "Not important" else "Important"
+                }
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .clip(shapes.shape)
+                    .background(container)
+                    .padding(horizontal = 24.dp),
+                horizontalArrangement = if (toDone) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = content)
+                Text(label, color = content, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
+            }
+        },
+        onDismiss = { direction ->
+            if (direction == SwipeToDismissBoxValue.StartToEnd) onDone() else onImportant()
+            scope.launch { state.reset() }
+        },
+    ) { content() }
 }
 
 @Composable
@@ -146,7 +212,7 @@ fun EventRow(
     val s = e.source
     val live = now in s.start until s.end
     val past = s.end <= now
-    val kind = s.kind.colors()
+    val kind = eventColors(s.kind, e.courseId)
     val c = MaterialTheme.colorScheme
     val status =
         when {

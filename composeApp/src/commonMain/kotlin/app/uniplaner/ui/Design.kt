@@ -79,7 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
+import app.uniplaner.ui.theme.CourseHues
 import app.uniplaner.ui.theme.Dimens
+import app.uniplaner.ui.theme.courseColors
+import app.uniplaner.ui.theme.stableHash
 
 /*
  * The app's design system on top of Material 3 Expressive. Every screen builds from these pieces:
@@ -637,18 +640,9 @@ class CourseBadge(
 
 @Composable
 fun courseBadge(id: String): CourseBadge {
-    val c = MaterialTheme.colorScheme
-    val palette =
-        listOf(
-            c.primaryContainer to c.onPrimaryContainer,
-            c.tertiaryContainer to c.onTertiaryContainer,
-            c.secondaryContainer to c.onSecondaryContainer,
-            c.primaryFixedDim to c.onPrimaryFixed,
-            c.tertiaryFixedDim to c.onTertiaryFixed,
-        )
-    val h = id.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-    val (bg, fg) = palette[h % palette.size]
-    return CourseBadge(CourseShapes[h / palette.size % CourseShapes.size], bg, fg)
+    val colors = courseColors(id)
+    val h = stableHash(id)
+    return CourseBadge(CourseShapes[h / CourseHues.size % CourseShapes.size], colors.container, colors.content)
 }
 
 /** A course's badge with [text] on it. */

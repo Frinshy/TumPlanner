@@ -19,7 +19,12 @@ class UniPlanerApp : Application() {
     val notifier by lazy { AndroidNotifier(this) }
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     val model: AppModel by lazy {
-        createModel(FileBlobStore(filesDir.toPath().resolve("uniplaner")), notifier, isOnline = ::online).also { m ->
+        createModel(
+            FileBlobStore(filesDir.toPath().resolve("uniplaner")),
+            notifier,
+            isOnline = ::online,
+            onWidgetFeed = { TodayWidget.refresh(this) },
+        ).also { m ->
             // Sync as soon as a network comes up again.
             connectivity.registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {

@@ -2,29 +2,39 @@
 
 package app.uniplaner.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
@@ -37,13 +47,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.Source
+import app.uniplaner.ui.theme.CourseHues
+import app.uniplaner.ui.theme.courseColors
+import app.uniplaner.ui.theme.courseHueIndex
 
 /** One course: numbers on top, then open tasks and sessions; recordings and settings beside. */
 @Suppress("LongMethod")
@@ -66,12 +84,14 @@ fun CourseScreen(
     }
     val uri = LocalUriHandler.current
     val nav = LocalNavigator.current
+    val details = LocalDetails.current
     val now = Fmt.now()
     val upcoming = events.filter { it.courseId == id && !it.hidden && !it.seriesHidden && it.source.end > now }.sortedBy { it.source.start }
     val tasks = allTasks.filter { it.courseId == id }
     val openTasks = tasks.filter { !it.done }.sortedForWork()
     val recordings = lectures.filter { it.courseId == id }
     val backlog = recordings.backlog()
+    val exam = events.filter { it.courseId == id }.upcomingExams(now, withinDays = Int.MAX_VALUE).firstOrNull()
     AppPage(
         c.title,
         subtitle = c.code,
@@ -95,6 +115,16 @@ fun CourseScreen(
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("${openTasks.size}", "open tasks", Modifier.weight(1f), Icons.Rounded.TaskAlt)
                     StatTile("${backlog.size}", "to watch", Modifier.weight(1f), Icons.Rounded.OndemandVideo) { nav.lectures(id) }
+                    exam?.let { e ->
+                        val days = daysUntil(now, e.source.start)
+                        StatTile(
+                            if (days > 1) "$days" else countdown(days),
+                            if (days > 1) "days to the exam" else "exam, ${Fmt.time(e.source.start)}",
+                            Modifier.weight(1f),
+                            Icons.Rounded.Quiz,
+                            MaterialTheme.colorScheme.error,
+                        ) { details.open(Detail.Event(e.id)) }
+                    }
                 }
             }
         }
@@ -182,23 +212,24 @@ private fun CourseSettings(
     var editing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        ColorRow(model, c, ListItemDefaults.segmentedShapes(0, 4))
         SwitchRow(
             "Show in calendar",
             !c.hidden,
             { model.setCourseHidden(c.id, !it) },
-            ListItemDefaults.segmentedShapes(0, 3),
+            ListItemDefaults.segmentedShapes(1, 4),
             "Off hides its sessions from Calendar and Today. Tasks stay.",
         )
         SegmentedListItem(
             onClick = { editing = true },
-            shapes = ListItemDefaults.segmentedShapes(1, 3),
+            shapes = ListItemDefaults.segmentedShapes(2, 4),
             colors = groupColors(),
             supportingContent = { Text(if (c.shortManual) c.short else "${c.short} (automatic)") },
             trailingContent = { Icon(Icons.Rounded.Edit, "Edit short name") },
         ) { Text("Short name") }
         SegmentedListItem(
             onClick = { linking = true },
-            shapes = ListItemDefaults.segmentedShapes(2, 3),
+            shapes = ListItemDefaults.segmentedShapes(3, 4),
             colors = groupColors(),
             supportingContent = { Text(if (artemisLinked) "Linked: deadlines, exams and tutorials show here" else "Not linked") },
             trailingContent = { Icon(Icons.Rounded.Edit, "Edit Artemis calendar link") },
@@ -226,6 +257,50 @@ private fun CourseSettings(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/**
+ * The course's colour: one swatch per palette hue on the course's own badge shape, the current one ticked. Tapping
+ * the ticked one again goes back to the automatic colour.
+ */
+@Composable
+private fun ColorRow(
+    model: AppModel,
+    c: CourseView,
+    shapes: ListItemShapes,
+) {
+    val current = courseHueIndex(c.id)
+    SegmentedListItem(
+        shapes = shapes,
+        colors = groupColors(),
+        supportingContent = {
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CourseHues.forEachIndexed { i, hue ->
+                    val colors = courseColors(i)
+                    val picked = i == current
+                    Tip(hue.name) {
+                        Box(
+                            Modifier
+                                .size(SWATCH)
+                                .clip(CircleShape)
+                                .background(colors.container)
+                                .then(if (picked) Modifier.border(3.dp, colors.accent, CircleShape) else Modifier)
+                                .selectable(selected = picked, role = Role.RadioButton) {
+                                    model.setCourseColor(c.id, if (picked && c.color != null) null else i)
+                                }.semantics { contentDescription = hue.name },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (picked) Icon(Icons.Rounded.Check, null, tint = colors.content, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        },
+    ) { Text(if (c.color == null) "Colour (automatic)" else "Colour") }
 }
 
 /** One course's Artemis calendar link. The link is secret, so the server never sends it back; saving replaces it. */
@@ -274,5 +349,6 @@ internal const val ARTEMIS_HOW_TO =
 private const val MAX_UPCOMING = 12
 private const val MAX_RECORDINGS = 5
 private const val MAX_SHORT = 12
+private val SWATCH = 36.dp
 private val THREE_COLUMNS = 1200.dp
 private val TWO_COLUMNS = 880.dp

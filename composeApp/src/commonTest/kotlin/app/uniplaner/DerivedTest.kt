@@ -1,0 +1,91 @@
+package app.uniplaner
+
+import app.uniplaner.data.WidgetFeed
+import app.uniplaner.shared.model.CourseView
+import app.uniplaner.shared.model.EventKind
+import app.uniplaner.shared.model.EventSource
+import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.LectureSource
+import app.uniplaner.shared.model.LectureView
+import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.model.TaskView
+import app.uniplaner.ui.Fmt
+import app.uniplaner.ui.catchUpPace
+import app.uniplaner.ui.countdown
+import app.uniplaner.ui.daysUntil
+import app.uniplaner.ui.upcomingExams
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class DerivedTest {
+    private val day = 24 * 3_600_000L
+
+    /** Noon today, so whole-day offsets stay on the intended calendar day. */
+    private val now = Fmt.at(Fmt.today(), 12 * 60)
+
+    private fun event(
+        id: String,
+        start: Long,
+        kind: EventKind,
+        hidden: Boolean = false,
+    ) = EventView(id, EventSource(Source.TUMONLINE, "E $id", start, start + 3_600_000L, kind = kind), hidden, courseId = "c1")
+
+    private fun task(
+        id: String,
+        due: Long?,
+        done: Boolean = false,
+    ) = TaskView(id, "T $id", due, "c1", false, null, Source.USER, null, done, 0, null, emptySet())
+
+    @Test
+    fun widgetFeedRoundTripsUpcomingSessionsAndOpenDeadlines() {
+        val events =
+            listOf(
+                event("past", now - day, EventKind.LECTURE),
+                event("soon", now + 3_600_000L, EventKind.LECTURE),
+                event("hidden", now + 2 * 3_600_000L, EventKind.LECTURE, hidden = true),
+                event("far", now + 30 * day, EventKind.LECTURE),
+            )
+        val tasks = listOf(task("open", now + day), task("done", now + day, done = true), task("undated", null))
+        val courses = listOf(CourseView("c1", "Diskrete Strukturen", "IN0015", null, false, short = "DS"))
+        val feed = WidgetFeed.decode(WidgetFeed.encode(events, tasks, courses, now))!!
+        assertEquals(listOf("E soon"), feed.sessions.map { it.title })
+        assertEquals("DS", feed.sessions.single().course)
+        assertEquals(listOf("T open"), feed.deadlines.map { it.title })
+        assertNull(WidgetFeed.decode("not json"))
+        assertNull(WidgetFeed.decode(null))
+    }
+
+    @Test
+    fun examsAreVisibleUpcomingOnesWithinTheHorizonSoonestFirst() {
+        val events =
+            listOf(
+                event("later", now + 20 * day, EventKind.EXAM),
+                event("sooner", now + 3 * day, EventKind.EXAM),
+                event("lecture", now + day, EventKind.LECTURE),
+                event("hidden", now + 2 * day, EventKind.EXAM, hidden = true),
+                event("past", now - 2 * day, EventKind.EXAM),
+                event("beyond", now + 90 * day, EventKind.EXAM),
+            )
+        assertEquals(listOf("sooner", "later"), events.upcomingExams(now).map { it.id })
+        assertEquals(3, daysUntil(now, now + 3 * day))
+        assertEquals("Today", countdown(0))
+        assertEquals("Tomorrow", countdown(1))
+        assertEquals("In 12 days", countdown(12))
+    }
+
+    @Test
+    fun catchUpPaceClearsTheBacklogWithinAWeek() {
+        val today = LocalDate(2026, 11, 23)
+
+        fun backlog(n: Int) = List(n) { LectureView("l$it", LectureSource(Source.TUMLIVE, "L$it"), watched = false) }
+        assertNull(emptyList<LectureView>().catchUpPace(today))
+        assertEquals("1 a day: caught up today", backlog(1).catchUpPace(today))
+        assertEquals("1 a day: caught up by tomorrow", backlog(2).catchUpPace(today))
+        // 10 at 2 a day takes 5 days: today to Friday.
+        assertEquals("2 a day: caught up by ${Fmt.day(today.plus(4, DateTimeUnit.DAY))}", backlog(10).catchUpPace(today))
+    }
+}

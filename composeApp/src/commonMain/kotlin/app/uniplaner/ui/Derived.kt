@@ -7,6 +7,9 @@ import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.TaskView
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 // Plain derivations the screens share: sorting, grouping and the short texts built from the model.
 
@@ -21,6 +24,24 @@ fun List<LectureView>.backlog(): List<LectureView> = filter { !it.watched }
 fun List<LectureView>.backlogText(): String {
     val min = sumOf { it.remainingMin }
     return "$size to watch" + if (min > 0) ", about ${Fmt.duration(min)}" else ""
+}
+
+/**
+ * A pace that clears the backlog within a week, counted from [today]: "2 a day: caught up by Fri 5.12.".
+ * Null when there is nothing to watch.
+ */
+fun List<LectureView>.catchUpPace(today: LocalDate): String? {
+    if (isEmpty()) return null
+    val perDay = (size + PACE_DAYS - 1) / PACE_DAYS
+    val days = (size + perDay - 1) / perDay
+    val finish = today.plus(days - 1, DateTimeUnit.DAY)
+    val by =
+        when (days) {
+            1 -> "today"
+            2 -> "by tomorrow"
+            else -> "by ${Fmt.day(finish)}"
+        }
+    return "$perDay a day: caught up $by"
 }
 
 /** Started and not finished, the most recently held first: what to pick up again. */
@@ -86,4 +107,5 @@ internal fun Double.fmt(decimals: Int = -1): String {
 }
 
 private const val TEN = 10.0
+private const val PACE_DAYS = 7
 private const val MATCH_EARLY_MS = 30 * 60_000L
