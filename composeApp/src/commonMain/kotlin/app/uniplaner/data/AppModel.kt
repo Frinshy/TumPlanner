@@ -501,11 +501,15 @@ class AppModel(
     fun addTask(
         title: String,
         due: Long?,
+        courseId: String? = null,
+        important: Boolean = false,
     ) {
         val set =
             buildMap {
                 put(UserFields.TITLE, JsonPrimitive(title.trim()))
                 due?.let { put(UserFields.DUE, JsonPrimitive(it)) }
+                courseId?.let { put(UserFields.COURSE_ID, JsonPrimitive(it)) }
+                if (important) put(UserFields.PRIORITY, JsonPrimitive(1))
             }
         edit("user:${newId()}", Edit(set = set))
     }

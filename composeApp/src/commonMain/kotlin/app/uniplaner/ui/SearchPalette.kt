@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
@@ -86,6 +87,13 @@ private sealed interface Hit {
     ) : Hit {
         override val key get() = "l" + l.id
     }
+
+    /** What was typed, as a new task. */
+    data class Add(
+        val q: QuickTask,
+    ) : Hit {
+        override val key get() = "add"
+    }
 }
 
 /**
@@ -114,10 +122,14 @@ fun SearchPalette(
             .lowercase()
             .split(' ')
             .filter { it.isNotEmpty() }
-    val hits =
-        remember(tokens, courses, tasks, events, lectures) {
-            if (tokens.isEmpty()) emptyList() else search(tokens, courses, tasks, events, lectures, numbers, now)
+    // "+ …" is a new task first; any other text can still become one from the end of the list.
+    val adding = query.trimStart().startsWith("+")
+    val quick = remember(query, courses) { parseQuickTask(query, courses, Fmt.now())?.let(Hit::Add) }
+    val found =
+        remember(tokens, courses, tasks, events, lectures, adding) {
+            if (tokens.isEmpty() || adding) emptyList() else search(tokens, courses, tasks, events, lectures, numbers, now)
         }
+    val hits = if (adding) listOfNotNull(quick) else found + listOfNotNull(quick)
     val open: (Hit) -> Unit = { h ->
         onDismiss()
         when (h) {
@@ -131,6 +143,7 @@ fun SearchPalette(
             }
             is Hit.Event -> nav.show(Dest.CALENDAR, Detail.Event(h.e.id))
             is Hit.Recording -> model.openPlayer(h.l)
+            is Hit.Add -> model.addTask(h.q.title, h.q.due, h.q.courseId, h.q.important)
         }
     }
     val compact = LocalWindowClass.current.compact
@@ -155,7 +168,7 @@ fun SearchPalette(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        placeholder = { Text("Search courses, tasks, sessions, recordings") },
+                        placeholder = { Text("Search, or + to add a task") },
                         leadingIcon = {
                             if (compact) {
                                 IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
@@ -181,7 +194,15 @@ fun SearchPalette(
                     when {
                         tokens.isEmpty() ->
                             Text(
-                                "Try a course (“ds”), a task, a room or a date (“18.11.”). Enter opens the first result.",
+                                "Try a course (“ds”), a task, a room or a date (“18.11.”). Enter opens the first result. " +
+                                    "Start with + to add a task: “+ DS sheet 4 fri 14”.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp),
+                            )
+                        hits.isEmpty() && adding ->
+                            Text(
+                                "Type the task after the +: “+ DS sheet 4 fri 14 !” adds it to DS, due Friday 14:00, important.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp),
@@ -233,6 +254,16 @@ private fun HitRow(
                             ?.let { Fmt.day(Fmt.local(it).date) },
                     ).joinToString(" · "),
                 )
+            is Hit.Add ->
+                Triple(
+                    "Add task",
+                    h.q.title,
+                    listOfNotNull(
+                        h.q.due?.let { "due ${Fmt.dueText(it)}" },
+                        course(h.q.courseId)?.short,
+                        "important".takeIf { h.q.important },
+                    ).joinToString(" · "),
+                )
         }
     ListItem(
         modifier = Modifier.padding(horizontal = 8.dp),
@@ -244,6 +275,7 @@ private fun HitRow(
                 is Hit.Task -> HitIcon(if (h.t.done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked)
                 is Hit.Event -> HitIcon(Icons.Rounded.Event)
                 is Hit.Recording -> HitIcon(Icons.Rounded.OndemandVideo)
+                is Hit.Add -> HitIcon(Icons.Rounded.Add)
             }
         },
         overlineContent = { Text(kind) },

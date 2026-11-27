@@ -441,7 +441,8 @@ left out for now. In order of value.
 Done so far (first cut, 2026-11-27): 1 Plan my week, 2 catch-up in hours, 3 offline recordings on Android
 (built and tested by unit tests; offline playback still needs a check on a real phone); 4 exam prep on the course
 page (revised weeks are `revised:<monday>` tags on the course record); 5 grade bonus, TUM's truncated average and
-the average the remaining ECTS need (Artemis points went with the Artemis session, so the bonus is entered by hand).
+the average the remaining ECTS need (Artemis points went with the Artemis session, so the bonus is entered by hand);
+7 quick add: "+ DS sheet 4 fri 14 !" in the search palette.
 
 **Top picks**
 1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work
