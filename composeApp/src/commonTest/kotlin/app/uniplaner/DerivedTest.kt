@@ -81,8 +81,36 @@ class DerivedTest {
         assertEquals(listOf("E soon"), feed.sessions.map { it.title })
         assertEquals("DS", feed.sessions.single().course)
         assertEquals(listOf("T open"), feed.deadlines.map { it.title })
+        assertEquals("soon", feed.sessions.single().id)
+        assertEquals("open", feed.deadlines.single().id)
         assertNull(WidgetFeed.decode("not json"))
         assertNull(WidgetFeed.decode(null))
+    }
+
+    @Test
+    fun widgetFeedCarriesExamsAndTheRecordingBacklog() {
+        val events =
+            listOf(
+                event("lecture", now + day, EventKind.LECTURE),
+                event("exam", now + 20 * day, EventKind.EXAM),
+                event("too far", now + 90 * day, EventKind.EXAM),
+            )
+
+        fun rec(
+            id: String,
+            watched: Boolean,
+        ) = LectureView(id, LectureSource(Source.TUMLIVE, "L $id", start = now - day, durationSec = 5400), watched)
+        val lectures = listOf(rec("1", false), rec("2", true), rec("3", false))
+        val feed = WidgetFeed.decode(WidgetFeed.encode(events, emptyList(), emptyList(), now, lectures))!!
+        assertEquals(listOf("exam"), feed.exams.map { it.id })
+        assertEquals(EventKind.EXAM, feed.exams.single().kind)
+        assertEquals(2, feed.backlogCount)
+        assertEquals(180, feed.backlogMin)
+        assertEquals(listOf("L 1", "L 3"), feed.backlog.map { it.title })
+        // A feed written by an older version still reads, with nothing in the new parts.
+        val old = WidgetFeed.decode("""{"sessions":[],"deadlines":[{"title":"T","due":1}]}""")!!
+        assertEquals(null, old.deadlines.single().id)
+        assertEquals(0, old.backlogCount)
     }
 
     @Test

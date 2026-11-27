@@ -22,15 +22,19 @@ data class Notice(
     val link: String? = null,
 )
 
-/** Where a tapped notification leads. Plain strings, so they fit in an Android intent. */
+/** Where a tapped notification or widget leads. Plain strings, so they fit in an Android intent. */
 object Links {
     const val TASKS = "tasks"
     const val LECTURES = "lectures"
     const val SETTINGS = "settings"
     const val TASK = "task:"
     const val CONNECTOR = "connector:"
+    const val CALENDAR = "calendar"
+    const val EVENT = "event:"
 
     fun task(id: String) = TASK + id
+
+    fun event(id: String) = EVENT + id
 
     fun connector(source: Source) = CONNECTOR + source.name
 

@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -416,6 +417,22 @@ class AppModel(
         if (done) {
             notifier.dismiss(Links.dueTag(task.id))
             offerUndo("Done: ${task.title}") { setDone(task, false) }
+        }
+    }
+
+    /**
+     * Ticks a task off from outside the app's screens: the deadlines widget. Waits for the store to load (the widget
+     * may start the app's process) and returns once the edit is stored and the widget feed rewritten; the sync to the
+     * server follows on its own. A task that is gone or already done is left alone.
+     */
+    suspend fun markDone(taskId: String) {
+        ready.first { it }
+        if (_tasks.value.none { it.id == taskId && !it.done }) return
+        notifier.dismiss(Links.dueTag(taskId))
+        try {
+            engine.edit(Collections.TASK, taskId, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(true))))
+        } finally {
+            afterEdit()
         }
     }
 
@@ -879,7 +896,7 @@ class AppModel(
     private var lastFeed: String? = null
 
     private suspend fun writeWidgetFeed() {
-        val feed = WidgetFeed.encode(_events.value, _tasks.value, _courses.value, now())
+        val feed = WidgetFeed.encode(_events.value, _tasks.value, _courses.value, now(), _lectures.value)
         if (feed == lastFeed) return
         lastFeed = feed
         blobs.write(WidgetFeed.BLOB, feed)

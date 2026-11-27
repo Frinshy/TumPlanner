@@ -24,7 +24,7 @@ class UniPlanerApp : Application() {
             FileBlobStore(filesDir.toPath().resolve("uniplaner")),
             notifier,
             isOnline = ::online,
-            onWidgetFeed = { TodayWidget.refresh(this) },
+            onWidgetFeed = { Widgets.refresh(this) },
         ).also { m ->
             // Sync as soon as a network comes up again.
             connectivity.registerDefaultNetworkCallback(

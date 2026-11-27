@@ -44,6 +44,51 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_widget" />
         </receiver>
+        <!-- More widgets on the same feed: the week's sessions, deadlines to tick off, exams, recordings to watch. -->
+        <receiver
+            android:name=".ScheduleWidgetReceiver"
+            android:exported="true"
+            android:label="UniPlaner: schedule">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/schedule_widget" />
+        </receiver>
+        <receiver
+            android:name=".DeadlinesWidgetReceiver"
+            android:exported="true"
+            android:label="UniPlaner: deadlines">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/deadlines_widget" />
+        </receiver>
+        <receiver
+            android:name=".ExamsWidgetReceiver"
+            android:exported="true"
+            android:label="UniPlaner: exams">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/exams_widget" />
+        </receiver>
+        <receiver
+            android:name=".CatchUpWidgetReceiver"
+            android:exported="true"
+            android:label="UniPlaner: catch up">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/catch_up_widget" />
+        </receiver>
         <!-- Publishes the recording player's media session: the system media controls and notification. -->
         <service
             android:name="app.uniplaner.ui.PlaybackService"

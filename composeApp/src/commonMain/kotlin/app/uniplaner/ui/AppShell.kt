@@ -371,7 +371,7 @@ private fun DetailScope(
     }
 }
 
-/** Goes where a notification's [Links] value points. Unknown links (from a newer version) leave the app as it is. */
+/** Goes where a notification's or widget's [Links] value points. Unknown links (from a newer version) leave the app as it is. */
 private fun openLink(
     nav: Navigator,
     link: String,
@@ -381,6 +381,8 @@ private fun openLink(
         link == Links.LECTURES -> nav.lectures(null)
         link == Links.SETTINGS -> nav.open(Navigator.SETTINGS)
         link.startsWith(Links.TASK) -> nav.show(Dest.TASKS, Detail.Task(link.removePrefix(Links.TASK)))
+        link == Links.CALENDAR -> nav.select(Dest.CALENDAR)
+        link.startsWith(Links.EVENT) -> nav.show(Dest.CALENDAR, Detail.Event(link.removePrefix(Links.EVENT)))
         link.startsWith(Links.CONNECTOR) -> {
             val source = Source.entries.firstOrNull { it.name == link.removePrefix(Links.CONNECTOR) }
             nav.select(nav.tab)

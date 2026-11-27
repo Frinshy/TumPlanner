@@ -27,6 +27,9 @@ object Fmt {
 
     fun day(d: LocalDate): String = "${weekday(d.dayOfWeek)} ${d.day}.${d.month.ordinal + 1}."
 
+    /** [day] of the local day [ms] falls on; for callers without kotlinx-datetime (the Android widgets). */
+    fun dayOf(ms: Long): String = day(local(ms).date)
+
     fun weekday(d: DayOfWeek): String = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[d.ordinal]
 
     /** "Monday, 23 November". */
