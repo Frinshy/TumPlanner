@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -116,8 +117,12 @@ fun EventEditorSheet(
     day: LocalDate,
     onSave: (EventDraft) -> Unit,
     onDismiss: () -> Unit,
+    /** New events only: offers a repeat, and gets every occurrence when one is picked. */
+    onSaveSeries: ((List<EventDraft>) -> Unit)? = null,
 ) {
     var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
+    var everyWeeks by rememberSaveable { mutableIntStateOf(0) }
+    var until by rememberSaveable { mutableStateOf<Long?>(null) }
     var location by rememberSaveable { mutableStateOf(initial?.location.orEmpty()) }
     var allDay by rememberSaveable { mutableStateOf(initial?.allDay == true) }
     var date by rememberSaveable { mutableStateOf((initial?.start?.let { Fmt.local(it).date } ?: day).toEpochDays()) }
@@ -126,24 +131,43 @@ fun EventEditorSheet(
     val d = LocalDate.fromEpochDays(date)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (initial == null) runCatching { focus.requestFocus() } }
-    val draft =
+
+    fun on(day: LocalDate): EventDraft? =
         when {
             title.isBlank() -> null
-            allDay -> EventDraft(title, Fmt.startOf(d), Fmt.startOf(d.plus(1, DateTimeUnit.DAY)), true, location)
+            allDay -> EventDraft(title, Fmt.startOf(day), Fmt.startOf(day.plus(1, DateTimeUnit.DAY)), true, location)
             // An end before the start means the event runs past midnight.
             else ->
                 EventDraft(
                     title,
-                    Fmt.at(d, from),
-                    if (to > from) Fmt.at(d, to) else Fmt.at(d.plus(1, DateTimeUnit.DAY), to),
+                    Fmt.at(day, from),
+                    if (to > from) Fmt.at(day, to) else Fmt.at(day.plus(1, DateTimeUnit.DAY), to),
                     false,
                     location,
                 )
         }
+    val draft = on(d)
+    val last = until?.let { LocalDate.fromEpochDays(it) } ?: d.plus(DEFAULT_REPEAT_WEEKS * WEEK, DateTimeUnit.DAY)
+    val series =
+        if (everyWeeks > 0 && draft != null) {
+            repeatDays(d, last, everyWeeks).mapNotNull(::on)
+        } else {
+            emptyList()
+        }
     FormSheet(
         title = if (initial == null) "New event" else "Edit event",
         onDismiss = onDismiss,
-        actions = { FormActions(if (initial == null) "Add event" else "Save", draft != null, onDismiss) { draft?.let(onSave) } },
+        actions = {
+            val label =
+                when {
+                    initial != null -> "Save"
+                    series.size > 1 -> "Add ${series.size} events"
+                    else -> "Add event"
+                }
+            FormActions(label, draft != null, onDismiss) {
+                if (series.size > 1 && onSaveSeries != null) onSaveSeries(series) else draft?.let(onSave)
+            }
+        },
     ) {
         OutlinedTextField(
             title,
@@ -166,8 +190,45 @@ fun EventEditorSheet(
             }
         }
         OutlinedTextField(location, { location = it }, label = { Text("Place") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (initial == null && onSaveSeries != null) {
+            Text("Repeat", style = MaterialTheme.typography.titleSmallEmphasized)
+            SegmentedToggle(REPEATS, everyWeeks, ::repeatLabel, { everyWeeks = it }, Modifier.fillMaxWidth())
+            if (everyWeeks > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Until", Modifier.padding(start = 4.dp))
+                    DateButton(last, { until = it.toEpochDays() }, Modifier.weight(1f))
+                }
+                Text(
+                    "${series.size} events. Each one can be changed or deleted on its own later.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
+
+/** [first], then every [everyWeeks] weeks up to and including [until]; at most [MAX_REPEATS] days. */
+internal fun repeatDays(
+    first: LocalDate,
+    until: LocalDate,
+    everyWeeks: Int,
+): List<LocalDate> =
+    generateSequence(first) { it.plus(everyWeeks * WEEK, DateTimeUnit.DAY) }
+        .takeWhile { it <= until }
+        .take(MAX_REPEATS)
+        .toList()
+
+private fun repeatLabel(weeks: Int) =
+    when (weeks) {
+        0 -> "Never"
+        1 -> "Weekly"
+        else -> "Every $weeks weeks"
+    }
+
+private val REPEATS = listOf(0, 1, 2)
+private const val DEFAULT_REPEAT_WEEKS = 12
+private const val MAX_REPEATS = 60
 
 /** A new own task: title, and optionally when it is due. */
 @Composable

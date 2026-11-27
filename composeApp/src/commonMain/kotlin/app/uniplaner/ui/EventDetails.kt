@@ -192,6 +192,14 @@ fun EventDetailsSheet(
                     Icon(Icons.Rounded.Delete, null, Modifier.padding(end = 8.dp))
                     Text("Delete")
                 }
+                // A repeating series: this one and every later one.
+                val later = e.repeatId?.let { r -> events.filter { it.repeatId == r && it.source.start >= s.start } }.orEmpty()
+                if (later.size > 1) {
+                    OutlinedButton(onClick = {
+                        model.deleteEvents(later, "${later.size} events deleted")
+                        onDismiss()
+                    }) { Text("Delete this and ${later.size - 1} later") }
+                }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

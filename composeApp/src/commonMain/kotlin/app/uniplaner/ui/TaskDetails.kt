@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -21,6 +24,7 @@ import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,9 +53,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.label
+import app.uniplaner.shared.model.CheckItem
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.Source
@@ -113,6 +120,27 @@ fun TaskDetailsSheet(
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         modifier = Modifier.weight(1f).semantics { contentDescription = Fmt.duration(m) },
                     ) { Text(if (m < HOUR) "${m}m" else "${m / HOUR}h", maxLines = 1) }
+                }
+            }
+        }
+        Checklist(model, task)
+        if (own) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Repeat", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
+                SegmentedToggle(
+                    TASK_REPEATS,
+                    task.repeatDays ?: 0,
+                    { d -> TASK_REPEAT_LABELS[d] ?: "$d days" },
+                    { d -> model.setRepeatDays(task, d.takeIf { it > 0 }) },
+                    Modifier.fillMaxWidth(),
+                )
+                task.repeatDays?.let { days ->
+                    Text(
+                        "Ticking it off adds the next one, due ${REPEAT_GAP[days] ?: "$days days"} later.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 }
             }
         }
@@ -229,6 +257,63 @@ private fun CoursePicker(
     }
 }
 
+/** Steps of the task as a checklist: tick, add, remove. Saved on the task, so it syncs. */
+@Composable
+private fun Checklist(
+    model: AppModel,
+    task: TaskView,
+) {
+    val items = task.checklist
+    var adding by remember(task.id) { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val done = items.count { it.done }
+        Text(
+            if (items.isEmpty()) "Checklist" else "Checklist · $done of ${items.size}",
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        Group(items.withIndex().toList()) { (i, item), shapes ->
+            SegmentedListItem(
+                onClick = { model.setChecklist(task, items.toMutableList().also { it[i] = item.copy(done = !item.done) }) },
+                shapes = shapes,
+                colors = groupColors(),
+                verticalAlignment = Alignment.CenterVertically,
+                leadingContent = { Checkbox(checked = item.done, onCheckedChange = null) },
+                trailingContent = {
+                    IconButton(onClick = { model.setChecklist(task, items.filterIndexed { j, _ -> j != i }) }) {
+                        Icon(Icons.Rounded.Close, "Remove step")
+                    }
+                },
+            ) {
+                Text(
+                    item.text,
+                    textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                    color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        val add = {
+            if (adding.isNotBlank()) {
+                model.setChecklist(task, items + CheckItem(adding.trim()))
+                adding = ""
+            }
+        }
+        OutlinedTextField(
+            adding,
+            { adding = it },
+            placeholder = { Text("Add a step") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            trailingIcon = { if (adding.isNotBlank()) IconButton(onClick = add) { Icon(Icons.Rounded.Add, "Add step") } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private val TASK_REPEATS = listOf(0, 1, 7, 14)
+private val TASK_REPEAT_LABELS = mapOf(0 to "Never", 1 to "Daily", 7 to "Weekly", 14 to "2 weeks")
+private val REPEAT_GAP = mapOf(1 to "a day", 7 to "a week", 14 to "2 weeks")
 private val ESTIMATES = listOf(15, 30, 60, 120, 240)
 private const val HOUR = 60
 private const val SAVE_AFTER_MS = 1_000L

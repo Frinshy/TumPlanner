@@ -225,6 +225,10 @@ fun CalendarScreen(
                 onCreateHandled()
             },
             onDismiss = onCreateHandled,
+            onSaveSeries = {
+                model.saveEventSeries(it)
+                onCreateHandled()
+            },
         )
     }
 }

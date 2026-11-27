@@ -5,6 +5,7 @@ import app.uniplaner.shared.sync.Hlc
 import app.uniplaner.shared.sync.SyncRecord
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -166,6 +167,15 @@ object UserFields {
     /** Own events from "Plan my week": the task or recording record id the block is for. */
     const val PLAN_FOR = "planFor"
 
+    /** Own events made as a repeating series: the id they share. */
+    const val REPEAT_ID = "repeatId"
+
+    /** Own tasks: days until the next one; ticking one off makes the next. */
+    const val REPEAT_DAYS = "repeatDays"
+
+    /** Tasks: a checklist, a JSON array of [CheckItem]. */
+    const val CHECKLIST = "checklist"
+
     /**
      * Lectures: the user's watched mark, set offline. The server forwards it to TUM Live on the next sync and then
      * clears it, so the source stays the single truth (and unmarking on the TUM Live website works).
@@ -242,6 +252,16 @@ data class TaskView(
     /** Stamp of [notes]; an edit sends it as its base so the server can spot concurrent edits. */
     val notesStamp: Hlc? = null,
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
+    val checklist: List<CheckItem> = emptyList(),
+    /** Own repeating tasks: days to the next one ([UserFields.REPEAT_DAYS]). */
+    val repeatDays: Int? = null,
+)
+
+/** One step of a task's checklist. */
+@Serializable
+data class CheckItem(
+    val text: String,
+    val done: Boolean = false,
 )
 
 /**
@@ -280,6 +300,12 @@ fun SyncRecord.toTaskView(): TaskView? {
         estimateMin = userInt(UserFields.ESTIMATE_MIN)?.takeIf { it > 0 },
         notesStamp = notesStamp(),
         noteConflicts = Conflicts.copies(user, UserFields.NOTES),
+        checklist =
+            userField(UserFields.CHECKLIST)
+                ?.takeIf { it !is JsonNull }
+                ?.let { runCatching { ModelJson.decodeFromJsonElement(ListSerializer(CheckItem.serializer()), it) }.getOrNull() }
+                .orEmpty(),
+        repeatDays = userInt(UserFields.REPEAT_DAYS)?.takeIf { it > 0 },
     )
 }
 
@@ -299,6 +325,8 @@ data class EventView(
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
     /** A planned work block: the task or recording it is for ([UserFields.PLAN_FOR]). */
     val planFor: String? = null,
+    /** Own events of one repeating series share this ([UserFields.REPEAT_ID]). */
+    val repeatId: String? = null,
 ) {
     /** Same course, title and kind: all sessions of one lecture or tutorial. */
     val series: String get() = "${source.origin}|${source.title}|${source.kind}"
@@ -322,6 +350,7 @@ fun SyncRecord.toEventView(): EventView? {
         notesStamp = notesStamp(),
         noteConflicts = Conflicts.copies(user, UserFields.NOTES),
         planFor = userString(UserFields.PLAN_FOR),
+        repeatId = userString(UserFields.REPEAT_ID),
     )
 }
 

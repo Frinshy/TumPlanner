@@ -89,6 +89,8 @@ fun TaskRow(
             course?.short ?: task.courseName,
             task.origin.takeIf { it != Source.USER }?.label,
             task.estimateMin?.let { "~${Fmt.duration(it)}" },
+            task.checklist.takeIf { it.isNotEmpty() }?.let { c -> "${c.count { it.done }}/${c.size}" },
+            "repeats".takeIf { task.repeatDays != null },
             "notes".takeIf { !task.notes.isNullOrBlank() },
             "conflict".takeIf { task.noteConflicts.isNotEmpty() },
         ).joinToString(" · ")

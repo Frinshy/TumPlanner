@@ -14,6 +14,7 @@ import app.uniplaner.shared.client.ServerApi
 import app.uniplaner.shared.client.Session
 import app.uniplaner.shared.client.SignedOut
 import app.uniplaner.shared.model.BookmarkView
+import app.uniplaner.shared.model.CheckItem
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ConnectorSource
 import app.uniplaner.shared.model.ConnectorState
@@ -65,11 +66,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -431,7 +438,79 @@ class AppModel(
         editTask(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done)))) { it.copy(done = done) }
         if (done) {
             notifier.dismiss(Links.dueTag(task.id))
-            offerUndo("Done: ${task.title}") { setDone(task, false) }
+            // A repeating own task makes its next one; undo takes that back too.
+            val next = if (!task.done) nextOf(task)?.also { (id, set) -> edit(id, Edit(set = set)) } else null
+            offerUndo("Done: ${task.title}") {
+                setDone(task, false)
+                next?.let { (id, _) -> launchCatching { engine.delete(Collections.TASK, id).also { afterEdit() } } }
+            }
+        }
+    }
+
+    /** The next task of a repeating own task: same title, course, estimate and checklist (unticked), due later. */
+    private fun nextOf(task: TaskView): Pair<String, Map<String, JsonElement>>? {
+        val days = task.repeatDays ?: return null
+        if (task.origin != Source.USER) return null
+        val zone = TimeZone.currentSystemDefault()
+        val due = Instant.fromEpochMilliseconds(task.due ?: now()).plus(days, DateTimeUnit.DAY, zone).toEpochMilliseconds()
+        val set =
+            buildMap {
+                put(UserFields.TITLE, JsonPrimitive(task.title))
+                put(UserFields.DUE, JsonPrimitive(due))
+                put(UserFields.REPEAT_DAYS, JsonPrimitive(days))
+                if (task.courseManual) task.courseId?.let { put(UserFields.COURSE_ID, JsonPrimitive(it)) }
+                task.estimateMin?.let { put(UserFields.ESTIMATE_MIN, JsonPrimitive(it)) }
+                if (task.priority > 0) put(UserFields.PRIORITY, JsonPrimitive(task.priority))
+                if (task.checklist.isNotEmpty()) put(UserFields.CHECKLIST, checklistJson(task.checklist.map { it.copy(done = false) }))
+            }
+        return "user:${newId()}" to set
+    }
+
+    /** Own tasks: repeat every [days] days once done; null stops repeating. */
+    fun setRepeatDays(
+        task: TaskView,
+        days: Int?,
+    ) = edit(task.id, Edit(set = mapOf(UserFields.REPEAT_DAYS to (days?.let(::JsonPrimitive) ?: JsonNull))))
+
+    fun setChecklist(
+        task: TaskView,
+        items: List<CheckItem>,
+    ) = editTask(task.id, Edit(set = mapOf(UserFields.CHECKLIST to checklistJson(items)))) { it.copy(checklist = items) }
+
+    private fun checklistJson(items: List<CheckItem>): JsonElement =
+        ModelJson.encodeToJsonElement(ListSerializer(CheckItem.serializer()), items)
+
+    /** Own events: creates all of [drafts] as one repeating series (they share a repeat id). */
+    fun saveEventSeries(drafts: List<EventDraft>) {
+        val series = newId()
+        launchCatching {
+            for (d in drafts) {
+                engine.edit(
+                    Collections.EVENT,
+                    "user:${newId()}",
+                    Edit(
+                        set =
+                            eventFields(d) + (UserFields.REPEAT_ID to JsonPrimitive(series)),
+                    ),
+                )
+            }
+            afterEdit()
+        }
+    }
+
+    /** Deletes several own events at once, with one undo. */
+    fun deleteEvents(
+        events: List<EventView>,
+        text: String,
+    ) = launchCatching {
+        val own = events.filter { it.own }
+        for (e in own) engine.delete(Collections.EVENT, e.id)
+        afterEdit()
+        offerUndo(text) {
+            launchCatching {
+                for (e in own) engine.delete(Collections.EVENT, e.id, deleted = false)
+                afterEdit()
+            }
         }
     }
 
@@ -442,10 +521,11 @@ class AppModel(
      */
     suspend fun markDone(taskId: String) {
         ready.first { it }
-        if (_tasks.value.none { it.id == taskId && !it.done }) return
+        val task = _tasks.value.firstOrNull { it.id == taskId && !it.done } ?: return
         notifier.dismiss(Links.dueTag(taskId))
         try {
             engine.edit(Collections.TASK, taskId, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(true))))
+            nextOf(task)?.let { (id, set) -> engine.edit(Collections.TASK, id, Edit(set = set)) }
         } finally {
             afterEdit()
         }
@@ -762,22 +842,21 @@ class AppModel(
     fun saveEvent(
         id: String?,
         draft: EventDraft,
-    ) {
-        val set =
-            mapOf(
-                UserFields.TITLE to JsonPrimitive(draft.title.trim()),
-                UserFields.START to JsonPrimitive(draft.start),
-                UserFields.END to JsonPrimitive(draft.end),
-                UserFields.ALL_DAY to JsonPrimitive(draft.allDay),
-                UserFields.LOCATION to (
-                    draft.location
-                        .trim()
-                        .takeIf { it.isNotEmpty() }
-                        ?.let(::JsonPrimitive) ?: JsonNull
-                ),
-            )
-        edit(id ?: "user:${newId()}", Edit(set = set), Collections.EVENT)
-    }
+    ) = edit(id ?: "user:${newId()}", Edit(set = eventFields(draft)), Collections.EVENT)
+
+    private fun eventFields(draft: EventDraft): Map<String, JsonElement> =
+        mapOf(
+            UserFields.TITLE to JsonPrimitive(draft.title.trim()),
+            UserFields.START to JsonPrimitive(draft.start),
+            UserFields.END to JsonPrimitive(draft.end),
+            UserFields.ALL_DAY to JsonPrimitive(draft.allDay),
+            UserFields.LOCATION to (
+                draft.location
+                    .trim()
+                    .takeIf { it.isNotEmpty() }
+                    ?.let(::JsonPrimitive) ?: JsonNull
+            ),
+        )
 
     /** Own events only; imported ones get hidden instead. */
     fun deleteEvent(event: EventView) {
