@@ -34,6 +34,9 @@ object Collections {
     /** User-only records of study time from the timer ([StudyView]). */
     const val STUDY = "study"
 
+    /** User-only records `day:<epoch day>`, tagged `w:<lecture id>` for each recording finished that day. */
+    const val ACTIVITY = "activity"
+
     /** Lecture units from the old Artemis session connector; only still named so the server can clear them. */
     const val UNIT = "unit"
     const val CONNECTOR = "connector"
@@ -259,6 +262,8 @@ data class TaskView(
     val notesStamp: Hlc? = null,
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
     val checklist: List<CheckItem> = emptyList(),
+    /** When it was ticked off, from the stamp of the done mark; null while open. */
+    val doneAt: Long? = null,
     /** Own repeating tasks: days to the next one ([UserFields.REPEAT_DAYS]). */
     val repeatDays: Int? = null,
 )
@@ -312,6 +317,11 @@ fun SyncRecord.toTaskView(): TaskView? {
                 ?.let { runCatching { ModelJson.decodeFromJsonElement(ListSerializer(CheckItem.serializer()), it) }.getOrNull() }
                 .orEmpty(),
         repeatDays = userInt(UserFields.REPEAT_DAYS)?.takeIf { it > 0 },
+        doneAt =
+            user.fields[UserFields.DONE]
+                ?.takeIf { userBool(UserFields.DONE) == true }
+                ?.hlc
+                ?.wall,
     )
 }
 

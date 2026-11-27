@@ -60,6 +60,8 @@ fun ProgressScreen(
     val grades by model.grades.collectAsState()
     val courses by model.courses.collectAsState()
     val studies by model.studies.collectAsState()
+    val tasks by model.tasks.collectAsState()
+    val watchedDays by model.watchedDays.collectAsState()
     var editing by remember { mutableStateOf<GradeView?>(null) }
     var adding by remember { mutableStateOf(false) }
     val degree = DegreeProgress.of(grades)
@@ -72,6 +74,8 @@ fun ProgressScreen(
     ) { padding ->
         val overview: LazyListScope.() -> Unit = {
             item(key = "degree") { DegreeCard(degree) }
+            item(key = "activityH") { Section("Activity") }
+            item(key = "activity") { ActivityCard(remember(tasks, watchedDays, studies) { activityByDay(tasks, watchedDays, studies) }) }
             item(key = "studyH") { Section("Study time this week") }
             item(key = "study") { StudyCard(studies, grades, courses) }
             if (degree.remainingEcts > 0 && degree.average != null) {

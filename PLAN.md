@@ -449,7 +449,9 @@ Android; sessions are user-only `study` records; Progress shows the week per cou
 9 calendar feed (`/feed/<token>.ics`, built from the synced records with the shared views, so hidden sessions stay
 hidden; open deadlines as 15 min blocks ending at the due time; Settings → Calendar apps); 10 morning summary
 (Settings → Notifications; planned 3 mornings ahead with each day's text, so it comes without opening the app); 11 "only this
-semester" (synced switch on `pref:calendar`; winter 1 Oct–31 Mar, summer 1 Apr–30 Sep; filters lists, not the calendar).
+semester" (synced switch on `pref:calendar`; winter 1 Oct–31 Mar, summer 1 Apr–30 Sep; filters lists, not the calendar); 12 activity heatmap
+and streak in Progress (tasks from the stamp of their done mark, so history counts too; recordings from `activity`
+day records tagged when finished, from now on; study time from the timer).
 
 **Top picks**
 1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work

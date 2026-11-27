@@ -76,3 +76,16 @@ class StudyWeekTest {
         assertEquals(mapOf("ds" to 720), w.targets, "6 ECTS × 30 h / 15 weeks = 12 h a week")
     }
 }
+
+class ActivityTest {
+    @Test
+    fun daysAndStreak() {
+        val days = Activity.byDay(listOf(10L, 10L, 12L), mapOf(11L to 1), mapOf(12L to 45, 8L to 20))
+        assertEquals(DayActivity(2, 0, 0), days[10])
+        assertEquals(2, days.getValue(12).score, "a task and 45 min (one half hour)")
+        assertEquals(3, Activity.streak(days, 12), "10, 11, 12")
+        assertEquals(3, Activity.streak(days, 13), "an empty today does not break it")
+        assertEquals(0, Activity.streak(days, 15))
+        assertEquals(1, Activity.streak(days, 8), "20 min of study is still a day")
+    }
+}

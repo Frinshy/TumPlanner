@@ -13,6 +13,7 @@ import app.uniplaner.shared.client.PersistentSyncStore
 import app.uniplaner.shared.client.ServerApi
 import app.uniplaner.shared.client.Session
 import app.uniplaner.shared.client.SignedOut
+import app.uniplaner.shared.model.Activity
 import app.uniplaner.shared.model.BookmarkView
 import app.uniplaner.shared.model.CheckItem
 import app.uniplaner.shared.model.Collections
@@ -73,6 +74,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
@@ -259,6 +261,10 @@ class AppModel(
 
     /** Study time from the timer, newest first. */
     val studies: StateFlow<List<StudyView>> = _studies.asStateFlow()
+    private val _watchedDays = MutableStateFlow(emptyMap<Long, Int>())
+
+    /** Recordings finished per epoch day, for the activity heatmap. */
+    val watchedDays: StateFlow<Map<Long, Int>> = _watchedDays.asStateFlow()
     private val _semesterOnly = MutableStateFlow(false)
 
     /** Lists show only the current semester ([Semester]); synced, so every device agrees. */
@@ -638,6 +644,7 @@ class AppModel(
         watched: Boolean,
     ) {
         edit(lecture.id, Edit(set = mapOf(UserFields.WATCHED to JsonPrimitive(watched))), Collections.LECTURE)
+        logWatched(lecture.id, watched)
         if (watched) offerUndo("Marked as watched") { setWatched(lecture, false) }
     }
 
@@ -744,6 +751,7 @@ class AppModel(
                 if (f >= WATCHED_AT * end.coerceIn(0.0, 1.0) && !lecture.watched) put(UserFields.WATCHED, JsonPrimitive(true))
             }
         edit(lecture.id, Edit(set = set), Collections.LECTURE)
+        if (UserFields.WATCHED in set) logWatched(lecture.id, true)
     }
 
     /**
@@ -854,6 +862,21 @@ class AppModel(
         val course = t.courseId?.let { id -> _courses.value.firstOrNull { it.id == id }?.short }
         val what = listOfNotNull("${t.focusMin} min", course?.let { "of $it" }).joinToString(" ")
         return digest + Reminder("focus:${t.start}", end, "Focus time is up", "$what done. Take a short break.", "", Links.TIMER)
+    }
+
+    /** Notes on today's activity record that [lectureId] was finished (or takes it back), for the heatmap. */
+    private fun logWatched(
+        lectureId: String,
+        watched: Boolean,
+    ) {
+        val today =
+            Clock.System
+                .now()
+                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .date
+                .toEpochDays()
+        val tag = setOf(Activity.WATCHED_TAG + lectureId)
+        edit(Activity.dayId(today), if (watched) Edit(addTags = tag) else Edit(removeTags = tag), Collections.ACTIVITY)
     }
 
     suspend fun playerRate(): Float = blobs.read(RATE)?.toFloatOrNull() ?: 1f
@@ -1200,6 +1223,13 @@ class AppModel(
         _events.value = events
         _lectures.value = shownNow?.lectures ?: allLectures
         _bookmarks.value = store.records(Collections.BOOKMARK).mapNotNull { it.toBookmarkView() }.sortedBy { it.atSec }
+        _watchedDays.value =
+            store
+                .records(Collections.ACTIVITY)
+                .mapNotNull { r ->
+                    Activity.epochDayOf(r.id)?.let { it to r.user.tags().count { t -> t.startsWith(Activity.WATCHED_TAG) } }
+                }.filter { it.second > 0 }
+                .toMap()
         _studies.value = store.records(Collections.STUDY).mapNotNull { it.toStudyView() }.sortedByDescending { it.start }
         _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
