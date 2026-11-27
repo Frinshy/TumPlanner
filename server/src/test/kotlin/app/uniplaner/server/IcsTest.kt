@@ -52,7 +52,7 @@ class IcsTest {
         )
 
     @Test
-    fun visibleEventsAndOpenDeadlines() {
+    fun visibleEventsWithoutDeadlines() {
         val records =
             listOf(
                 event("e1", "Diskrete Strukturen", now + h),
@@ -74,13 +74,6 @@ class IcsTest {
                     RecordState(),
                     1,
                 ),
-                SyncRecord(
-                    Collections.TASK,
-                    "t2",
-                    ModelJson.encodeToJsonElement(TaskSource.serializer(), TaskSource(Source.MOODLE, "Done one", now + 24 * h)).jsonObject,
-                    RecordState(mapOf(UserFields.DONE to reg(true))),
-                    1,
-                ),
             )
         val ics = Ics.build(records, now)
         assertTrue(ics.startsWith("BEGIN:VCALENDAR\r\n"))
@@ -88,29 +81,15 @@ class IcsTest {
         assertTrue("SUMMARY:Diskrete Strukturen" in ics)
         assertTrue("LOCATION:MI HS 1\\, Garching" in ics, "commas escaped")
         assertTrue("SUMMARY:Exam: Klausur" in ics)
-        assertTrue("SUMMARY:Due: Blatt 4" in ics)
+        assertFalse("Blatt 4" in ics, "no deadlines")
         assertFalse("Hidden one" in ics)
         assertFalse("Series off" in ics)
         assertFalse("Long ago" in ics)
-        assertFalse("Done one" in ics)
-        assertEquals(3, Regex("BEGIN:VEVENT").findAll(ics).count())
+        assertEquals(2, Regex("BEGIN:VEVENT").findAll(ics).count())
     }
 
     @Test
-    fun descriptionLinksRoomsAndListsOpenTasks() {
-        fun task(
-            id: String,
-            title: String,
-            due: Long?,
-            course: String?,
-            user: RecordState = RecordState(),
-        ) = SyncRecord(
-            Collections.TASK,
-            id,
-            ModelJson.encodeToJsonElement(TaskSource.serializer(), TaskSource(Source.MOODLE, title, due, courseId = course)).jsonObject,
-            user,
-            1,
-        )
+    fun descriptionLinksRoomsWithoutTasks() {
         val records =
             listOf(
                 SyncRecord(
@@ -131,11 +110,15 @@ class IcsTest {
                     RecordState(),
                     1,
                 ),
-                task("t1", "Blatt 5", now + 48 * h, "c1"),
-                task("t2", "Read chapter 3", null, "c1"),
-                task("t3", "Other course", now + 24 * h, "c2"),
-                task("t4", "Done", now + 24 * h, "c1", RecordState(mapOf(UserFields.DONE to reg(true)))),
-                task("t5", "Ancient", now - 30 * 24 * h, "c1"),
+                SyncRecord(
+                    Collections.TASK,
+                    "t1",
+                    ModelJson
+                        .encodeToJsonElement(TaskSource.serializer(), TaskSource(Source.MOODLE, "Blatt 5", now + 48 * h, courseId = "c1"))
+                        .jsonObject,
+                    RecordState(),
+                    1,
+                ),
             )
         // Unfold and unescape the description to check its text.
         val ics = Ics.build(records, now).replace("\r\n ", "")
@@ -147,11 +130,8 @@ class IcsTest {
                 .replace("\\n", "\n")
                 .replace("\\,", ",")
         assertTrue("MW 0001, Hörsaal: https://nav.tum.de/room/5510.EG.001" in desc, desc)
-        assertTrue("Open tasks:\n• Blatt 5 (due " in desc, desc)
-        assertTrue(desc.indexOf("Blatt 5") < desc.indexOf("• Read chapter 3"), "dated tasks first")
-        assertFalse("Other course" in desc)
-        assertFalse("Done" in desc)
-        assertFalse("Ancient" in desc)
+        assertFalse("Open tasks" in desc, desc)
+        assertFalse("Blatt 5" in desc, desc)
     }
 
     @Test

@@ -34,8 +34,8 @@ import app.uniplaner.data.AppModel
 import kotlinx.coroutines.launch
 
 /**
- * A private link to subscribe to in Google, Apple or Outlook calendar: sessions, exams, own events and open
- * deadlines, without what is hidden here. The link is the secret; a new one replaces it.
+ * A private link to subscribe to in Google, Apple or Outlook calendar: sessions, exams and own events, without
+ * what is hidden here. The link is the secret; a new one replaces it.
  */
 @Composable
 fun CalendarFeedSettings(model: AppModel) {
@@ -67,7 +67,7 @@ fun CalendarFeedSettings(model: AppModel) {
         supportingContent = {
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Subscribe to your sessions, exams, own events and deadlines in Google, Apple or Outlook calendar. " +
+                    "Subscribe to your sessions, exams and own events in Google, Apple or Outlook calendar. " +
                         "Updates about every hour. Anyone with the link can read your calendar.",
                 )
                 val link = url
