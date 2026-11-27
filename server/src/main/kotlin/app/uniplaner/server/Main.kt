@@ -6,6 +6,7 @@ import app.uniplaner.server.connectors.TumLiveConnector
 import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.api.ArtemisCourseLink
+import app.uniplaner.shared.api.AuthConfig
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.Me
 import app.uniplaner.shared.api.Paths
@@ -16,6 +17,7 @@ import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.sync.PushRequest
 import app.uniplaner.shared.sync.SyncLimits
+import com.auth0.jwk.JwkException
 import com.auth0.jwk.JwkProvider
 import com.auth0.jwk.JwkProviderBuilder
 import io.ktor.client.HttpClient
@@ -39,6 +41,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.plugins.statuspages.StatusPagesConfig
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
@@ -49,7 +52,9 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -60,6 +65,8 @@ data class AuthSettings(
     val issuer: String,
     val audience: String,
     val allowedEmails: Set<String>,
+    /** Where the apps sign in ([AuthConfig]); Supabase's issuer is this plus `/auth/v1`. */
+    val supabaseUrl: String = issuer.removeSuffix("/auth/v1"),
 )
 
 class Services(
@@ -108,16 +115,7 @@ fun Application.module(s: Services) {
     val log = LoggerFactory.getLogger("app")
     val knownUsers = ConcurrentHashMap.newKeySet<UUID>()
     install(ContentNegotiation) { json(ModelJson) }
-    install(StatusPages) {
-        exception<BadRequest> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
-        exception<BadRequestException> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
-        exception<NotFound> { call, e -> call.problem(HttpStatusCode.NotFound, e.message) }
-        exception<SourceUnavailable> { call, e -> call.problem(e.status, e.message) }
-        exception<Throwable> { call, e ->
-            log.error("unhandled", e)
-            call.problem(HttpStatusCode.InternalServerError, null)
-        }
-    }
+    install(StatusPages) { problems(log) }
     if (s.allowedOrigins.isNotEmpty()) {
         install(CORS) {
             s.allowedOrigins.forEach { origin ->
@@ -155,12 +153,38 @@ fun Application.module(s: Services) {
     routing {
         get(Paths.HEALTH) { call.respondText("ok") }
         get(Paths.VERSION) { call.respond(VersionInfo(BuildInfo.VERSION, BuildInfo.COMMIT)) }
+        get(Paths.AUTH_CONFIG) { call.respond(AuthConfig(s.auth.supabaseUrl)) }
         authenticate(AUTH) {
             get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
             syncRoutes(s)
             connectorRoutes(s)
             playerRoutes(s)
         }
+    }
+}
+
+/** Errors as RFC 9457 problems. */
+private fun StatusPagesConfig.problems(log: Logger) {
+    exception<BadRequest> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
+    exception<BadRequestException> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
+    exception<NotFound> { call, e -> call.problem(HttpStatusCode.NotFound, e.message) }
+    exception<SourceUnavailable> { call, e -> call.problem(e.status, e.message) }
+    exception<IOException> { call, e ->
+        // Ktor's JWT check: Supabase's signing keys could not be loaded (Auth unreachable, or the lookup is rate
+        // limited after many tokens with unknown keys). Temporary, so not a 401 that would sign the app out.
+        // Searches the causes: coroutines may wrap the exception in a copy of itself.
+        val jwk = generateSequence(e.cause) { it.cause }.take(MAX_CAUSES).filterIsInstance<JwkException>().firstOrNull()
+        if (jwk != null) {
+            log.warn("signing keys unavailable: {}", jwk.message)
+            call.problem(HttpStatusCode.ServiceUnavailable, "sign-in keys unavailable, try again in a minute")
+        } else {
+            log.error("unhandled", e)
+            call.problem(HttpStatusCode.InternalServerError, null)
+        }
+    }
+    exception<Throwable> { call, e ->
+        log.error("unhandled", e)
+        call.problem(HttpStatusCode.InternalServerError, null)
     }
 }
 
@@ -255,3 +279,4 @@ private const val HTTP_TIMEOUT_MS = 30_000L
 private const val JWKS_CACHE_SIZE = 10L
 private const val JWKS_CACHE_HOURS = 24L
 private const val JWKS_RATE = 10L
+private const val MAX_CAUSES = 5

@@ -1,5 +1,6 @@
 package app.uniplaner.data
 
+import app.uniplaner.shared.api.AuthConfig
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.VersionInfo
 import app.uniplaner.shared.api.Watch
@@ -146,7 +147,8 @@ data class Message(
 /** UI-facing state and actions. One instance per app process; screens only read its flows and call its methods. */
 class AppModel(
     private val blobs: BlobStore,
-    supabaseUrl: String,
+    /** Build-time Supabase project; used until a server names its own ([AuthConfig]) on sign-in or [setServer]. */
+    private val supabaseUrl: String,
     publishableKey: String,
     /** Build-time server ([AppConfig.API_URL]); used until the user picks another one on the sign-in screen. */
     val defaultServer: String,
@@ -158,12 +160,17 @@ class AppModel(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
-    private val auth = AuthClient(http, supabaseUrl, publishableKey, blobs, ::now)
+    private val authUrl = MutableStateFlow(supabaseUrl)
+    private val auth = AuthClient(http, { authUrl.value }, publishableKey, blobs, ::now)
     private val _server = MutableStateFlow(defaultServer)
 
     /** Server this device talks to. Only changes while signed out ([setServer]). */
     val server: StateFlow<String> = _server.asStateFlow()
-    val api = ServerApi(http, { _server.value }, auth::accessToken)
+
+    // A token the server rejects is refreshed once; if the server rejects the fresh one too (another Supabase
+    // project, a reset server), the session is dropped so the sign-in screen shows. Local data stays until another
+    // account signs in ([claim]).
+    val api = ServerApi(http, { _server.value }, auth::accessToken, auth::renew, auth::drop)
     private val kick = Channel<Unit>(Channel.CONFLATED)
     private lateinit var store: PersistentSyncStore
     private lateinit var engine: SyncEngine
@@ -249,6 +256,7 @@ class AppModel(
     init {
         scope.launch {
             blobs.read(SERVER)?.let { _server.value = it }
+            blobs.read(AUTH_URL)?.let { authUrl.value = it }
             _appearance.value =
                 Appearance(
                     ThemeMode.entries.firstOrNull { it.name == blobs.read(THEME) } ?: ThemeMode.SYSTEM,
@@ -270,13 +278,46 @@ class AppModel(
     suspend fun signIn(
         email: String,
         password: String,
-    ) = inModel { claim(auth.signIn(email, password)) }
+    ) = inModel {
+        followServerAuth(_server.value)
+        claim(auth.signIn(email, password))
+    }
 
     /** Returns false when Supabase wants the email confirmed first. */
     suspend fun signUp(
         email: String,
         password: String,
-    ): Boolean = inModel { auth.signUp(email, password)?.also { claim(it) } != null }
+    ): Boolean =
+        inModel {
+            followServerAuth(_server.value)
+            auth.signUp(email, password)?.also { claim(it) } != null
+        }
+
+    /**
+     * Signs in where [server] says ([AuthConfig]), for example the Supabase Auth in its own stack, instead of the
+     * build-time project. Unreachable: keeps the current choice. A server without the route: the build-time project.
+     */
+    private suspend fun followServerAuth(server: String) {
+        val url =
+            try {
+                api
+                    .authConfig(server)
+                    .supabaseUrl
+                    .trim()
+                    .trimEnd('/')
+                    .takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: supabaseUrl
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                if (e.status == HTTP_NOT_FOUND) supabaseUrl else return
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                return
+            }
+        blobs.write(AUTH_URL, url.takeIf { it != supabaseUrl })
+        authUrl.value = url
+    }
 
     /**
      * Runs [block] in the model's scope. Signing in swaps the sign-in screen for the main one, which cancels the
@@ -302,6 +343,7 @@ class AppModel(
         require(ok) { "No UniPlaner server answers at $target" }
         blobs.write(SERVER, target.takeIf { it != defaultServer })
         _server.value = target
+        followServerAuth(target)
     }
 
     /** Local data belongs to one account. Signing in as someone else starts from an empty store. */
@@ -1072,6 +1114,7 @@ class AppModel(
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"
         const val SERVER = "server-url.txt"
+        const val AUTH_URL = "auth-url.txt"
         const val RATE = "player-rate.txt"
         const val NOTIFY_DEADLINES = "notify-deadlines.txt"
         const val NOTIFY_NEWS = "notify-news.txt"
@@ -1089,6 +1132,7 @@ class AppModel(
         const val WATCH_MARGIN_MS = 10 * 60_000L
         const val HTTP_CONFLICT = 409
         const val HTTP_UNAUTHORIZED = 401
+        const val HTTP_NOT_FOUND = 404
         val HTTP_SERVER_ERRORS = 500..599
 
         /** Playback past this share of the recording (up to the lecturer's cut) marks it watched; the closing minutes are often empty. */

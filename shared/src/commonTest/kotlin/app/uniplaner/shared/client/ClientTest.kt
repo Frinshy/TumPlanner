@@ -91,6 +91,63 @@ class ClientTest {
         }
 
     @Test
+    fun rejectedTokenIsRenewedOnceThenTheSessionIsDropped() =
+        runTest {
+            var renewed = 0
+            val sent = mutableListOf<String>()
+            var accept = "t1"
+            val http =
+                HttpClient(
+                    MockEngine { req ->
+                        val t = req.headers[HttpHeaders.Authorization].orEmpty().removePrefix("Bearer ")
+                        sent += t
+                        if (t == accept) {
+                            respond("[]", headers = json)
+                        } else {
+                            respond("""{"title":"Unauthorized","status":401}""", HttpStatusCode.Unauthorized, json)
+                        }
+                    },
+                )
+            var rejected = 0
+            val api = ServerApi(http, { "http://s" }, { "t$renewed" }, { renewed++ }, { rejected++ })
+            assertEquals(emptyList(), api.connectors(), "a fresh token after the 401 goes through")
+            assertEquals(listOf("t0", "t1"), sent)
+            assertEquals(0, rejected)
+
+            accept = "none"
+            val e = assertFailsWith<ApiError> { api.connectors() }
+            assertEquals(401, e.status)
+            assertEquals(1, rejected, "rejected twice in a row: the app drops the session")
+        }
+
+    @Test
+    fun authFollowsTheServersSupabaseAndRenewDropsARevokedSession() =
+        runTest {
+            val hosts = mutableListOf<String>()
+            val http =
+                HttpClient(
+                    MockEngine { req ->
+                        hosts += req.url.host
+                        if (req.url.encodedPath == "/auth-config") {
+                            respond("""{"supabaseUrl":"https://uni.example.com"}""", headers = json)
+                        } else {
+                            respond("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest, json)
+                        }
+                    },
+                )
+            assertEquals("https://uni.example.com", ServerApi(http, "http://s/", { "t" }).authConfig().supabaseUrl)
+            var url = "https://cloud.supabase.co"
+            val blobs = MemoryBlobStore()
+            blobs.write("session.json", """{"accessToken":"a","refreshToken":"r","expiresAt":9999999,"userId":"u","email":"e"}""")
+            val auth = AuthClient(http, { url }, "pk", blobs, { 0 })
+            url = "https://uni.example.com"
+            assertFailsWith<SignedOut> { auth.renew() }
+            assertEquals("uni.example.com", hosts.last(), "refreshes at the current Supabase address")
+            assertNull(auth.session.value)
+            assertNull(blobs.read("session.json"))
+        }
+
+    @Test
     fun outboxSurvivesRestartAndSyncsOverHttp() =
         runTest {
             val blobs = MemoryBlobStore()

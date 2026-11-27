@@ -4,6 +4,7 @@ import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.SyncOutput
 import app.uniplaner.shared.BuildInfo
+import app.uniplaner.shared.api.AuthConfig
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
@@ -29,6 +30,7 @@ import app.uniplaner.shared.sync.SyncResult
 import app.uniplaner.shared.sync.merge
 import com.auth0.jwk.Jwk
 import com.auth0.jwk.JwkProvider
+import com.auth0.jwk.RateLimitReachedException
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.client.HttpClient
@@ -107,10 +109,19 @@ class ApiTest {
         api { c ->
             assertEquals(HttpStatusCode.OK, c.get(Paths.HEALTH).status)
             assertEquals(BuildInfo.VERSION, c.get(Paths.VERSION).body<VersionInfo>().version)
+            assertEquals("https://test.supabase.co", c.get(Paths.AUTH_CONFIG).body<AuthConfig>().supabaseUrl)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME).status)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(audience = "anon")) }.status)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(email = "other@example.com")) }.status)
             assertEquals(HttpStatusCode.OK, c.get(Paths.ME) { bearerAuth(token()) }.status)
+        }
+
+    @Test
+    fun unavailableSigningKeysAre503NotA500() =
+        testApplication {
+            val limited = JwkProvider { throw RateLimitReachedException(30_000) }
+            application { module(Services(sync, connectors, AuthSettings(limited, ISSUER, "authenticated", emptySet()))) }
+            assertEquals(HttpStatusCode.ServiceUnavailable, client.get(Paths.ME) { bearerAuth(token()) }.status)
         }
 
     @Test

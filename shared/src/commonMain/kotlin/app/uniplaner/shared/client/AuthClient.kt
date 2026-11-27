@@ -45,15 +45,19 @@ class SignedOut : Exception("signed out")
 /**
  * Supabase Auth (GoTrue) over its REST API: email and password sign-in, sign-up and token refresh.
  * The session is stored in [store] so the app stays signed in across restarts and offline.
+ * [supabaseUrl] is read on every call, so the app can follow the server it talks to (`AuthConfig`).
  */
 class AuthClient(
     private val http: HttpClient,
-    supabaseUrl: String,
+    private val supabaseUrl: () -> String,
     private val publishableKey: String,
     private val store: BlobStore,
     private val now: () -> Long,
 ) {
-    private val base = supabaseUrl.trimEnd('/') + "/auth/v1"
+    constructor(http: HttpClient, supabaseUrl: String, publishableKey: String, store: BlobStore, now: () -> Long) :
+        this(http, { supabaseUrl }, publishableKey, store, now)
+
+    private val base get() = supabaseUrl().trimEnd('/') + "/auth/v1"
     private val lock = Mutex()
     private val state = MutableStateFlow<Session?>(null)
     private var loaded = false
@@ -93,15 +97,32 @@ class AuthClient(
             loadLocked()
             val s = state.value ?: throw SignedOut()
             if (s.expiresAt - now() > REFRESH_MARGIN_MS) return@withLock s.accessToken
-            val res =
-                try {
-                    post("/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", s.refreshToken) })
-                } catch (e: AuthError) {
-                    save(null)
-                    throw SignedOut().apply { addSuppressed(e) }
-                }
-            parse(res).also { save(it) }.accessToken
+            refreshLocked(s)
         }
+
+    /** Refreshes now, however long the token still runs: the server rejected it. Throws [SignedOut] when that fails. */
+    suspend fun renew() {
+        lock.withLock {
+            loadLocked()
+            refreshLocked(state.value ?: throw SignedOut())
+        }
+    }
+
+    /** Forgets the session without asking Supabase: the server will not take its tokens, even fresh ones. */
+    suspend fun drop() {
+        lock.withLock { save(null) }
+    }
+
+    private suspend fun refreshLocked(s: Session): String {
+        val res =
+            try {
+                post("/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", s.refreshToken) })
+            } catch (e: AuthError) {
+                save(null)
+                throw SignedOut().apply { addSuppressed(e) }
+            }
+        return parse(res).also { save(it) }.accessToken
+    }
 
     /** Forgets the local session. Revoking it at Supabase is best effort (may be offline). */
     suspend fun signOut() {

@@ -1,6 +1,7 @@
 package app.uniplaner.shared.client
 
 import app.uniplaner.shared.api.ArtemisCourseLink
+import app.uniplaner.shared.api.AuthConfig
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
@@ -38,11 +39,16 @@ class ApiError(
 /**
  * Client for the UniPlaner server. Every call gets a fresh Supabase access token from [token].
  * [serverUrl] is read on every call, so the app can switch servers without a new client.
+ *
+ * When the server rejects a token (401), [renew] gets a new one and the call is sent once more. If the server rejects
+ * that one too, [reject] runs (the app forgets the session there) and the call fails with the 401.
  */
 class ServerApi(
     private val http: HttpClient,
     private val serverUrl: () -> String,
     private val token: suspend () -> String,
+    private val renew: suspend () -> Unit = {},
+    private val reject: suspend () -> Unit = {},
 ) : SyncApi {
     constructor(http: HttpClient, serverUrl: String, token: suspend () -> String) : this(http, { serverUrl }, token)
 
@@ -90,11 +96,20 @@ class ServerApi(
     ): Watch = call(HttpMethod.Get, Paths.tumLiveWatch(slug, streamId), Watch.serializer())
 
     /** The server's build. Needs no token, so it works while signed out. */
-    suspend fun version(): VersionInfo {
-        val res = http.get(base + Paths.VERSION)
+    suspend fun version(): VersionInfo = public(base, Paths.VERSION, VersionInfo.serializer())
+
+    /** Where to sign in for the server at [server] (not necessarily the current one). Needs no token. */
+    suspend fun authConfig(server: String = base): AuthConfig = public(server.trimEnd('/'), Paths.AUTH_CONFIG, AuthConfig.serializer())
+
+    private suspend fun <T> public(
+        server: String,
+        path: String,
+        serializer: KSerializer<T>,
+    ): T {
+        val res = http.get(server + path)
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) throw ApiError(res.status.value, null)
-        return ModelJson.decodeFromString(VersionInfo.serializer(), text)
+        return ModelJson.decodeFromString(serializer, text)
     }
 
     private fun connector(source: Source) = "${Paths.CONNECTORS}/${source.name.lowercase()}"
@@ -113,12 +128,18 @@ class ServerApi(
         serializer: KSerializer<T>?,
         configure: HttpRequestBuilder.() -> Unit = {},
     ): T {
-        val res =
+        suspend fun send() =
             http.request(base + path) {
                 this.method = method
                 bearerAuth(token())
                 configure()
             }
+        var res = send()
+        if (res.status == HttpStatusCode.Unauthorized) {
+            renew()
+            res = send()
+            if (res.status == HttpStatusCode.Unauthorized) reject()
+        }
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) {
             throw ApiError(res.status.value, runCatching { ModelJson.decodeFromString(Problem.serializer(), text) }.getOrNull())

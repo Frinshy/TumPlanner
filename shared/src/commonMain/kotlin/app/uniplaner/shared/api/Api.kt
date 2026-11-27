@@ -10,6 +10,9 @@ object Paths {
 
     /** GET [VersionInfo], no token needed. */
     const val VERSION = "/version"
+
+    /** GET [AuthConfig], no token needed: where the apps sign in for this server. */
+    const val AUTH_CONFIG = "/auth-config"
     const val ME = "/v1/me"
     const val PUSH = "/v1/sync/push"
     const val CHANGES = "/v1/sync/changes"
@@ -35,6 +38,12 @@ object Paths {
 data class VersionInfo(
     val version: String,
     val commit: String = "",
+)
+
+/** The Supabase project whose tokens this server accepts. The apps sign in there, at `[supabaseUrl]/auth/v1`. */
+@Serializable
+data class AuthConfig(
+    val supabaseUrl: String,
 )
 
 @Serializable

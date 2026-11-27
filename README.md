@@ -41,11 +41,13 @@ See [deploy/README.md](deploy/README.md): one Docker Compose stack (web app, ser
 
 ## API
 
-All `/v1` routes need `Authorization: Bearer <Supabase access token>`. Errors are `application/problem+json`.
+All `/v1` routes need `Authorization: Bearer <Supabase access token>`; on a 401 the apps refresh once, then sign out. Errors are `application/problem+json`.
 
 | Route | |
 |---|---|
 | `GET /health` | Liveness |
+| `GET /version` | Server build (no token) |
+| `GET /auth-config` | `{ "supabaseUrl" }`: where the apps sign in for this server (no token) |
 | `GET /v1/me` | Signed-in user |
 | `POST /v1/sync/push` | Push outbox mutations (idempotent by mutation id) |
 | `GET /v1/sync/changes?since=&limit=` | Pull records changed after a cursor |

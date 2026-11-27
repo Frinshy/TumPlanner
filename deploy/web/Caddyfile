@@ -8,7 +8,7 @@
 		-Server
 	}
 
-	@api path /v1/* /health
+	@api path /v1/* /health /version /auth-config
 	handle @api {
 		request_body {
 			max_size 10MB
