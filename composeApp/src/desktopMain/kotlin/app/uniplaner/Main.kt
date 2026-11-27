@@ -52,6 +52,7 @@ fun main() {
                     },
                 )
             }
+            LaunchedEffect(Unit) { repaintAfterResume(window) }
             CompositionLocalProvider(LocalAppWindow provides window) { App(model) }
         }
     }
