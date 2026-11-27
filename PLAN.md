@@ -447,7 +447,8 @@ the average the remaining ECTS need (Artemis points went with the Artemis sessio
 timer (header button on every tab; free or 25/50 min focus that ends with a notification, also with the app closed on
 Android; sessions are user-only `study` records; Progress shows the week per course against ECTS × 30 h / 15 weeks);
 9 calendar feed (`/feed/<token>.ics`, built from the synced records with the shared views, so hidden sessions stay
-hidden; open deadlines as 15 min blocks ending at the due time; Settings → Calendar apps).
+hidden; open deadlines as 15 min blocks ending at the due time; Settings → Calendar apps); 10 morning summary
+(Settings → Notifications; planned 3 mornings ahead with each day's text, so it comes without opening the app).
 
 **Top picks**
 1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work

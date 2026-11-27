@@ -138,7 +138,14 @@ data class NotifySettings(
     val exercises: Boolean = true,
     /** A source whose login ran out. */
     val connections: Boolean = true,
-)
+    /** The morning summary ([Digest]), at [digestMin] minutes after midnight. */
+    val digest: Boolean = false,
+    val digestMin: Int = DEFAULT_DIGEST_MIN,
+) {
+    companion object {
+        const val DEFAULT_DIGEST_MIN = 7 * 60 + 30
+    }
+}
 
 /** The study timer while it runs. Per device. [focusMin] ends it by itself (a focus block); null runs until stopped. */
 data class StudyTimer(
@@ -825,13 +832,20 @@ class AppModel(
         return StudyTimer(start, parts[1].ifEmpty { null }, parts[2].toIntOrNull())
     }
 
-    /** Reminders that are not deadlines: the end of a running focus block. */
+    /** Reminders that are not deadlines: the end of a running focus block, and the morning summaries. */
     private fun otherReminders(): List<Reminder> {
-        val t = _timer.value ?: return emptyList()
-        val end = t.end ?: return emptyList()
+        val settings = _notify.value
+        val digest =
+            if (settings.digest) {
+                Digest.reminders(now(), settings.digestMin, _events.value, _tasks.value, _lectures.value, _courses.value)
+            } else {
+                emptyList()
+            }
+        val t = _timer.value
+        val end = t?.end ?: return digest
         val course = t.courseId?.let { id -> _courses.value.firstOrNull { it.id == id }?.short }
         val what = listOfNotNull("${t.focusMin} min", course?.let { "of $it" }).joinToString(" ")
-        return listOf(Reminder("focus:${t.start}", end, "Focus time is up", "$what done. Take a short break.", "", Links.TIMER))
+        return digest + Reminder("focus:${t.start}", end, "Focus time is up", "$what done. Take a short break.", "", Links.TIMER)
     }
 
     suspend fun playerRate(): Float = blobs.read(RATE)?.toFloatOrNull() ?: 1f
@@ -1211,6 +1225,7 @@ class AppModel(
             blobs.write(NOTIFY_RECORDINGS, s.recordings.toString())
             blobs.write(NOTIFY_EXERCISES, s.exercises.toString())
             blobs.write(NOTIFY_CONNECTIONS, s.connections.toString())
+            blobs.write(NOTIFY_DIGEST, if (s.digest) s.digestMin.toString() else "")
             notifyChanges()
         }
     }
@@ -1234,6 +1249,8 @@ class AppModel(
             recordings = flag(NOTIFY_RECORDINGS),
             exercises = flag(NOTIFY_EXERCISES),
             connections = flag(NOTIFY_CONNECTIONS),
+            digest = blobs.read(NOTIFY_DIGEST)?.toIntOrNull() != null,
+            digestMin = blobs.read(NOTIFY_DIGEST)?.toIntOrNull() ?: NotifySettings.DEFAULT_DIGEST_MIN,
         )
     }
 
@@ -1435,6 +1452,7 @@ class AppModel(
         const val NOTIFY_RECORDINGS = "notify-recordings.txt"
         const val NOTIFY_EXERCISES = "notify-exercises.txt"
         const val NOTIFY_CONNECTIONS = "notify-connections.txt"
+        const val NOTIFY_DIGEST = "notify-digest.txt"
         const val THEME = "theme.txt"
         const val DYNAMIC_COLOR = "dynamic-color.txt"
         const val KNOWN_LECTURES = "known-lectures.txt"

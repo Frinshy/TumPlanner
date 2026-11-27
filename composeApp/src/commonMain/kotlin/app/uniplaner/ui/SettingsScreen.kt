@@ -586,6 +586,21 @@ private fun NotificationSettings(model: AppModel) {
             ListItemDefaults.segmentedShapes(3, NOTIFY_ROWS),
             "When a source needs a new login",
         )
+        SegmentedListItem(
+            onClick = { model.setNotify(settings.copy(digest = !settings.digest)) },
+            shapes = ListItemDefaults.segmentedShapes(4, NOTIFY_ROWS),
+            colors = groupColors(),
+            verticalAlignment = Alignment.CenterVertically,
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Today's sessions, what is due and what is left to watch, in one notification")
+                    if (settings.digest) {
+                        TimeButton("At", settings.digestMin, { model.setNotify(settings.copy(digestMin = it)) }, Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            trailingContent = { Switch(checked = settings.digest, onCheckedChange = null) },
+        ) { Text("Morning summary") }
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -644,7 +659,7 @@ private fun DeadlineRow(
     ) { Text("Deadline reminders") }
 }
 
-private const val NOTIFY_ROWS = 4
+private const val NOTIFY_ROWS = 5
 private const val ACCESS_POLL_MS = 1_000L
 
 /** This app's build and the server's, so a bug report can say which ones were running; plus who made it and where. */
