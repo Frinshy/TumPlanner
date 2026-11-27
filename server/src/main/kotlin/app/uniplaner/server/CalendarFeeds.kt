@@ -99,7 +99,6 @@ object Ics {
         out.line("X-WR-CALNAME:UniPlaner")
         out.line("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
         val stamp = utc(now)
-        val hidden = hiddenSeries(records)
         val tasks = records.filter { it.collection == Collections.TASK }.mapNotNull { it.toTaskView() }
         // Open tasks per course, soonest first; ones overdue for weeks are left out, as in the app's summaries.
         val todo =
@@ -107,16 +106,7 @@ object Ics {
                 .filter { t -> !t.done && t.courseId != null && t.due.let { it == null || it >= now - OVERDUE_WINDOW_MS } }
                 .sortedWith(compareBy(nullsLast()) { it.due })
                 .groupBy { it.courseId }
-        records
-            .filter { it.collection == Collections.EVENT }
-            .mapNotNull { it.toEventView() }
-            .filter { e ->
-                !e.hidden &&
-                    e.series !in hidden &&
-                    e.courseId?.let(courses::get)?.hidden != true &&
-                    e.source.end > window.first &&
-                    e.source.start < window.last
-            }.sortedBy { it.source.start }
+        visibleEvents(records, courses, window)
             .forEach { out.event(it, it.courseId?.let(courses::get), todo[it.courseId].orEmpty(), stamp) }
         tasks
             .filter { t -> !t.done && t.due.let { it != null && it in window } }
@@ -126,15 +116,32 @@ object Ics {
         return out.toString()
     }
 
-    private fun hiddenSeries(records: List<SyncRecord>): Set<String> =
-        records
-            .firstOrNull { it.collection == Collections.PREF && it.id == Prefs.CALENDAR }
-            ?.user
-            ?.tags()
-            .orEmpty()
-            .filter { it.startsWith(Prefs.SERIES) }
-            .map { it.removePrefix(Prefs.SERIES) }
-            .toSet()
+    /** Events in [window] that neither the event, its series (hidden in the calendar prefs) nor its course hides, earliest first. */
+    private fun visibleEvents(
+        records: List<SyncRecord>,
+        courses: Map<String, CourseView>,
+        window: LongRange,
+    ): List<EventView> {
+        val hidden =
+            records
+                .firstOrNull { it.collection == Collections.PREF && it.id == Prefs.CALENDAR }
+                ?.user
+                ?.tags()
+                .orEmpty()
+                .filter { it.startsWith(Prefs.SERIES) }
+                .map { it.removePrefix(Prefs.SERIES) }
+                .toSet()
+        return records
+            .filter { it.collection == Collections.EVENT }
+            .mapNotNull { it.toEventView() }
+            .filter { e ->
+                !e.hidden &&
+                    e.series !in hidden &&
+                    e.courseId?.let(courses::get)?.hidden != true &&
+                    e.source.end > window.first &&
+                    e.source.start < window.last
+            }.sortedBy { it.source.start }
+    }
 
     private fun StringBuilder.event(
         e: EventView,
