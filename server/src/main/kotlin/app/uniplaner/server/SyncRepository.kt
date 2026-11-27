@@ -27,7 +27,7 @@ import javax.sql.DataSource
  * Each write locks the user's `app_user` row first, so one user's writes are serial and pulls never skip a seq.
  */
 class SyncRepository(
-    private val db: DataSource,
+    internal val db: DataSource,
     private val now: () -> Long = System::currentTimeMillis,
     /** Long text fields that get conflict copies instead of plain last-write-wins. */
     private val textFields: Set<String> = UserFields.TEXT,
@@ -202,6 +202,22 @@ class SyncRepository(
             saveSeq(c, user, seq)
         }
     }
+
+    /** Every record of [user] in [collections], deleted ones included (the views drop them). */
+    fun records(
+        user: UUID,
+        collections: Set<String>,
+    ): List<SyncRecord> =
+        db.tx { c ->
+            c
+                .prepareStatement(
+                    "SELECT collection, id, source, user_state, seq FROM app.record WHERE user_id = ? AND collection = ANY (?)",
+                ).use { st ->
+                    st.setObject(1, user)
+                    st.setArray(2, c.createArrayOf("text", collections.toTypedArray()))
+                    st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toRecord()) } }
+                }
+        }
 
     fun changes(
         user: UUID,

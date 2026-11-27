@@ -163,6 +163,8 @@ fun SettingsScreen(
             item(key = "look") { AppearanceSettings(model) }
             item(key = "notifyH") { Section("Notifications") }
             item(key = "notify") { NotificationSettings(model) }
+            item(key = "feedH") { Section("Calendar apps") }
+            item(key = "feed") { CalendarFeedSettings(model) }
             if (model.offline.supported) {
                 item(key = "downloadsH") { Section("Downloads") }
                 item(key = "downloads") { DownloadSettings(model) }

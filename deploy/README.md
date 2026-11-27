@@ -6,7 +6,7 @@ Auth), so all app data lives on this host.
 
 | Service | What | Reachable at |
 |---|---|---|
-| `caddy` | Web app, routes `/v1` and `/health` to the server | `LISTEN` |
+| `caddy` | Web app, routes `/v1`, `/feed` and `/health` to the server | `LISTEN` |
 | `server` | Ktor API and connectors | through `caddy` only |
 | `auth` | Supabase Auth (sign-in, tokens) | through `caddy` at `/auth/v1` |
 | `db` | Supabase Postgres, for the server and Auth | inside the stack only |

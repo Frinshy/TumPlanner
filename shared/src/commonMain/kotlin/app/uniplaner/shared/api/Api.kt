@@ -31,7 +31,21 @@ object Paths {
         slug: String,
         streamId: Long,
     ) = "/v1/tumlive/watch/$slug/$streamId"
+
+    /** GET, POST (new link, the old one stops working) and DELETE the user's [CalendarFeed]. */
+    const val CALENDAR_FEED = "/v1/calendar-feed"
+
+    /** The feed itself: iCalendar, no token header; the secret is in the path (`<token>.ics`). */
+    const val FEED = "/feed/{file}"
+
+    fun feed(token: String) = "/feed/$token.ics"
 }
+
+/** The user's calendar subscription: [path] on this server (its secret is in it), or null while there is none. */
+@Serializable
+data class CalendarFeed(
+    val path: String? = null,
+)
 
 /** What a build is: [version] like `0.1.0-dev.142`, [commit] a short hash, empty outside CI. */
 @Serializable

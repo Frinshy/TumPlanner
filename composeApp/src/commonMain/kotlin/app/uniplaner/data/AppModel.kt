@@ -990,6 +990,18 @@ class AppModel(
             info.state == ConnectorState.OK || info.state == ConnectorState.PENDING
         }
 
+    /**
+     * The calendar subscription link: [renew] makes a new one (the old one stops working), else the current one.
+     * Null when there is none or the server could not be reached (that is reported).
+     */
+    suspend fun calendarFeed(renew: Boolean = false): String? =
+        inModel {
+            runReporting { if (renew) api.newCalendarFeed() else api.calendarFeed() }?.path?.let { _server.value.trimEnd('/') + it }
+        }
+
+    /** Turns the calendar subscription off; calendars subscribed to it stop updating. */
+    suspend fun deleteCalendarFeed(): Boolean = inModel { runReporting { api.deleteCalendarFeed() } != null }
+
     /** Sets [courseId]'s Artemis calendar link; blank removes it. Its deadlines then show in that course. */
     fun setArtemisLink(
         courseId: String,

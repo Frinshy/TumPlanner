@@ -2,6 +2,7 @@ package app.uniplaner.shared.client
 
 import app.uniplaner.shared.api.ArtemisCourseLink
 import app.uniplaner.shared.api.AuthConfig
+import app.uniplaner.shared.api.CalendarFeed
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
@@ -94,6 +95,15 @@ class ServerApi(
         slug: String,
         streamId: Long,
     ): Watch = call(HttpMethod.Get, Paths.tumLiveWatch(slug, streamId), Watch.serializer())
+
+    suspend fun calendarFeed(): CalendarFeed = call(HttpMethod.Get, Paths.CALENDAR_FEED, CalendarFeed.serializer())
+
+    /** A new subscription link; any older one stops working. */
+    suspend fun newCalendarFeed(): CalendarFeed = call(HttpMethod.Post, Paths.CALENDAR_FEED, CalendarFeed.serializer())
+
+    suspend fun deleteCalendarFeed() {
+        call<Unit>(HttpMethod.Delete, Paths.CALENDAR_FEED, null)
+    }
 
     /** The server's build. Needs no token, so it works while signed out. */
     suspend fun version(): VersionInfo = public(base, Paths.VERSION, VersionInfo.serializer())

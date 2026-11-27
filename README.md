@@ -55,3 +55,5 @@ All `/v1` routes need `Authorization: Bearer <Supabase access token>`; on a 401 
 | `PUT /v1/connectors/{source}` | Connect with `{ "secret": "<export URL or token>" }` |
 | `DELETE /v1/connectors/{source}` | Disconnect |
 | `POST /v1/connectors/{source}/sync` | Sync now |
+| `GET`, `POST`, `DELETE /v1/calendar-feed` | The calendar subscription link: show, make a new one (the old one stops working), turn off |
+| `GET /feed/{token}.ics` | The subscription itself, iCalendar (no token header; the secret is the path) |

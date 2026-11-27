@@ -7,6 +7,7 @@ import app.uniplaner.server.connectors.TumOnlineConnector
 import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.api.ArtemisCourseLink
 import app.uniplaner.shared.api.AuthConfig
+import app.uniplaner.shared.api.CalendarFeed
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.Me
 import app.uniplaner.shared.api.Paths
@@ -43,6 +44,7 @@ import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
 import io.ktor.server.request.receive
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
@@ -74,6 +76,7 @@ class Services(
     val connectors: ConnectorService,
     val auth: AuthSettings,
     val allowedOrigins: List<String> = emptyList(),
+    val feeds: CalendarFeeds = CalendarFeeds(sync.db),
 )
 
 data class User(
@@ -154,11 +157,20 @@ fun Application.module(s: Services) {
         get(Paths.HEALTH) { call.respondText("ok") }
         get(Paths.VERSION) { call.respond(VersionInfo(BuildInfo.VERSION, BuildInfo.COMMIT)) }
         get(Paths.AUTH_CONFIG) { call.respond(AuthConfig(s.auth.supabaseUrl)) }
+        // The calendar subscription: calendar apps cannot send a token header, so the secret is the path.
+        get(Paths.FEED) {
+            val token = call.parameters["file"]?.removeSuffix(".ics")?.takeIf { FEED_TOKEN.matches(it) } ?: throw NotFound("no such feed")
+            val user = s.feeds.userOf(token) ?: throw NotFound("no such feed")
+            val ics = Ics.build(s.sync.records(user, CalendarFeeds.COLLECTIONS), System.currentTimeMillis())
+            call.response.header(HttpHeaders.CacheControl, "private, max-age=300")
+            call.respondText(ics, ContentType.parse("text/calendar; charset=utf-8"))
+        }
         authenticate(AUTH) {
             get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
             syncRoutes(s)
             connectorRoutes(s)
             playerRoutes(s)
+            feedRoutes(s)
         }
     }
 }
@@ -231,6 +243,17 @@ private fun Route.connectorRoutes(s: Services) {
     }
 }
 
+private fun Route.feedRoutes(s: Services) {
+    route(Paths.CALENDAR_FEED) {
+        get { call.respond(CalendarFeed(s.feeds.token(call.user().id)?.let(Paths::feed))) }
+        post { call.respond(CalendarFeed(Paths.feed(s.feeds.renew(call.user().id)))) }
+        delete {
+            s.feeds.delete(call.user().id)
+            call.respond(HttpStatusCode.NoContent)
+        }
+    }
+}
+
 @Suppress("ThrowsCount") // one bad-input check per route
 private fun Route.playerRoutes(s: Services) {
     get(Paths.TUMLIVE_WATCH) {
@@ -272,6 +295,7 @@ private suspend fun ApplicationCall.problem(
 private val PROBLEM_JSON = ContentType.parse("application/problem+json")
 private const val AUTH = "supabase"
 private val SLUG = Regex("[A-Za-z0-9_-]{1,64}")
+private val FEED_TOKEN = Regex("[A-Za-z0-9_-]{20,64}")
 private const val LEEWAY_S = 30L
 private const val DEFAULT_PAGE = 500
 private const val MAX_PAGE = 1000

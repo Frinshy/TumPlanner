@@ -5,6 +5,7 @@ import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.SyncOutput
 import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.api.AuthConfig
+import app.uniplaner.shared.api.CalendarFeed
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
@@ -37,10 +38,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -114,6 +117,26 @@ class ApiTest {
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(audience = "anon")) }.status)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(email = "other@example.com")) }.status)
             assertEquals(HttpStatusCode.OK, c.get(Paths.ME) { bearerAuth(token()) }.status)
+        }
+
+    @Test
+    fun calendarFeedIsReachableOnlyByItsCurrentToken() =
+        api { c ->
+            val t = token()
+            c.get(Paths.ME) { bearerAuth(t) }
+            assertEquals(null, c.get(Paths.CALENDAR_FEED) { bearerAuth(t) }.body<CalendarFeed>().path)
+            val first = c.post(Paths.CALENDAR_FEED) { bearerAuth(t) }.body<CalendarFeed>().path!!
+            assertEquals(first, c.get(Paths.CALENDAR_FEED) { bearerAuth(t) }.body<CalendarFeed>().path)
+            val feed = c.get(first)
+            assertEquals(HttpStatusCode.OK, feed.status)
+            assertTrue(feed.bodyAsText().startsWith("BEGIN:VCALENDAR"))
+            assertTrue(feed.headers["Content-Type"].orEmpty().startsWith("text/calendar"))
+            val second = c.post(Paths.CALENDAR_FEED) { bearerAuth(t) }.body<CalendarFeed>().path!!
+            assertEquals(HttpStatusCode.NotFound, c.get(first).status, "the old link stops working")
+            assertEquals(HttpStatusCode.OK, c.get(second).status)
+            c.delete(Paths.CALENDAR_FEED) { bearerAuth(t) }
+            assertEquals(HttpStatusCode.NotFound, c.get(second).status)
+            assertEquals(HttpStatusCode.NotFound, c.get("/feed/short.ics").status)
         }
 
     @Test
