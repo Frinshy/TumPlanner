@@ -1,6 +1,8 @@
 package app.uniplaner
 
+import app.uniplaner.data.NoticeKind
 import app.uniplaner.data.Notifier
+import app.uniplaner.data.NotifyAccess
 import app.uniplaner.data.TimerNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +20,7 @@ fun desktopNotifier(): Notifier {
     val os = System.getProperty("os.name").lowercase()
     val show: ((String, String) -> Unit)? =
         when {
-            "linux" in os && onPath("notify-send") -> { t, m -> run("notify-send", "--app-name=UniPlaner", t, m) }
+            "linux" in os && onPath("notify-send") -> { t, m -> run("notify-send", "--app-name=UniPlaner", "--icon=uniplaner", t, m) }
             "mac" in os -> { t, m -> run("osascript", "-e", "display notification ${quote(m)} with title ${quote(t)}") }
             SystemTray.isSupported() -> tray()
             else -> null
@@ -26,8 +28,12 @@ fun desktopNotifier(): Notifier {
     return TimerNotifier(
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
         System::currentTimeMillis,
-        isAvailable = { show != null },
-        display = { t, m -> show?.invoke(t, m) },
+        accessNow = { if (show != null) NotifyAccess.ALLOWED else NotifyAccess.UNSUPPORTED },
+        display = { n ->
+            // Deadlines say which task in the title; the others need the app's name to place them.
+            val title = if (n.kind == NoticeKind.DEADLINE) "Due soon: ${n.title}" else n.title
+            show?.invoke(title, n.text)
+        },
     )
 }
 

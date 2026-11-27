@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
@@ -116,7 +117,12 @@ data class ConnectorStatus(
 /** Which notifications this device shows. Kept per device, not synced. */
 data class NotifySettings(
     val deadlines: Boolean = true,
-    val news: Boolean = true,
+    /** Minutes before a deadline, from [Reminders.OPTIONS_MIN]; never empty. */
+    val offsets: List<Int> = Reminders.DEFAULT_MIN,
+    val recordings: Boolean = true,
+    val exercises: Boolean = true,
+    /** A source whose login ran out. */
+    val connections: Boolean = true,
 )
 
 /** Light, dark, or whatever the system uses. */
@@ -129,11 +135,12 @@ data class Appearance(
     val dynamicColor: Boolean = true,
 )
 
-/** A one-off message for the snackbar, with an optional action such as "Undo". */
+/** A one-off message for the snackbar, with an optional action such as "Undo". Errors stay longer. */
 data class Message(
     val text: String,
     val action: String? = null,
     val onAction: (() -> Unit)? = null,
+    val error: Boolean = false,
 )
 
 /** UI-facing state and actions. One instance per app process; screens only read its flows and call its methods. */
@@ -216,6 +223,21 @@ class AppModel(
 
     private suspend fun say(text: String) = _messages.emit(Message(text))
 
+    private suspend fun complain(text: String) = _messages.emit(Message(text, error = true))
+
+    private val _link = MutableStateFlow<String?>(null)
+
+    /** Where a tapped notification wants to go ([Links]); the main screen goes there and calls [linkHandled]. */
+    val link: StateFlow<String?> = _link.asStateFlow()
+
+    fun openLink(link: String) {
+        _link.value = link
+    }
+
+    fun linkHandled() {
+        _link.value = null
+    }
+
     /** Tells the user what just happened and offers to take it back. */
     private fun offerUndo(
         text: String,
@@ -232,7 +254,7 @@ class AppModel(
                     ThemeMode.entries.firstOrNull { it.name == blobs.read(THEME) } ?: ThemeMode.SYSTEM,
                     blobs.read(DYNAMIC_COLOR) != "false",
                 )
-            _notify.value = NotifySettings(blobs.read(NOTIFY_DEADLINES) != "false", blobs.read(NOTIFY_NEWS) != "false")
+            _notify.value = readNotify()
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
             // Never show one account's data to another, even if a past switch did not finish.
@@ -349,7 +371,10 @@ class AppModel(
         done: Boolean,
     ) {
         editTask(task.id, Edit(set = mapOf(UserFields.DONE to JsonPrimitive(done)))) { it.copy(done = done) }
-        if (done) offerUndo("Done: ${task.title}") { setDone(task, false) }
+        if (done) {
+            notifier.dismiss(Links.dueTag(task.id))
+            offerUndo("Done: ${task.title}") { setDone(task, false) }
+        }
     }
 
     fun setPriority(
@@ -613,14 +638,21 @@ class AppModel(
         }
     }
 
-    fun connect(
+    /** Returns whether it worked, so the form keeps what was typed when it did not. */
+    suspend fun connect(
         source: Source,
         secret: String,
-    ) = launchCatching {
-        val info = api.connect(source, secret)
-        say(if (info.state == ConnectorState.OK) "${source.label} connected" else "${source.label}: ${info.lastError}")
-        requestSync()
-    }
+    ): Boolean =
+        inModel {
+            val info = runReporting { api.connect(source, secret) } ?: return@inModel false
+            requestSync()
+            when (info.state) {
+                ConnectorState.OK -> say("${source.label} connected")
+                ConnectorState.PENDING -> say("Almost there: confirm the token in TUMonline")
+                else -> complain("${source.label} did not connect: ${info.lastError ?: "check what you pasted"}")
+            }
+            info.state == ConnectorState.OK || info.state == ConnectorState.PENDING
+        }
 
     /** Sets [courseId]'s Artemis calendar link; blank removes it. Its deadlines then show in that course. */
     fun setArtemisLink(
@@ -632,7 +664,7 @@ class AppModel(
             when {
                 url.isBlank() -> "Artemis link removed"
                 info.state == ConnectorState.OK -> "Artemis linked"
-                else -> "Artemis: ${info.lastError}"
+                else -> "Artemis did not link: ${info.lastError ?: "check the calendar link"}"
             },
         )
         requestSync()
@@ -649,14 +681,29 @@ class AppModel(
     fun disconnect(source: Source) =
         launchCatching {
             api.disconnect(source)
+            say("${source.label} disconnected")
             requestSync()
         }
 
+    /** Waits for the server to fetch [source], then says how it went. */
     fun syncConnector(source: Source) =
         launchCatching {
-            api.syncNow(source)
+            val info = api.syncNow(source)
             requestSync()
+            when (info.state) {
+                ConnectorState.OK -> say("${source.label} is up to date")
+                ConnectorState.PENDING -> say("TUMonline still waits for you to confirm the token")
+                ConnectorState.NEEDS_REAUTH -> complain("${source.label} needs a new login")
+                else -> complain("${source.label}: ${info.lastError ?: "update failed, retrying later"}")
+            }
         }
+
+    /** So the user can see what a notification looks like here, and that they arrive at all. */
+    fun testNotification() {
+        notifier.show(
+            Notice(NoticeKind.NEWS, "test", "Notifications work", "This is how UniPlaner tells you about deadlines and news."),
+        )
+    }
 
     private fun edit(
         id: String,
@@ -806,12 +853,38 @@ class AppModel(
     }
 
     fun setNotify(settings: NotifySettings) {
-        _notify.value = settings
+        val s = if (settings.offsets.isEmpty()) settings.copy(offsets = Reminders.DEFAULT_MIN) else settings
+        _notify.value = s
         scope.launch {
-            blobs.write(NOTIFY_DEADLINES, settings.deadlines.toString())
-            blobs.write(NOTIFY_NEWS, settings.news.toString())
+            blobs.write(NOTIFY_DEADLINES, s.deadlines.toString())
+            blobs.write(NOTIFY_OFFSETS, s.offsets.sortedDescending().joinToString(","))
+            blobs.write(NOTIFY_RECORDINGS, s.recordings.toString())
+            blobs.write(NOTIFY_EXERCISES, s.exercises.toString())
+            blobs.write(NOTIFY_CONNECTIONS, s.connections.toString())
             notifyChanges()
         }
+    }
+
+    /** Before the news setting was split up, one switch stood for all three; it is their default. */
+    private suspend fun readNotify(): NotifySettings {
+        val news = blobs.read(NOTIFY_NEWS) != "false"
+
+        suspend fun flag(key: String) = blobs.read(key)?.let { it != "false" } ?: news
+        val offsets =
+            blobs
+                .read(NOTIFY_OFFSETS)
+                ?.split(',')
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?.filter { it in Reminders.OPTIONS_MIN }
+                ?.takeIf { it.isNotEmpty() }
+                ?: Reminders.DEFAULT_MIN
+        return NotifySettings(
+            deadlines = blobs.read(NOTIFY_DEADLINES) != "false",
+            offsets = offsets,
+            recordings = flag(NOTIFY_RECORDINGS),
+            exercises = flag(NOTIFY_EXERCISES),
+            connections = flag(NOTIFY_CONNECTIONS),
+        )
     }
 
     /**
@@ -823,57 +896,93 @@ class AppModel(
     private suspend fun notifyChangesLocked() {
         val n = notifier
         val settings = _notify.value
+        val now = now()
         val courseNames = _courses.value.associate { it.id to it.title }
-        val reminders = if (settings.deadlines) Reminders.deadlines(_tasks.value, { courseNames[it] }, now()) else emptyList()
+        val reminders =
+            if (settings.deadlines) Reminders.deadlines(_tasks.value, { courseNames[it] }, now, settings.offsets) else emptyList()
         if (reminders != scheduled) {
             scheduled = reminders
             n.schedule(reminders)
         }
-        val news =
-            listOf(
-                Triple(KNOWN_LECTURES, _lectures.value.map { it.id }.toSet(), "recording"),
-                Triple(
-                    KNOWN_EXERCISES,
-                    _tasks.value
-                        .filter { it.origin == Source.ARTEMIS }
-                        .map { it.id }
-                        .toSet(),
-                    "Artemis exercise",
+        // Recordings: only fresh ones. A course added later brings its whole archive, which is not news.
+        val lectures = _lectures.value
+        newSince(KNOWN_LECTURES, lectures.map { it.id }.toSet()) { added ->
+            val fresh = lectures.filter { it.id in added && (it.source.start ?: now) > now - FRESH_MS }
+            if (!settings.recordings || fresh.isEmpty()) return@newSince
+            val one = fresh.singleOrNull()
+            n.show(
+                Notice(
+                    NoticeKind.NEWS,
+                    "recordings",
+                    if (one != null) "New recording" else "${fresh.size} new recordings",
+                    if (one != null) {
+                        listOfNotNull(one.source.title, courseNames[one.courseId] ?: one.source.courseName).joinToString(" · ")
+                    } else {
+                        Reminders.list(fresh.map { it.source.title })
+                    },
+                    Links.LECTURES,
                 ),
             )
-        for ((key, ids, what) in news) {
-            val known =
-                blobs
-                    .read(key)
-                    ?.lines()
-                    ?.filter { it.isNotBlank() }
-                    ?.toSet()
-            val added = Reminders.added(known, ids)
-            if (ids.isNotEmpty() && ids != known) blobs.write(key, ids.joinToString("\n"))
-            if (!settings.news || added.isEmpty()) continue
-            val titles =
-                _lectures.value.filter { it.id in added }.map { it.source.title } +
-                    _tasks.value.filter { it.id in added }.map { it.title }
-            n.show(if (added.size == 1) "New $what" else "${added.size} new ${what}s", titles.take(NEWS_TITLES).joinToString(", "))
+        }
+        // Artemis exercises: only ones still open.
+        val exercises = _tasks.value.filter { it.origin == Source.ARTEMIS }
+        newSince(KNOWN_EXERCISES, exercises.map { it.id }.toSet()) { added ->
+            val open = exercises.filter { it.id in added && !it.done && (it.due ?: Long.MAX_VALUE) > now }
+            if (!settings.exercises || open.isEmpty()) return@newSince
+            val one = open.singleOrNull()
+            n.show(
+                Notice(
+                    NoticeKind.NEWS,
+                    "exercises",
+                    if (one != null) "New Artemis exercise" else "${open.size} new Artemis exercises",
+                    if (one != null) {
+                        listOfNotNull(one.title, courseNames[one.courseId] ?: one.courseName).joinToString(" · ")
+                    } else {
+                        Reminders.list(open.map { it.title })
+                    },
+                    one?.let { Links.task(it.id) } ?: Links.TASKS,
+                ),
+            )
         }
         val reauth =
             _connectors.value
                 .filter { it.state == ConnectorState.NEEDS_REAUTH }
                 .map { it.source.name }
                 .toSet()
-        val knownReauth =
-            blobs
-                .read(KNOWN_REAUTH)
-                ?.lines()
-                ?.filter { it.isNotBlank() }
-                ?.toSet()
-                .orEmpty()
+        val knownReauth = readSet(KNOWN_REAUTH).orEmpty()
         if (reauth != knownReauth) blobs.write(KNOWN_REAUTH, reauth.joinToString("\n"))
+        if (!settings.connections) return
         (reauth - knownReauth).forEach { name ->
-            val label = runCatching { Source.valueOf(name).label }.getOrDefault(name)
-            n.show("Log in to $label again", "Its session ended. Open Connections in UniPlaner to reconnect.")
+            val source = Source.entries.firstOrNull { it.name == name } ?: return@forEach
+            n.show(
+                Notice(
+                    NoticeKind.ACCOUNT,
+                    "reauth:$name",
+                    "${source.label} needs a new login",
+                    "Its session ended, so UniPlaner gets no updates from it. Tap to connect again.",
+                    Links.connector(source),
+                ),
+            )
         }
     }
+
+    /** Calls [onAdded] with the ids in [ids] not seen before under [key], then remembers [ids]. */
+    private suspend fun newSince(
+        key: String,
+        ids: Set<String>,
+        onAdded: (Set<String>) -> Unit,
+    ) {
+        val known = readSet(key)
+        if (ids.isNotEmpty() && ids != known) blobs.write(key, ids.joinToString("\n"))
+        Reminders.added(known, ids).takeIf { it.isNotEmpty() }?.let(onAdded)
+    }
+
+    private suspend fun readSet(key: String) =
+        blobs
+            .read(key)
+            ?.lines()
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
 
     /** A new account must not be compared with the last one's items. */
     private suspend fun forgetNotified() {
@@ -909,10 +1018,44 @@ class AppModel(
                 // Throwable: Ktor's JS/Wasm engine reports network failures as kotlin.Error, not Exception.
                 @Suppress("TooGenericExceptionCaught") e: Throwable,
             ) {
-                say(e.message ?: "Something went wrong")
+                complain(errorText(e))
             }
         }
     }
+
+    /** Runs [block]; on failure tells the user why in plain words and returns null. */
+    private suspend fun <T> runReporting(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Throwable,
+        ) {
+            complain(errorText(e))
+            null
+        }
+
+    /** What went wrong, for a person: the server's own explanation, else what the user can do about it. */
+    private fun errorText(e: Throwable): String =
+        when (e) {
+            is SignedOut -> "You were signed out. Sign in again to continue."
+            is ApiError ->
+                when (e.status) {
+                    HTTP_UNAUTHORIZED -> "You were signed out. Sign in again to continue."
+                    in HTTP_SERVER_ERRORS -> "The server had a problem (${e.status}). Try again in a moment."
+                    else -> e.problem?.detail ?: e.problem?.title ?: "The server refused that (${e.status})."
+                }
+            is SerializationException -> "The server sent an answer this app does not understand. Is it up to date?"
+            // The model's own checks (require, check, error) word their messages for the user.
+            is IllegalArgumentException, is IllegalStateException -> e.message ?: GENERIC_ERROR
+            else ->
+                if (isOnline() == false) {
+                    "You're offline. Try again once you're connected."
+                } else {
+                    "Can't reach the server. Try again in a moment."
+                }
+        }
 
     /** Stable per install; the HLC node id. */
     private suspend fun deviceId(): String = blobs.read(DEVICE) ?: newId().take(DEVICE_ID_LEN).also { blobs.write(DEVICE, it) }
@@ -932,14 +1075,21 @@ class AppModel(
         const val RATE = "player-rate.txt"
         const val NOTIFY_DEADLINES = "notify-deadlines.txt"
         const val NOTIFY_NEWS = "notify-news.txt"
+        const val NOTIFY_OFFSETS = "notify-offsets.txt"
+        const val NOTIFY_RECORDINGS = "notify-recordings.txt"
+        const val NOTIFY_EXERCISES = "notify-exercises.txt"
+        const val NOTIFY_CONNECTIONS = "notify-connections.txt"
         const val THEME = "theme.txt"
         const val DYNAMIC_COLOR = "dynamic-color.txt"
         const val KNOWN_LECTURES = "known-lectures.txt"
         const val KNOWN_EXERCISES = "known-exercises.txt"
         const val KNOWN_REAUTH = "known-reauth.txt"
-        const val NEWS_TITLES = 3
+        const val FRESH_MS = 3 * 24 * 3_600_000L
+        const val GENERIC_ERROR = "Something went wrong"
         const val WATCH_MARGIN_MS = 10 * 60_000L
         const val HTTP_CONFLICT = 409
+        const val HTTP_UNAUTHORIZED = 401
+        val HTTP_SERVER_ERRORS = 500..599
 
         /** Playback past this share of the recording (up to the lecturer's cut) marks it watched; the closing minutes are often empty. */
         const val WATCHED_AT = 0.9

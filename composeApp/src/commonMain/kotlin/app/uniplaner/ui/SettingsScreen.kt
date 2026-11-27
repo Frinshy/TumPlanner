@@ -2,6 +2,7 @@
 
 package app.uniplaner.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -24,14 +25,17 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
@@ -39,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -49,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,18 +64,24 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.ConnectorStatus
+import app.uniplaner.data.NotifyAccess
+import app.uniplaner.data.NotifySettings
 import app.uniplaner.data.SyncStatus
 import app.uniplaner.data.ThemeMode
 import app.uniplaner.data.label
 import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.model.ConnectorState
+import app.uniplaner.shared.model.Reminders
 import app.uniplaner.shared.model.Source
 import app.uniplaner.ui.theme.Dimens
 import app.uniplaner.ui.theme.platformColorScheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Account, connections and notifications: everything set up once, reached from the avatar on every tab. */
 @Composable
@@ -199,6 +211,7 @@ private fun AccountCard(
     sync: SyncStatus,
 ) {
     val c = MaterialTheme.colorScheme
+    var confirmSignOut by remember { mutableStateOf(false) }
     HeroCard(c.surfaceContainerHigh, c.onSurface, Modifier.padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Avatar(email, Modifier.size(64.dp))
@@ -214,7 +227,7 @@ private fun AccountCard(
         sync.error?.let { Text(it, color = c.error, style = MaterialTheme.typography.bodySmall) }
         if (sync.pending > 0) {
             Text(
-                "${sync.pending} change(s) not synced yet. Signing out now discards them.",
+                "${changes(sync.pending)} not synced yet. Signing out now discards them.",
                 color = c.error,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -224,12 +237,52 @@ private fun AccountCard(
                 Icon(Icons.Rounded.Sync, null, Modifier.padding(end = 8.dp))
                 Text(if (sync.manual) "Syncing…" else "Sync now")
             }
-            OutlinedButton(onClick = model::signOut) {
+            OutlinedButton(onClick = { confirmSignOut = true }) {
                 Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.padding(end = 8.dp))
                 Text("Sign out")
             }
         }
     }
+    if (confirmSignOut) {
+        ConfirmDialog(
+            title = "Sign out?",
+            text =
+                if (sync.pending > 0) {
+                    "${changes(sync.pending)} on this device have not reached the server yet and will be lost. " +
+                        "Sync first to keep them."
+                } else {
+                    "This device forgets your data until you sign in again. Everything synced stays on the server."
+                },
+            confirm = if (sync.pending > 0) "Sign out anyway" else "Sign out",
+            onConfirm = model::signOut,
+            onDismiss = { confirmSignOut = false },
+        )
+    }
+}
+
+private fun changes(n: Int) = if (n == 1) "1 change" else "$n changes"
+
+/** A yes-or-no question before something that cannot be taken back. */
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) { Text(confirm) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** A source's details: its state, how to connect, and sync / change / disconnect. */
@@ -267,6 +320,9 @@ private fun ConnectorBody(
     val site = LoginSite.entries.firstOrNull { it.source == c.source }?.takeIf { embeddedLoginSupported }
     var url by rememberSaveable(c.source) { mutableStateOf("") }
     var editing by rememberSaveable(c.source) { mutableStateOf(false) }
+    var busy by remember(c.source) { mutableStateOf(false) }
+    var confirmDisconnect by remember(c.source) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val connected = c.state != ConnectorState.NOT_CONNECTED
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
@@ -315,12 +371,28 @@ private fun ConnectorBody(
             )
             Button(
                 onClick = {
-                    model.connect(c.source, url)
-                    url = ""
-                    editing = false
+                    busy = true
+                    scope.launch {
+                        // Kept when it did not work, so a typo can be fixed instead of pasted again.
+                        if (model.connect(c.source, url.trim())) {
+                            url = ""
+                            editing = false
+                        }
+                        busy = false
+                    }
                 },
-                enabled = url.isNotBlank(),
-            ) { Text(if (connected) "Save" else "Connect") }
+                enabled = url.isNotBlank() && !busy,
+            ) {
+                Text(
+                    if (busy) {
+                        "Checking…"
+                    } else if (connected) {
+                        "Save"
+                    } else {
+                        "Connect"
+                    },
+                )
+            }
         }
         if (connected) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,9 +411,18 @@ private fun ConnectorBody(
                         )
                     }
                 }
-                TextButton(onClick = { model.disconnect(c.source) }) { Text("Disconnect") }
+                TextButton(onClick = { confirmDisconnect = true }) { Text("Disconnect") }
             }
         }
+    }
+    if (confirmDisconnect) {
+        ConfirmDialog(
+            title = "Disconnect ${c.source.label}?",
+            text = "UniPlaner stops getting updates from it and the server forgets its login. What was already imported stays.",
+            confirm = "Disconnect",
+            onConfirm = { model.disconnect(c.source) },
+            onDismiss = { confirmDisconnect = false },
+        )
     }
 }
 
@@ -425,52 +506,140 @@ private fun AppearanceSettings(model: AppModel) {
     }
 }
 
-/** Per device: deadline reminders (24 h and 2 h before) and news (recordings, exercises, logins to renew). */
+/**
+ * Per device: deadline reminders at the chosen times before, and news (recordings, exercises, logins to renew).
+ * Above them, while notifications cannot reach the user, what to do about it.
+ */
 @Composable
 private fun NotificationSettings(model: AppModel) {
     val settings by model.notify.collectAsState()
-    var asked by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        if (!model.notifier.available) {
-            Banner(
-                if (asked) "Allowed?" else "Notifications are off",
-                if (asked) {
-                    "If you allowed notifications, they work from now on."
-                } else {
-                    "Notifications are not allowed on this device yet."
-                },
-                Icons.Rounded.NotificationsActive,
-                "Allow notifications",
-                MaterialTheme.colorScheme.secondaryContainer,
-                MaterialTheme.colorScheme.onSecondaryContainer,
-                Modifier.padding(bottom = 12.dp),
-            ) {
-                asked = true
-                model.notifier.requestPermission()
-            }
+    val notifier = model.notifier
+    // The system dialog and the system settings change this outside the app; look again while it is not allowed.
+    var access by remember { mutableStateOf(notifier.access) }
+    LaunchedEffect(access) {
+        while (access != NotifyAccess.ALLOWED) {
+            delay(ACCESS_POLL_MS)
+            access = notifier.access
         }
+    }
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        when (access) {
+            NotifyAccess.ALLOWED -> Unit
+            NotifyAccess.ASK ->
+                Banner(
+                    "Turn on notifications",
+                    "So UniPlaner can remind you of deadlines and tell you about new recordings.",
+                    Icons.Rounded.NotificationsActive,
+                    "Allow notifications",
+                    cs.secondaryContainer,
+                    cs.onSecondaryContainer,
+                    Modifier.padding(bottom = 12.dp),
+                ) { notifier.requestPermission() }
+            NotifyAccess.BLOCKED ->
+                Banner(
+                    "Notifications are blocked",
+                    if (notifier.canOpenSettings) {
+                        "UniPlaner may not show notifications. Turn them on in the system settings."
+                    } else {
+                        "This browser blocks UniPlaner's notifications. Allow them in the site settings (the icon left of the address)."
+                    },
+                    Icons.Rounded.NotificationsOff,
+                    if (notifier.canOpenSettings) "Open settings" else "Check again",
+                    cs.errorContainer,
+                    cs.onErrorContainer,
+                    Modifier.padding(bottom = 12.dp),
+                ) { if (notifier.canOpenSettings) notifier.openSettings() else access = notifier.access }
+            NotifyAccess.UNSUPPORTED ->
+                Text(
+                    unsupportedHint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                )
+        }
+        DeadlineRow(settings) { model.setNotify(it) }
         SwitchRow(
-            "Deadline reminders",
-            settings.deadlines,
-            { model.setNotify(settings.copy(deadlines = it)) },
-            ListItemDefaults.segmentedShapes(0, 2),
-            "24 h and 2 h before open deadlines",
+            "New recordings",
+            settings.recordings,
+            { model.setNotify(settings.copy(recordings = it)) },
+            ListItemDefaults.segmentedShapes(1, NOTIFY_ROWS),
+            "When TUM Live has a new lecture recording",
         )
         SwitchRow(
-            "News",
-            settings.news,
-            { model.setNotify(settings.copy(news = it)) },
-            ListItemDefaults.segmentedShapes(1, 2),
-            "New recordings and Artemis exercises; sources that need a new login",
+            "New Artemis exercises",
+            settings.exercises,
+            { model.setNotify(settings.copy(exercises = it)) },
+            ListItemDefaults.segmentedShapes(2, NOTIFY_ROWS),
+            "Open exercises that just appeared",
         )
-        Text(
-            notifyHint,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        SwitchRow(
+            "Connection problems",
+            settings.connections,
+            { model.setNotify(settings.copy(connections = it)) },
+            ListItemDefaults.segmentedShapes(3, NOTIFY_ROWS),
+            "When a source needs a new login",
         )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                notifyHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (access == NotifyAccess.ALLOWED) TextButton(onClick = model::testNotification) { Text("Send a test") }
+        }
     }
 }
+
+/** The deadline switch, and when it is on, how long before a deadline to remind (one or more). */
+@Composable
+private fun DeadlineRow(
+    settings: NotifySettings,
+    onChange: (NotifySettings) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val chosen = settings.offsets.sortedDescending()
+    SegmentedListItem(
+        onClick = {
+            haptics.toggle(!settings.deadlines)
+            onChange(settings.copy(deadlines = !settings.deadlines))
+        },
+        shapes = ListItemDefaults.segmentedShapes(0, NOTIFY_ROWS),
+        colors = groupColors(),
+        supportingContent = {
+            Column {
+                Text(if (settings.deadlines) chosen.joinToString(", ") { Reminders.span(it) } + " before" else "Off")
+                AnimatedVisibility(settings.deadlines) {
+                    FlowRow(
+                        Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Reminders.OPTIONS_MIN.forEach { off ->
+                            val on = off in chosen
+                            FilterChip(
+                                selected = on,
+                                // The last one stays: no reminder times means the switch is off.
+                                enabled = !on || chosen.size > 1,
+                                onClick = { onChange(settings.copy(offsets = if (on) chosen - off else chosen + off)) },
+                                label = { Text(Reminders.span(off)) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        trailingContent = { Switch(checked = settings.deadlines, onCheckedChange = null) },
+        modifier = Modifier.semantics { stateDescription = if (settings.deadlines) "On" else "Off" },
+    ) { Text("Deadline reminders") }
+}
+
+private const val NOTIFY_ROWS = 4
+private const val ACCESS_POLL_MS = 1_000L
 
 /** This app's build and the server's, so a bug report can say which ones were running; plus who made it and where. */
 @Composable

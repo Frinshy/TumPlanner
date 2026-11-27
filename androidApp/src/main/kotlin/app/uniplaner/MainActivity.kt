@@ -2,6 +2,7 @@ package app.uniplaner
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -52,6 +53,17 @@ class MainActivity : ComponentActivity() {
             app.notifier.askPermission = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
         setContent { App(app.model) }
+        // Opened from a notification: go to what it is about. Not again when the activity is recreated.
+        if (savedInstanceState == null) openLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    private fun openLink(intent: Intent) {
+        intent.getStringExtra(AndroidNotifier.EXTRA_LINK)?.let { (application as UniPlanerApp).model.openLink(it) }
     }
 
     override fun onStart() {

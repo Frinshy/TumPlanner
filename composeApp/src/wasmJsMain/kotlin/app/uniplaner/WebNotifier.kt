@@ -2,7 +2,9 @@
 
 package app.uniplaner
 
+import app.uniplaner.data.NoticeKind
 import app.uniplaner.data.Notifier
+import app.uniplaner.data.NotifyAccess
 import app.uniplaner.data.TimerNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,16 +16,36 @@ fun webNotifier(): Notifier =
     TimerNotifier(
         CoroutineScope(SupervisorJob() + Dispatchers.Default),
         { Clock.System.now().toEpochMilliseconds() },
-        isAvailable = ::granted,
-        display = { t, m -> if (granted()) notify(t, m) },
+        accessNow = {
+            when (permission()) {
+                "granted" -> NotifyAccess.ALLOWED
+                "denied" -> NotifyAccess.BLOCKED
+                "default" -> NotifyAccess.ASK
+                else -> NotifyAccess.UNSUPPORTED
+            }
+        },
+        display = { n ->
+            if (permission() == "granted") {
+                notify(if (n.kind == NoticeKind.DEADLINE) "Due soon: ${n.title}" else n.title, n.text, n.tag)
+            }
+        },
         permission = ::askPermission,
     )
 
-private fun granted(): Boolean = js("typeof Notification !== 'undefined' && Notification.permission === 'granted'")
+/** "granted", "denied", "default", or "" where the browser has no notifications. */
+private fun permission(): String = js("typeof Notification === 'undefined' ? '' : Notification.permission")
 
 private fun askPermission(): Unit = js("{ if (typeof Notification !== 'undefined') Notification.requestPermission(); }")
 
+/** A click brings the tab to the front. The same [tag] replaces an older notification. */
 private fun notify(
     title: String,
     body: String,
-): Unit = js("{ new Notification(title, { body: body }); }")
+    tag: String,
+): Unit =
+    js(
+        """{
+        const n = new Notification(title, { body: body, tag: tag, icon: 'icon.png' });
+        n.onclick = () => { window.focus(); n.close(); };
+    }""",
+    )

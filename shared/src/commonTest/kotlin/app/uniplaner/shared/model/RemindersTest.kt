@@ -35,9 +35,28 @@ class RemindersTest {
                 now,
             )
         assertEquals(listOf(now + 3 * h, now + 6 * h, now + 28 * h), r.map { it.at }, "b's 24 h reminder is already past")
-        assertEquals("Due in 24 h", r[1].title)
-        assertEquals("Blatt a · Diskrete Strukturen", r[1].text)
+        assertEquals("Blatt a", r[1].title)
+        assertEquals("Due in 1 day · Diskrete Strukturen", r[1].text)
+        assertEquals("a", r[1].taskId)
         assertEquals(r.size, r.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun chosenOffsetsReachFurtherAhead() {
+        val week = 7 * 24
+        val r = Reminders.deadlines(listOf(task("x", now + 20 * 24 * h)), { null }, now, listOf(week * 60, 30))
+        assertEquals(listOf(now + 13 * 24 * h, now + 20 * 24 * h - h / 2), r.map { it.at })
+        assertEquals("Due in 1 week · DS 26/27", r[0].text)
+    }
+
+    @Test
+    fun spansReadNaturally() {
+        assertEquals(
+            listOf("30 min", "1 hour", "2 hours", "1 day", "3 days", "1 week"),
+            listOf(30, 60, 120, 1440, 4320, 10080).map(Reminders::span),
+        )
+        assertEquals("a, b, c and 2 more", Reminders.list(listOf("a", "b", "c", "d", "e")))
+        assertEquals("a, b", Reminders.list(listOf("a", "b")))
     }
 
     @Test

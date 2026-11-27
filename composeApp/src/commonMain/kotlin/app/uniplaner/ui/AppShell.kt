@@ -91,7 +91,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
+import app.uniplaner.data.Links
 import app.uniplaner.shared.model.OVERDUE_WINDOW_MS
+import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.recentlyOverdue
 import app.uniplaner.ui.theme.LocalCourseColors
 import kotlinx.coroutines.flow.collectLatest
@@ -127,11 +129,18 @@ fun MainScreen(model: AppModel) {
                 snackbar.showSnackbar(
                     m.text,
                     actionLabel = m.action,
-                    withDismissAction = m.action != null,
-                    duration = SnackbarDuration.Short,
+                    withDismissAction = m.action != null || m.error,
+                    // Errors are longer and need reading; "Undo" gets time to reach for it.
+                    duration = if (m.error || m.action != null) SnackbarDuration.Long else SnackbarDuration.Short,
                 )
             if (result == SnackbarResult.ActionPerformed) m.onAction?.invoke()
         }
+    }
+    // A tapped notification: go to what it is about.
+    val link by model.link.collectAsState()
+    LaunchedEffect(link) {
+        link?.let { openLink(nav, it) }
+        model.linkHandled()
     }
     val tabs = rememberSaveableStateHolder()
     // The page a predictive back gesture is pulling away, and how far. Kept after the gesture commits, so the page
@@ -359,6 +368,25 @@ private fun DetailScope(
     CompositionLocalProvider(LocalDetails provides details) {
         content()
         if (active && !LocalWindowClass.current.twoPane) details.current?.let { LocalDetailRenderer.current(it) }
+    }
+}
+
+/** Goes where a notification's [Links] value points. Unknown links (from a newer version) leave the app as it is. */
+private fun openLink(
+    nav: Navigator,
+    link: String,
+) {
+    when {
+        link == Links.TASKS -> nav.select(Dest.TASKS, TaskTab.TODO)
+        link == Links.LECTURES -> nav.lectures(null)
+        link == Links.SETTINGS -> nav.open(Navigator.SETTINGS)
+        link.startsWith(Links.TASK) -> nav.show(Dest.TASKS, Detail.Task(link.removePrefix(Links.TASK)))
+        link.startsWith(Links.CONNECTOR) -> {
+            val source = Source.entries.firstOrNull { it.name == link.removePrefix(Links.CONNECTOR) }
+            nav.select(nav.tab)
+            nav.open(Navigator.SETTINGS)
+            source?.let { nav.pendingDetail = Detail.Connector(it) }
+        }
     }
 }
 
