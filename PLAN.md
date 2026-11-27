@@ -453,7 +453,9 @@ semester" (synced switch on `pref:calendar`; winter 1 Oct–31 Mar, summer 1 Apr
 and streak in Progress (tasks from the stamp of their done mark, so history counts too; recordings from `activity`
 day records tagged when finished, from now on; study time from the timer); 13 Android launcher shortcuts
 ("Add task", "Continue watching") and a Quick Settings tile that starts a 25 min focus block or stops the timer; 14 installable web app
-(manifest, 192/512 icons, `sw.js` keeps the app's files network-first so it starts offline; API, auth and feed never cached).
+(manifest, 192/512 icons, `sw.js` keeps the app's files network-first so it starts offline; API, auth and feed never cached); 15 export and import
+of everything the user owns as one JSON file (`Backup` in shared; import merges as edits and never deletes). All of
+Phase 4 has a first cut; still to check on real devices: offline playback, the tile and shortcuts, the installed web app.
 
 **Top picks**
 1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work

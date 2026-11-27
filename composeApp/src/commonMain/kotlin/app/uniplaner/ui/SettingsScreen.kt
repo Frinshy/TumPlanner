@@ -166,6 +166,8 @@ fun SettingsScreen(
             item(key = "notify") { NotificationSettings(model) }
             item(key = "semesterH") { Section("Semester") }
             item(key = "semester") { SemesterSetting(model) }
+            item(key = "dataH") { Section("Your data") }
+            item(key = "data") { BackupSettings(model) }
             item(key = "feedH") { Section("Calendar apps") }
             item(key = "feed") { CalendarFeedSettings(model) }
             if (model.offline.supported) {
@@ -765,4 +767,30 @@ private fun SemesterSetting(model: AppModel) {
         "Courses, tasks and recordings of earlier semesters leave the lists; nothing is deleted and the calendar " +
             "keeps its history. Moves on to the next semester by itself.",
     )
+}
+
+/** One JSON file with everything the user owns, and merging one back in. */
+@Composable
+private fun BackupSettings(model: AppModel) {
+    val files = rememberFilePorter()
+    val scope = rememberCoroutineScope()
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        colors = groupColors(),
+        supportingContent = {
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Your own tasks and events, marks, notes, grades, study time and settings as one file. What " +
+                        "TUMonline, Moodle, Artemis and TUM Live bring comes back by itself. Importing adds to what is " +
+                        "here and never deletes.",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        scope.launch { files.save("uniplaner-backup-${Fmt.today()}.json", model.exportBackup()) }
+                    }) { Text("Export") }
+                    OutlinedButton(onClick = { files.open(model::importBackup) }) { Text("Import") }
+                }
+            }
+        },
+    ) { Text("Backup") }
 }

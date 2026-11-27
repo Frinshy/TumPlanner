@@ -14,6 +14,7 @@ import app.uniplaner.shared.client.ServerApi
 import app.uniplaner.shared.client.Session
 import app.uniplaner.shared.client.SignedOut
 import app.uniplaner.shared.model.Activity
+import app.uniplaner.shared.model.Backup
 import app.uniplaner.shared.model.BookmarkView
 import app.uniplaner.shared.model.CheckItem
 import app.uniplaner.shared.model.Collections
@@ -1042,6 +1043,24 @@ class AppModel(
     suspend fun calendarFeed(renew: Boolean = false): String? =
         inModel {
             runReporting { if (renew) api.newCalendarFeed() else api.calendarFeed() }?.path?.let { _server.value.trimEnd('/') + it }
+        }
+
+    /** Everything the user owns as one JSON file ([Backup]). */
+    suspend fun exportBackup(): String = inModel { Backup.encode(Backup.COLLECTIONS.flatMap { store.records(it) }, now()) }
+
+    /** Merges a backup back in as edits (nothing is deleted) and syncs it. Reports how it went. */
+    fun importBackup(text: String) =
+        launchCatching {
+            val file =
+                try {
+                    Backup.decode(text)
+                } catch (e: IllegalArgumentException) {
+                    complain(e.message ?: "This is not a UniPlaner backup")
+                    return@launchCatching
+                }
+            for (r in file.records) engine.edit(r.collection, r.id, Edit(set = r.fields, addTags = r.tags.toSet()))
+            afterEdit()
+            say(if (file.records.size == 1) "Imported 1 record" else "Imported ${file.records.size} records")
         }
 
     /** Turns the calendar subscription off; calendars subscribed to it stop updating. */
