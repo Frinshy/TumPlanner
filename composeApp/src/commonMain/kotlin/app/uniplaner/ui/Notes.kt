@@ -45,11 +45,17 @@ fun NotesField(
     var saved by remember(id) { mutableStateOf(notes.orEmpty()) }
     var base by remember(id) { mutableStateOf(stamp) }
     LaunchedEffect(notes, stamp) {
-        // Take in new text from the store only while the user has nothing unsaved.
-        if (text == saved || text == notes.orEmpty()) {
-            text = notes.orEmpty()
-            saved = text
-            base = stamp
+        val stored = notes.orEmpty()
+        when {
+            // Nothing unsaved: take in the store's text, wherever it came from.
+            text == saved || text == stored -> {
+                text = stored
+                saved = stored
+                base = stamp
+            }
+            // The store caught up with our own last save while the user kept typing: build the next save on that
+            // stamp, or the server takes it for an edit from another device and keeps a conflict copy.
+            stored == saved -> base = stamp
         }
     }
     val save by rememberUpdatedState {

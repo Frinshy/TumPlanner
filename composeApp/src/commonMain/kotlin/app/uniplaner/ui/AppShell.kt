@@ -91,6 +91,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
+import app.uniplaner.shared.model.OVERDUE_WINDOW_MS
+import app.uniplaner.shared.model.recentlyOverdue
 import app.uniplaner.ui.theme.LocalCourseColors
 import kotlinx.coroutines.flow.collectLatest
 
@@ -399,12 +401,12 @@ private class FabSpec(
     val onClick: () -> Unit,
 )
 
-/** Counts shown on the navigation: overdue tasks. */
+/** Counts shown on the navigation: tasks overdue (recently, see [OVERDUE_WINDOW_MS]). */
 @Composable
 private fun navBadges(model: AppModel): Map<Dest, Int> {
     val tasks by model.tasks.collectAsState()
     val now = Fmt.now()
-    val overdue = tasks.count { !it.done && (it.due ?: Long.MAX_VALUE) < now }
+    val overdue = tasks.count { it.recentlyOverdue(now) }
     return if (overdue > 0) mapOf(Dest.TASKS to overdue) else emptyMap()
 }
 

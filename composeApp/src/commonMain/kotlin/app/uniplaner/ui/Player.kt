@@ -272,6 +272,7 @@ private fun PlayerBody(
     val latest = rememberUpdatedState(state)
     val latestLecture = rememberUpdatedState(lecture)
     val latestDuration = rememberUpdatedState(duration)
+    val latestEnd = rememberUpdatedState(end)
     var saved by remember { mutableDoubleStateOf(startAt) }
 
     fun save() {
@@ -279,7 +280,9 @@ private fun PlayerBody(
         val pos = latest.value.positionSec
         if (d > 0 && pos > 0 && abs(pos - saved) >= MIN_SAVE_MOVE_SEC) {
             saved = pos
-            model.savePosition(latestLecture.value, pos / d)
+            // A lecturer's cut stops playback early; "watched" counts up to there, not to the raw end.
+            val cut = latestEnd.value.takeIf { it > 0 }?.let { it / d } ?: 1.0
+            model.savePosition(latestLecture.value, pos / d, cut)
         }
     }
     LaunchedEffect(Unit) {

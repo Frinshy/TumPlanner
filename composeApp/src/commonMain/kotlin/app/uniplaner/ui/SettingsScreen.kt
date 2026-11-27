@@ -419,7 +419,7 @@ private fun AppearanceSettings(model: AppModel) {
                 look.dynamicColor,
                 { model.setAppearance(look.copy(dynamicColor = it)) },
                 ListItemDefaults.segmentedShapes(1, 2),
-                "Off uses UniPlaner's own purple. Course colours stay the same.",
+                "Off uses UniPlaner's own TUM blue. Course colours stay the same.",
             )
         }
     }

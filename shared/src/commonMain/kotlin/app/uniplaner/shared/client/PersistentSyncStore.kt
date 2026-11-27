@@ -8,6 +8,8 @@ import app.uniplaner.shared.sync.Mutation
 import app.uniplaner.shared.sync.RecordKey
 import app.uniplaner.shared.sync.SyncRecord
 import app.uniplaner.shared.sync.SyncStore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * [MemorySyncStore] saved to one blob after every change. A student's data is a few thousand records,
@@ -17,36 +19,52 @@ import app.uniplaner.shared.sync.SyncStore
 class PersistentSyncStore private constructor(
     private val mem: MemorySyncStore,
     private val blobs: BlobStore,
-) : SyncStore by mem {
-    override suspend fun saveClock(hlc: Hlc) {
-        mem.saveClock(hlc)
-        flush()
-    }
+) : SyncStore {
+    /** [MemorySyncStore] is not thread-safe, and the UI reads while sync and edits write: one call at a time. */
+    private val lock = Mutex()
 
-    override suspend fun enqueue(m: Mutation) {
-        mem.enqueue(m)
-        flush()
-    }
+    override suspend fun cursor(): Long = lock.withLock { mem.cursor() }
 
-    override suspend fun remove(ids: Collection<String>) {
-        mem.remove(ids)
-        flush()
-    }
+    override suspend fun clock(): Hlc? = lock.withLock { mem.clock() }
 
-    override suspend fun apply(page: ChangesPage) {
-        mem.apply(page)
-        flush()
-    }
+    override suspend fun pending(limit: Int): List<Mutation> = lock.withLock { mem.pending(limit) }
 
-    override suspend fun records(collection: String): List<SyncRecord> = mem.records(collection)
+    override suspend fun pendingCount(): Int = lock.withLock { mem.pendingCount() }
 
-    override suspend fun record(key: RecordKey): SyncRecord? = mem.record(key)
+    override suspend fun saveClock(hlc: Hlc) =
+        lock.withLock {
+            mem.saveClock(hlc)
+            flush()
+        }
+
+    override suspend fun enqueue(m: Mutation) =
+        lock.withLock {
+            mem.enqueue(m)
+            flush()
+        }
+
+    override suspend fun remove(ids: Collection<String>) =
+        lock.withLock {
+            mem.remove(ids)
+            flush()
+        }
+
+    override suspend fun apply(page: ChangesPage) =
+        lock.withLock {
+            mem.apply(page)
+            flush()
+        }
+
+    override suspend fun records(collection: String): List<SyncRecord> = lock.withLock { mem.records(collection) }
+
+    override suspend fun record(key: RecordKey): SyncRecord? = lock.withLock { mem.record(key) }
 
     /** Drops everything, e.g. on sign-out. */
-    suspend fun clear() {
-        mem.restore(MemorySyncStore.Snapshot(emptyList(), emptyList(), 0, null))
-        blobs.write(BLOB, null)
-    }
+    suspend fun clear() =
+        lock.withLock {
+            mem.restore(MemorySyncStore.Snapshot(emptyList(), emptyList(), 0, null))
+            blobs.write(BLOB, null)
+        }
 
     private suspend fun flush() {
         blobs.write(BLOB, ModelJson.encodeToString(MemorySyncStore.Snapshot.serializer(), mem.snapshot()))

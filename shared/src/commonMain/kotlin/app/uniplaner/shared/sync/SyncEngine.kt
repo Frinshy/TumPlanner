@@ -73,7 +73,12 @@ class SyncEngine(
     private val newId: () -> String,
     private val pageSize: Int = DEFAULT_PAGE,
 ) {
-    private val lock = Mutex()
+    /**
+     * [state] guards the clock and every store write; it is only held for local work, so an edit never waits for
+     * the network. [syncing] keeps sync cycles one at a time and is held across the network calls.
+     */
+    private val state = Mutex()
+    private val syncing = Mutex()
     private var clock: HlcClock? = null
 
     private suspend fun clock(): HlcClock = clock ?: HlcClock(node, now, store.clock()).also { clock = it }
@@ -83,7 +88,7 @@ class SyncEngine(
         recordId: String,
         edit: Edit,
     ): Mutation =
-        lock.withLock {
+        state.withLock {
             val c = clock()
             val hlc = c.tick()
             val current = store.record(RecordKey(collection, recordId))?.user ?: RecordState()
@@ -115,7 +120,7 @@ class SyncEngine(
         recordId: String,
         deleted: Boolean = true,
     ): Mutation =
-        lock.withLock {
+        state.withLock {
             val c = clock()
             val m = Mutation(newId(), collection, recordId, RecordState.deletion(c.tick(), deleted))
             store.enqueue(m)
@@ -124,7 +129,7 @@ class SyncEngine(
         }
 
     suspend fun sync(): SyncResult =
-        lock.withLock {
+        syncing.withLock {
             try {
                 SyncResult.Ok(pushAll(), pullAll())
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -140,25 +145,28 @@ class SyncEngine(
     private suspend fun pushAll(): Int {
         var pushed = 0
         while (true) {
-            val batch = store.pending(SyncLimits.MAX_BATCH)
+            val batch = state.withLock { store.pending(SyncLimits.MAX_BATCH) }
             if (batch.isEmpty()) return pushed
+            // Edits made while this is in flight stay in the outbox for the next batch.
             val res = api.push(PushRequest(batch))
             val done = res.acked + res.rejected.map { it.id }
             // A server that answers but acks nothing would loop forever; treat it as a failure.
             check(done.any { id -> batch.any { it.id == id } }) { "push made no progress" }
-            store.remove(done)
+            state.withLock { store.remove(done) }
             pushed += res.acked.size
         }
     }
 
     private suspend fun pullAll(): Int {
         var pulled = 0
-        val c = clock()
         do {
-            val page = api.changes(store.cursor(), pageSize)
-            page.records.forEach { r -> r.user.stamps().forEach(c::observe) }
-            store.apply(page)
-            store.saveClock(c.last)
+            val page = api.changes(state.withLock { store.cursor() }, pageSize)
+            state.withLock {
+                val c = clock()
+                page.records.forEach { r -> r.user.stamps().forEach(c::observe) }
+                store.apply(page)
+                store.saveClock(c.last)
+            }
             pulled += page.records.size
         } while (page.hasMore)
         return pulled

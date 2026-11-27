@@ -169,6 +169,10 @@ class ConnectorService(
         }
     }
 
+    /**
+     * Forgets the credential and archives the source's records, so its items leave the app instead of sitting there
+     * never updating. Archived records keep their user fields: connecting again brings them back with their notes.
+     */
     fun disconnect(
         user: UUID,
         source: Source,
@@ -179,6 +183,9 @@ class ConnectorService(
                 it.setString(2, source.name)
                 it.executeUpdate()
             }
+        }
+        sync.collectionsOf(user, source.name).forEach { collection ->
+            sync.replaceSource(user, collection, source.name, emptyMap(), allowEmpty = true)
         }
         publish(user, ConnectorInfo(source, ConnectorState.NOT_CONNECTED))
     }

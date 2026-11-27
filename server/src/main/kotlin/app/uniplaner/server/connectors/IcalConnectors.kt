@@ -94,7 +94,7 @@ class TumOnlineIcalConnector(
     }
 
     companion object {
-        // Unverified until spike 3: TUMonline appends the course type ("VO", "UE", ...) to the title.
+        // TUMonline appends the course type ("VO", "UE", ...) to the title (seen in the token API's calendar, spike 3).
         private val TYPE_SUFFIX = Regex("""^(.*?)[\s,]+(VO|VI|UE|ZU|TT|PR|SE|PS|HS|KO|Tutorium|Übung|Vorlesung)\s*$""")
 
         fun parseTitle(summary: String): Pair<String, EventKind> {

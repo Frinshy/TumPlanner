@@ -57,6 +57,7 @@ import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.LectureView
+import app.uniplaner.shared.model.dueWithin
 import app.uniplaner.shared.model.navigaTumUrl
 import app.uniplaner.shared.model.rooms
 import app.uniplaner.ui.theme.Dimens
@@ -93,7 +94,7 @@ fun TodayScreen(model: AppModel) {
     val todays = visible.filter { it.source.start < dayEnd && it.source.end > dayStart }
     val current = visible.firstOrNull { !it.source.allDay && now in it.source.start until it.source.end }
     val next = visible.firstOrNull { !it.source.allDay && it.source.start > now }
-    val week = tasks.filter { !it.done && it.due != null && it.due!! < now + DEADLINE_WINDOW }.sortedForWork()
+    val week = tasks.filter { it.dueWithin(now, DEADLINE_WINDOW) }.sortedForWork()
     val deadlines = week.take(MAX_DEADLINES)
     val problems = connectors.filter { it.state.needsAttention() }
     val nothingConnected = connectors.isNotEmpty() && connectors.all { it.state == ConnectorState.NOT_CONNECTED }
@@ -364,13 +365,24 @@ private fun ProblemBanner(
     problems: List<ConnectorStatus>,
     onFix: () -> Unit,
 ) {
-    val names = problems.joinToString(", ") { it.source.label }
+    // One sentence per kind of problem, so each source is described by what is actually wrong with it.
+    fun names(state: ConnectorState) = problems.filter { it.state == state }.map { it.source.label }
+    val reauth = names(ConnectorState.NEEDS_REAUTH)
+    val pending = names(ConnectorState.PENDING)
+    val degraded = names(ConnectorState.DEGRADED)
     val text =
-        if (problems.any { it.state == ConnectorState.NEEDS_REAUTH }) {
-            "$names need${if (problems.size == 1) "s" else ""} a new login. Until then their data does not update."
-        } else {
-            "$names ${if (problems.size == 1) "is" else "are"} having trouble. UniPlaner keeps retrying."
-        }
+        listOfNotNull(
+            reauth.takeIf { it.isNotEmpty() }?.let {
+                val one = it.size == 1
+                "${it.joinToString(
+                    ", ",
+                )} need${if (one) "s" else ""} a new login; until then ${if (one) "its" else "their"} data does not update."
+            },
+            pending.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")}: confirm the token to finish connecting." },
+            degraded.takeIf { it.isNotEmpty() }?.let {
+                "${it.joinToString(", ")} ${if (it.size == 1) "is" else "are"} having trouble; UniPlaner keeps retrying."
+            },
+        ).joinToString(" ")
     Banner(
         "Check your connections",
         text,

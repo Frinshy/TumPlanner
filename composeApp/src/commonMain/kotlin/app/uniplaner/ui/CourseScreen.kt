@@ -91,7 +91,13 @@ fun CourseScreen(
     val openTasks = tasks.filter { !it.done }.sortedForWork()
     val recordings = lectures.filter { it.courseId == id }
     val backlog = recordings.backlog()
-    val exam = events.filter { it.courseId == id }.upcomingExams(now, withinDays = Int.MAX_VALUE).firstOrNull()
+    // Like the sessions above: hiding the course from the calendar does not hide its exam here.
+    val exam =
+        events
+            .filter { it.courseId == id }
+            .map { it.copy(courseHidden = false) }
+            .upcomingExams(now, withinDays = Int.MAX_VALUE)
+            .firstOrNull()
     AppPage(
         c.title,
         subtitle = c.code,

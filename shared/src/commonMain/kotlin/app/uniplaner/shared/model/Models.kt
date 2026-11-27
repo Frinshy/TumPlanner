@@ -235,6 +235,21 @@ data class TaskView(
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
 )
 
+/**
+ * How far back the summaries (Today, the Tasks badge, the widget) still count an open task as overdue. Older ones
+ * stay in the Tasks list, but a deadline missed weeks ago (often an exercise the user never ticked off) is not news.
+ */
+const val OVERDUE_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
+
+/** Open, due before [now] + [aheadMs], and not overdue for longer than [OVERDUE_WINDOW_MS]. */
+fun TaskView.dueWithin(
+    now: Long,
+    aheadMs: Long,
+): Boolean = !done && due.let { it != null && it >= now - OVERDUE_WINDOW_MS && it < now + aheadMs }
+
+/** Open and overdue, but within [OVERDUE_WINDOW_MS]. */
+fun TaskView.recentlyOverdue(now: Long): Boolean = dueWithin(now, 0)
+
 fun SyncRecord.toTaskView(): TaskView? {
     if (user.deleted) return null
     val s = sourceAs(TaskSource.serializer())

@@ -125,7 +125,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 /** How the app looks on this device. Kept per device, not synced: a phone and a laptop may differ. */
 data class Appearance(
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    /** Android 12+: colours from the wallpaper instead of the app's own purple. */
+    /** Android 12+: colours from the wallpaper instead of the app's own TUM blue. */
     val dynamicColor: Boolean = true,
 )
 
@@ -185,10 +185,7 @@ class AppModel(
     /** Keeps refreshes in order, so one that read the store earlier cannot overwrite a newer one. */
     private val refreshLock = Mutex()
 
-    /**
-     * Task edits shown before they reach the store. The engine shares its lock with sync, so a write can wait out a
-     * whole network round-trip; ticking a task off should not.
-     */
+    /** Task edits shown before they reach the store, so ticking a task off shows on the very next frame. */
     private val previews = MutableStateFlow(mapOf<String, Pair<Any, (TaskView) -> TaskView>>())
     private val _bookmarks = MutableStateFlow(emptyList<BookmarkView>())
 
@@ -306,6 +303,9 @@ class AppModel(
             forgetNotified()
             // Unsent edits are lost here; the next account must not see this one's data.
             store.clear()
+            // A sync that was still running may write a last page into the emptied store. Forgetting the owner
+            // makes the next sign-in, even to the same account, start from an empty store and a full pull.
+            blobs.write(OWNER, null)
             _sync.value = SyncStatus()
             refresh()
         }
@@ -491,17 +491,19 @@ class AppModel(
 
     /**
      * Saves where playback stopped, as a fraction of the recording. Works offline; the server forwards it to
-     * TUM Live on its next run. Near the end the recording also counts as watched.
+     * TUM Live on its next run. Near the end the recording also counts as watched. [end] is where the lecturer's
+     * cut ends the recording, as a fraction too; "near the end" is measured against it.
      */
     fun savePosition(
         lecture: LectureView,
         fraction: Double,
+        end: Double = 1.0,
     ) {
         val f = fraction.coerceIn(0.0, 1.0)
         val set =
             buildMap {
                 put(UserFields.POSITION, JsonPrimitive(f))
-                if (f >= WATCHED_AT && !lecture.watched) put(UserFields.WATCHED, JsonPrimitive(true))
+                if (f >= WATCHED_AT * end.coerceIn(0.0, 1.0) && !lecture.watched) put(UserFields.WATCHED, JsonPrimitive(true))
             }
         edit(lecture.id, Edit(set = set), Collections.LECTURE)
     }
@@ -592,7 +594,7 @@ class AppModel(
         if (event.own) remove(Collections.EVENT, event.id, "Event deleted")
     }
 
-    /** Own tasks only; connector tasks come back on the next sync anyway, so they get marked done instead. */
+    /** Deletes any task; the UI offers it for own tasks only, since connector tasks are marked done instead. */
     fun deleteTask(task: TaskView) = remove(Collections.TASK, task.id, "Task deleted")
 
     /** Deletes a record (a tombstone, so it syncs) and offers to bring it back. */
@@ -939,7 +941,7 @@ class AppModel(
         const val WATCH_MARGIN_MS = 10 * 60_000L
         const val HTTP_CONFLICT = 409
 
-        /** Playback past this fraction marks the recording watched (the closing minutes are often empty). */
+        /** Playback past this share of the recording (up to the lecturer's cut) marks it watched; the closing minutes are often empty. */
         const val WATCHED_AT = 0.9
         const val DEVICE_ID_LEN = 12
         val CONNECTABLE = listOf(Source.TUMONLINE, Source.MOODLE, Source.ARTEMIS, Source.TUMLIVE)

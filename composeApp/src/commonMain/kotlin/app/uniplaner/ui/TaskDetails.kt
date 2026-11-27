@@ -36,11 +36,13 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,10 +151,16 @@ private fun OwnBasics(
     task: TaskView,
 ) {
     var title by remember(task.id) { mutableStateOf(task.title) }
+    val latest by rememberUpdatedState(task)
+    val save by rememberUpdatedState {
+        if (title.isNotBlank() && title.trim() != latest.title) model.setTaskBasics(latest, title, latest.due)
+    }
     LaunchedEffect(title) {
         kotlinx.coroutines.delay(SAVE_AFTER_MS)
-        if (title.isNotBlank() && title != task.title) model.setTaskBasics(task, title, task.due)
+        save()
     }
+    // Closing the sheet before the delay runs out must not drop the edit.
+    DisposableEffect(task.id) { onDispose { save() } }
     OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     val due = task.due
     if (due == null) {

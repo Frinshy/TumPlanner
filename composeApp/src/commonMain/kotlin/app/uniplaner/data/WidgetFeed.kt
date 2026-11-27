@@ -3,6 +3,7 @@ package app.uniplaner.data
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.TaskView
+import app.uniplaner.shared.model.dueWithin
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -55,7 +56,7 @@ object WidgetFeed {
                 .take(MAX_SESSIONS)
         val deadlines =
             tasks
-                .filter { !it.done && it.due != null && it.due!! > now - OVERDUE_MS }
+                .filter { it.dueWithin(now, Long.MAX_VALUE - now) } // no upper limit: the nearest ones, however far
                 .sortedBy { it.due }
                 .take(MAX_DEADLINES)
         val json =
@@ -122,8 +123,6 @@ object WidgetFeed {
 
     private const val HORIZON_MS = 7 * 24 * 3_600_000L
 
-    /** Deadlines just missed still show for a day, marked overdue. */
-    private const val OVERDUE_MS = 24 * 3_600_000L
     private const val MAX_SESSIONS = 20
     private const val MAX_DEADLINES = 8
 }

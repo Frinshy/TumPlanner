@@ -146,7 +146,7 @@ fun Application.module(s: Services) {
                 when {
                     id == null || email == null -> null
                     s.auth.allowedEmails.isNotEmpty() && email !in s.auth.allowedEmails -> null
-                    else -> User(id, email).also { if (knownUsers.add(id)) s.sync.ensureUser(id, email) }
+                    else -> User(id, email).also { knownUsers.admit(s.sync, it) }
                 }
             }
             challenge { _, _ -> call.problem(HttpStatusCode.Unauthorized, "missing, invalid or expired token, or account not allowed") }
@@ -214,6 +214,16 @@ private fun Route.playerRoutes(s: Services) {
         val streamId = call.parameters["streamId"]?.toLongOrNull() ?: throw BadRequest("bad stream id")
         call.respond(s.connectors.tumLiveWatch(call.user().id, slug, streamId))
     }
+}
+
+/** Creates [user]'s row on first sight. Remembered only once the row exists, so a failed insert is retried next time. */
+private fun MutableSet<UUID>.admit(
+    sync: SyncRepository,
+    user: User,
+) {
+    if (user.id in this) return
+    sync.ensureUser(user.id, user.email)
+    add(user.id)
 }
 
 /** 409: log in to the source again; 502: the source failed. */

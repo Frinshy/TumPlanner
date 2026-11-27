@@ -113,6 +113,19 @@ class SyncRepository(
             changed
         }
 
+    /** Collections that hold records from connector [scope] (`source.origin`), archived ones included. */
+    fun collectionsOf(
+        user: UUID,
+        scope: String,
+    ): Set<String> =
+        db.tx { c ->
+            c.prepareStatement("SELECT DISTINCT collection FROM app.record WHERE user_id = ? AND source->>'origin' = ?").use { st ->
+                st.setObject(1, user)
+                st.setString(2, scope)
+                st.executeQuery().use { rs -> buildSet { while (rs.next()) add(rs.getString(1)) } }
+            }
+        }
+
     /** Connector write of a single record's source part (e.g. connector status). */
     fun putSource(
         user: UUID,
