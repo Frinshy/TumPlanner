@@ -139,7 +139,23 @@ fun MainScreen(model: AppModel) {
     // A tapped notification: go to what it is about.
     val link by model.link.collectAsState()
     LaunchedEffect(link) {
-        link?.let { openLink(nav, it) }
+        when (val l = link) {
+            null -> Unit
+            Links.NEW_TASK -> {
+                nav.select(Dest.TASKS, TaskTab.TODO)
+                creating = Dest.TASKS
+            }
+            // The recording started most recently, else the oldest one still to watch.
+            Links.RESUME ->
+                (
+                    model.lectures.value.continueWatching() +
+                        model.lectures.value
+                            .backlog()
+                            .filter { it.stream != null }
+                ).firstOrNull()
+                    ?.let(model::openPlayer) ?: nav.lectures(null)
+            else -> openLink(nav, l)
+        }
         model.linkHandled()
     }
     val tabs = rememberSaveableStateHolder()

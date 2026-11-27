@@ -35,6 +35,10 @@ object Links {
     /** The study timer. */
     const val TIMER = "timer"
 
+    /** App shortcuts: the new-task form, and the recording last watched. */
+    const val NEW_TASK = "new-task"
+    const val RESUME = "resume"
+
     fun task(id: String) = TASK + id
 
     fun event(id: String) = EVENT + id

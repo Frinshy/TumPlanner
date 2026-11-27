@@ -5,4 +5,9 @@
     <string name="deadlines_widget_description">Your open deadlines, nearest first. Tick a task off right from the home screen.</string>
     <string name="exams_widget_description">Days left until your next exams.</string>
     <string name="catch_up_widget_description">The lecture recordings you still have to watch.</string>
+    <string name="shortcut_task_short">Add task</string>
+    <string name="shortcut_task_long">Add a task</string>
+    <string name="shortcut_resume_short">Continue watching</string>
+    <string name="shortcut_resume_long">Continue the last recording</string>
+    <string name="tile_timer">Study timer</string>
 </resources>

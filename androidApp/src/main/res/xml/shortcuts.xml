@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the launcher icon. The link extra goes where AndroidNotifier.EXTRA_LINK goes (Links). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_task"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_task_short"
+        android:shortcutLongLabel="@string/shortcut_task_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.uniplaner"
+            android:targetClass="app.uniplaner.MainActivity">
+            <extra android:name="link" android:value="new-task" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="resume"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_play"
+        android:shortcutShortLabel="@string/shortcut_resume_short"
+        android:shortcutLongLabel="@string/shortcut_resume_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.uniplaner"
+            android:targetClass="app.uniplaner.MainActivity">
+            <extra android:name="link" android:value="resume" />
+        </intent>
+    </shortcut>
+</shortcuts>
