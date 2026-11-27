@@ -163,6 +163,10 @@ fun SettingsScreen(
             item(key = "look") { AppearanceSettings(model) }
             item(key = "notifyH") { Section("Notifications") }
             item(key = "notify") { NotificationSettings(model) }
+            if (model.offline.supported) {
+                item(key = "downloadsH") { Section("Downloads") }
+                item(key = "downloads") { DownloadSettings(model) }
+            }
             item(key = "aboutH") { Section("About") }
             item(key = "about") { AboutSettings(model) }
         }

@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import app.uniplaner.data.AndroidOfflineVideos
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.client.FileBlobStore
 
@@ -25,6 +26,7 @@ class UniPlanerApp : Application() {
             notifier,
             isOnline = ::online,
             onWidgetFeed = { Widgets.refresh(this) },
+            offline = AndroidOfflineVideos(this),
         ).also { m ->
             // Sync as soon as a network comes up again.
             connectivity.registerDefaultNetworkCallback(

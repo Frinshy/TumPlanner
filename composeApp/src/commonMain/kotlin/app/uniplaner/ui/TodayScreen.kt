@@ -77,6 +77,7 @@ fun TodayScreen(model: AppModel) {
     val lectures by model.lectures.collectAsState()
     val courses by model.courses.collectAsState()
     val sync by model.sync.collectAsState()
+    val rate by model.rate.collectAsState()
     val nav = LocalNavigator.current
     val details = LocalDetails.current
     // Re-render every minute so "starts in 12 min" stays true.
@@ -149,7 +150,7 @@ fun TodayScreen(model: AppModel) {
             Section("Catch up", count = backlog.size, action = { SeeAll("All lectures") { nav.lectures(null) } })
             if (backlog.isNotEmpty()) {
                 Text(
-                    listOfNotNull(backlog.backlogText(), backlog.catchUpPace(today)).joinToString(" · "),
+                    listOfNotNull(backlog.backlogText(rate), backlog.catchUpPace(today)).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),

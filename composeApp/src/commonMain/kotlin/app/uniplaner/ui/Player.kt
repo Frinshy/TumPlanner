@@ -198,6 +198,7 @@ fun PlayerScreen(
                         Icon(Icons.Rounded.SkipNext, "Next lecture")
                     }
                 }
+                DownloadButton(model, lecture)
                 lecture.source.url?.let { url ->
                     Tip("Open in TUM Live") {
                         IconButton(onClick = { uri.openUri(url) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open in TUM Live") }

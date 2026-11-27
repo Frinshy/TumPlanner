@@ -32,8 +32,10 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.PlayerView
+import app.uniplaner.data.Recordings
 import kotlinx.coroutines.delay
 
 /**
@@ -57,6 +59,8 @@ actual fun VideoSurface(
         remember {
             ExoPlayer
                 .Builder(context)
+                // Saved recordings play from disk ([Recordings]); everything else streams as before.
+                .setMediaSourceFactory(DefaultMediaSourceFactory(Recordings.get(context).readOnly))
                 // Lecture audio: takes audio focus (pauses music, ducks for calls) and pauses when headphones unplug.
                 .setAudioAttributes(
                     AudioAttributes

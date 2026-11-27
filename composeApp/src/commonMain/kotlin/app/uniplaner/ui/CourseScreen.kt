@@ -76,6 +76,7 @@ fun CourseScreen(
     val allTasks by model.tasks.collectAsState()
     val lectures by model.lectures.collectAsState()
     val connectors by model.connectors.collectAsState()
+    val rate by model.rate.collectAsState()
     val artemis = connectors.firstOrNull { it.source == Source.ARTEMIS }?.courses?.get(id)
     val c = courses.firstOrNull { it.id == id }
     if (c == null) {
@@ -157,7 +158,7 @@ fun CourseScreen(
                 }
                 item(key = "recText") {
                     Text(
-                        if (backlog.isEmpty()) "All ${recordings.size} watched" else backlog.backlogText(),
+                        if (backlog.isEmpty()) "All ${recordings.size} watched" else backlog.backlogText(rate),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),

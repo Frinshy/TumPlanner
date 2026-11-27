@@ -4,6 +4,7 @@ import app.uniplaner.shared.api.AuthConfig
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.VersionInfo
 import app.uniplaner.shared.api.Watch
+import app.uniplaner.shared.api.WatchView
 import app.uniplaner.shared.client.ApiError
 import app.uniplaner.shared.client.AuthClient
 import app.uniplaner.shared.client.AuthError
@@ -21,10 +22,12 @@ import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.GradeView
 import app.uniplaner.shared.model.LectureView
+import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Prefs
 import app.uniplaner.shared.model.Reminder
 import app.uniplaner.shared.model.Reminders
 import app.uniplaner.shared.model.Source
+import app.uniplaner.shared.model.StudyPlanner
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
@@ -158,6 +161,8 @@ class AppModel(
     private val isOnline: () -> Boolean? = { null },
     /** Called after [WidgetFeed] changed, so a home-screen widget can redraw. */
     private val onWidgetFeed: () -> Unit = {},
+    /** Recordings saved on this device for watching offline. */
+    val offline: OfflineVideos = NoOfflineVideos,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
@@ -210,6 +215,14 @@ class AppModel(
 
     /** Modules the user entered for the ECTS tracker. */
     val grades: StateFlow<List<GradeView>> = _grades.asStateFlow()
+    private val _rate = MutableStateFlow(1f)
+
+    /** The player's speed on this device; the catch-up time is counted at it. */
+    val rate: StateFlow<Float> = _rate.asStateFlow()
+    private val _autoRemoveDownloads = MutableStateFlow(true)
+
+    /** Downloaded recordings are deleted once watched. Per device. */
+    val autoRemoveDownloads: StateFlow<Boolean> = _autoRemoveDownloads.asStateFlow()
     private val _playing = MutableStateFlow<String?>(null)
 
     /** Id of the recording open in the player, if any. */
@@ -264,6 +277,8 @@ class AppModel(
                     blobs.read(DYNAMIC_COLOR) != "false",
                 )
             _notify.value = readNotify()
+            _rate.value = playerRate()
+            _autoRemoveDownloads.value = blobs.read(OFFLINE_AUTO_REMOVE) != "false"
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
             // Never show one account's data to another, even if a past switch did not finish.
@@ -556,6 +571,7 @@ class AppModel(
 
     fun closePlayer() {
         _playing.value = null
+        scope.launch { removeWatchedDownloads() }
     }
 
     /**
@@ -563,6 +579,10 @@ class AppModel(
      * before the signature runs out. A 409 means the session ended; the next sync shows that on Connections.
      */
     suspend fun watch(lecture: LectureView): Watch {
+        // A saved copy plays without a network and without asking the server.
+        offline.meta(lecture.id)?.let { meta ->
+            runCatching { ModelJson.decodeFromString(Watch.serializer(), meta) }.getOrNull()?.let { return it }
+        }
         watchCache[lecture.id]?.takeIf { it.expiresAt > now() + WATCH_MARGIN_MS }?.let { return it }
         val (slug, streamId) = lecture.stream ?: error("This recording has no TUM Live link")
         return try {
@@ -592,10 +612,80 @@ class AppModel(
         edit(lecture.id, Edit(set = set), Collections.LECTURE)
     }
 
+    /**
+     * Saves [lecture] on this device: the combined view (else the first one), with chapters and silences so the
+     * player works offline as it does online.
+     */
+    fun download(lecture: LectureView) =
+        launchCatching {
+            val w = watch(lecture)
+            val view = w.views.firstOrNull { it.kind == WatchView.Kind.COMBINED } ?: w.views.firstOrNull() ?: error("Nothing to download")
+            val saved = w.copy(views = listOf(view), expiresAt = Long.MAX_VALUE)
+            offline.download(lecture.id, view.url, lecture.source.title, ModelJson.encodeToString(Watch.serializer(), saved))
+            say("Downloading “${lecture.source.title}”")
+        }
+
+    fun removeDownload(lecture: LectureView) {
+        offline.remove(lecture.id)
+        watchCache.remove(lecture.id)
+    }
+
+    fun setAutoRemoveDownloads(on: Boolean) {
+        _autoRemoveDownloads.value = on
+        scope.launch { blobs.write(OFFLINE_AUTO_REMOVE, on.toString()) }
+        if (on) scope.launch { removeWatchedDownloads() }
+    }
+
+    /** Watched recordings no longer need their copy; never the one playing, which may still be near its end. */
+    private fun removeWatchedDownloads() {
+        if (!_autoRemoveDownloads.value || !offline.supported) return
+        val saved = offline.downloads.value
+        if (saved.isEmpty()) return
+        _lectures.value
+            .filter { it.watched && it.id in saved && it.id != _playing.value }
+            .forEach { offline.remove(it.id) }
+    }
+
     suspend fun playerRate(): Float = blobs.read(RATE)?.toFloatOrNull() ?: 1f
 
     fun setPlayerRate(rate: Float) {
+        _rate.value = rate
         scope.launch { blobs.write(RATE, rate.toString()) }
+    }
+
+    /**
+     * Adds [blocks] from "Plan my week" as own events, each linked to its task or recording and coloured by its
+     * course, and deletes [replace] (the earlier plan). One undo takes all of it back.
+     */
+    fun savePlan(
+        blocks: List<StudyPlanner.Block>,
+        replace: List<EventView>,
+    ) = launchCatching {
+        val added = blocks.map { "user:${newId()}" to it }
+        for ((id, b) in added) {
+            val name = if (b.work.kind == StudyPlanner.Kind.RECORDING) "Watch: ${b.work.title}" else b.work.title
+            val title = if (b.parts > 1) "$name (${b.part}/${b.parts})" else name
+            val set =
+                buildMap {
+                    put(UserFields.TITLE, JsonPrimitive(title))
+                    put(UserFields.START, JsonPrimitive(b.start))
+                    put(UserFields.END, JsonPrimitive(b.end))
+                    put(UserFields.ALL_DAY, JsonPrimitive(false))
+                    put(UserFields.PLAN_FOR, JsonPrimitive(b.work.id))
+                    b.work.courseId?.let { put(UserFields.COURSE_ID, JsonPrimitive(it)) }
+                }
+            engine.edit(Collections.EVENT, id, Edit(set = set))
+        }
+        for (e in replace) engine.delete(Collections.EVENT, e.id)
+        afterEdit()
+        val text = if (blocks.size == 1) "Planned 1 block" else "Planned ${blocks.size} blocks"
+        offerUndo(text) {
+            launchCatching {
+                for ((id, _) in added) engine.delete(Collections.EVENT, id)
+                for (e in replace) engine.delete(Collections.EVENT, e.id, deleted = false)
+                afterEdit()
+            }
+        }
     }
 
     /** Minutes of work; null clears it. */
@@ -891,6 +981,7 @@ class AppModel(
         _sync.update { it.copy(pending = pending) }
         writeWidgetFeed()
         notifyChanges()
+        removeWatchedDownloads()
     }
 
     private var lastFeed: String? = null
@@ -1133,6 +1224,7 @@ class AppModel(
         const val SERVER = "server-url.txt"
         const val AUTH_URL = "auth-url.txt"
         const val RATE = "player-rate.txt"
+        const val OFFLINE_AUTO_REMOVE = "offline-auto-remove.txt"
         const val NOTIFY_DEADLINES = "notify-deadlines.txt"
         const val NOTIFY_NEWS = "notify-news.txt"
         const val NOTIFY_OFFSETS = "notify-offsets.txt"

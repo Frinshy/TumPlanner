@@ -160,6 +160,9 @@ object UserFields {
     const val ALL_DAY = "allDay"
     const val LOCATION = "location"
 
+    /** Own events from "Plan my week": the task or recording record id the block is for. */
+    const val PLAN_FOR = "planFor"
+
     /**
      * Lectures: the user's watched mark, set offline. The server forwards it to TUM Live on the next sync and then
      * clears it, so the source stays the single truth (and unmarking on the TUM Live website works).
@@ -288,6 +291,8 @@ data class EventView(
     val notes: String? = null,
     val notesStamp: Hlc? = null,
     val noteConflicts: List<Conflicts.Copy> = emptyList(),
+    /** A planned work block: the task or recording it is for ([UserFields.PLAN_FOR]). */
+    val planFor: String? = null,
 ) {
     /** Same course, title and kind: all sessions of one lecture or tutorial. */
     val series: String get() = "${source.origin}|${source.title}|${source.kind}"
@@ -310,6 +315,7 @@ fun SyncRecord.toEventView(): EventView? {
         notes = userString(UserFields.NOTES),
         notesStamp = notesStamp(),
         noteConflicts = Conflicts.copies(user, UserFields.NOTES),
+        planFor = userString(UserFields.PLAN_FOR),
     )
 }
 

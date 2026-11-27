@@ -64,6 +64,7 @@ internal enum class LectureFilter(
     ALL("All"),
     TO_WATCH("To watch"),
     WATCHED("Watched"),
+    DOWNLOADED("Saved"),
 }
 
 /**
@@ -78,6 +79,10 @@ fun LecturesScreen(model: AppModel) {
     val lectures by model.lectures.collectAsState()
     val all by model.courses.collectAsState()
     val sync by model.sync.collectAsState()
+    val rate by model.rate.collectAsState()
+    val downloads by model.offline.downloads.collectAsState()
+    // "Saved" only where recordings can be saved.
+    val filters = LectureFilter.entries.filter { it != LectureFilter.DOWNLOADED || model.offline.supported }
     val nav = LocalNavigator.current
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(LectureFilter.ALL) }
@@ -106,15 +111,24 @@ fun LecturesScreen(model: AppModel) {
                     LectureFilter.ALL -> true
                     LectureFilter.TO_WATCH -> !it.watched
                     LectureFilter.WATCHED -> it.watched
+                    LectureFilter.DOWNLOADED -> it.id in downloads
                 }
             }.filter { l -> tokens.isEmpty() || searchText(l, all, numbers).let { t -> tokens.all { it in t } } }
     val resume = if (tokens.isEmpty() && filter != LectureFilter.WATCHED) inCourse.continueWatching() else emptyList()
     val backlog = inCourse.backlog()
+    // Across courses only, and not while searching or looking at what is watched.
+    val breakdown =
+        if (course == null && tokens.isEmpty() && filter != LectureFilter.WATCHED) {
+            lectures.backlogByCourse(all.associate { it.id to it.title }).takeIf { it.size > 1 }
+        } else {
+            null
+        }
+    val shorts = all.associate { it.id to it.short }
     val subtitle =
         syncLine(sync) ?: when {
             lectures.isEmpty() -> null
             backlog.isEmpty() -> "All ${inCourse.size} watched"
-            else -> backlog.backlogText()
+            else -> backlog.backlogText(rate)
         }
 
     AppPage(
@@ -144,7 +158,7 @@ fun LecturesScreen(model: AppModel) {
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") }
                     },
                 )
-                SegmentedToggle(LectureFilter.entries, filter, { it.label }, { filter = it }, Modifier.fillMaxWidth())
+                SegmentedToggle(filters, filter, { it.label }, { filter = it }, Modifier.fillMaxWidth())
             }
         },
     ) { padding ->
@@ -155,6 +169,9 @@ fun LecturesScreen(model: AppModel) {
                 }
                 shown.isEmpty() && tokens.isNotEmpty() -> {
                     { Empty("Nothing matches “${query.trim()}”.", Icons.Rounded.SearchOff) }
+                }
+                shown.isEmpty() && filter == LectureFilter.DOWNLOADED -> {
+                    { Empty("Nothing saved yet. Download recordings from the player to watch them offline.", Icons.Rounded.OndemandVideo) }
                 }
                 shown.isEmpty() && filter == LectureFilter.TO_WATCH -> {
                     { Empty("All caught up.", Icons.Rounded.CheckCircle) }
@@ -196,6 +213,14 @@ fun LecturesScreen(model: AppModel) {
                     }
                 }
                 CardGrid(vertical, Modifier.weight(1f)) {
+                    breakdown?.let { b ->
+                        header("catchUp") {
+                            Column {
+                                Section("Behind by course")
+                                CatchUpBreakdown(b, shorts, rate) { nav.lectureCourse = it }
+                            }
+                        }
+                    }
                     if (resume.isNotEmpty()) {
                         header("resumeH") { Section("Continue watching", count = resume.size) }
                         items(resume, key = { "r" + it.id }) { l ->
@@ -222,6 +247,10 @@ fun LecturesScreen(model: AppModel) {
         } else {
             AppList(padding) {
                 if (courses.size > 1) item(key = "courses") { CourseChips(courses, lectures, course) { nav.lectureCourse = it } }
+                breakdown?.let { b ->
+                    item(key = "catchUpH") { Section("Behind by course") }
+                    item(key = "catchUp") { CatchUpBreakdown(b, shorts, rate) { nav.lectureCourse = it } }
+                }
                 if (resume.isNotEmpty()) {
                     item(key = "resumeH") { Section("Continue watching", count = resume.size) }
                     item(key = "resume") { LectureCarousel(model, resume, all, numbers) }

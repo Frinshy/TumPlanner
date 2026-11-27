@@ -20,11 +20,47 @@ fun List<TaskView>.sortedForWork(): List<TaskView> =
 /** Unwatched recordings, oldest first: the catch-up backlog. */
 fun List<LectureView>.backlog(): List<LectureView> = filter { !it.watched }
 
-/** "5 to watch, about 6 h 30 min". */
-fun List<LectureView>.backlogText(): String {
+/** "5 to watch, about 6 h 30 min", plus "(4 h 20 min at 1.5×)" when the player runs at another [rate]. */
+fun List<LectureView>.backlogText(rate: Float = 1f): String {
     val min = sumOf { it.remainingMin }
-    return "$size to watch" + if (min > 0) ", about ${Fmt.duration(min)}" else ""
+    val atRate = atRate(min, rate)?.let { " (${Fmt.duration(it)} at ${rate.toDouble().fmt()}×)" }.orEmpty()
+    return "$size to watch" + if (min > 0) ", about ${Fmt.duration(min)}$atRate" else ""
 }
+
+/** [minutes] of video at [rate], or null when that is the same as [minutes]. */
+fun atRate(
+    minutes: Int,
+    rate: Float,
+): Int? = if (minutes <= 0 || rate == 1f || rate <= 0f) null else (minutes / rate).toInt()
+
+/** One course's part of the backlog: what is left and how much of the course is watched. */
+data class CourseBacklog(
+    val courseId: String?,
+    val name: String,
+    val toWatch: Int,
+    val minutesLeft: Int,
+    /** Share of the course's recordings watched, by length where known, 0 to 1. */
+    val watchedShare: Float,
+)
+
+/** The backlog per course, the most time left first; courses with nothing left are left out. */
+fun List<LectureView>.backlogByCourse(names: Map<String, String>): List<CourseBacklog> =
+    groupBy { it.courseId ?: it.source.courseName }
+        .mapNotNull { (key, list) ->
+            val open = list.filter { !it.watched }
+            if (open.isEmpty()) return@mapNotNull null
+            val total = list.sumOf { it.source.durationSec ?: 0 }.toDouble()
+            val left = list.sumOf { it.remainingMin * SECONDS_PER_MIN }.toDouble()
+            val share = if (total > 0) 1 - left / total else list.count { it.watched }.toDouble() / list.size
+            val id = list.first().courseId
+            CourseBacklog(
+                id,
+                id?.let(names::get) ?: list.first().source.courseName ?: key ?: "Other",
+                open.size,
+                open.sumOf { it.remainingMin },
+                share.toFloat().coerceIn(0f, 1f),
+            )
+        }.sortedByDescending { it.minutesLeft }
 
 /**
  * A pace that clears the backlog within a week, counted from [today]: "2 a day: caught up by Fri 5.12.".
@@ -130,5 +166,6 @@ internal fun Double.fmt(decimals: Int = -1): String {
 }
 
 private const val TEN = 10.0
+private const val SECONDS_PER_MIN = 60
 private const val PACE_DAYS = 7
 private const val MATCH_EARLY_MS = 30 * 60_000L

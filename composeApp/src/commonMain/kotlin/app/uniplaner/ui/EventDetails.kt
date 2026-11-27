@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccessTime
@@ -61,6 +62,8 @@ fun EventDetailsSheet(
     val events by model.events.collectAsState()
     val courses by model.courses.collectAsState()
     val lectures by model.lectures.collectAsState()
+    val tasks by model.tasks.collectAsState()
+    val details = LocalDetails.current
     // Read the live view so the switches flip right after a tap.
     val e = events.firstOrNull { it.id == id }
     if (e == null) {
@@ -93,7 +96,10 @@ fun EventDetailsSheet(
     ) {
         val time = if (s.allDay) "all day" else "${Fmt.time(s.start)}–${Fmt.time(s.end)}"
         InfoLine(Icons.Rounded.AccessTime, "${Fmt.dayLong(Fmt.local(s.start).date)} · $time")
-        val recording = lectures.recordingOf(e)?.takeIf { it.stream != null }
+        // A planned block plays the recording it is for; a held lecture plays its own recording.
+        val planned = e.planFor?.let { p -> lectures.firstOrNull { it.id == p } }
+        val recording = (planned ?: lectures.recordingOf(e))?.takeIf { it.stream != null }
+        val plannedTask = e.planFor?.let { p -> tasks.firstOrNull { it.id == p } }
         // A held lecture of a course that is recorded, whose recording has not come in yet.
         val pending =
             recording == null &&
@@ -129,6 +135,19 @@ fun EventDetailsSheet(
                     }
                 }
             }
+        }
+        plannedTask?.let { t ->
+            SegmentedListItem(
+                onClick = { details.open(Detail.Task(t.id)) },
+                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                colors = groupColors(),
+                verticalAlignment = Alignment.CenterVertically,
+                leadingContent = { Icon(Icons.AutoMirrored.Rounded.Assignment, null) },
+                supportingContent = {
+                    Text(listOfNotNull("Planned work", t.due?.let { "due ${Fmt.dueText(it)}" }).joinToString(" · "))
+                },
+                trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+            ) { Text(t.title, maxLines = 2) }
         }
         course?.let { c ->
             SegmentedListItem(

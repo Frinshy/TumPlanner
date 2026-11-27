@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Visibility
@@ -41,6 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
@@ -119,6 +121,7 @@ fun CalendarScreen(
     var view by rememberSaveable { mutableStateOf(if (compact) CalView.AGENDA else CalView.WEEK) }
     var anchor by rememberSaveable { mutableLongStateOf(today.toEpochDays()) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
+    var planning by rememberSaveable { mutableStateOf(false) }
     val date = LocalDate.fromEpochDays(anchor)
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val shown = events.filter { showHidden || it.visible }
@@ -144,6 +147,11 @@ fun CalendarScreen(
         onRefresh = model::syncNow.takeIf { view == CalView.AGENDA },
         refreshing = sync.manual,
         actions = {
+            val over = days.last() < today
+            val planText = if (over) "Plan my week (this week is over)" else "Plan my week"
+            Tip(planText) {
+                IconButton(onClick = { planning = true }, enabled = !over) { Icon(Icons.Rounded.EventAvailable, planText) }
+            }
             if (hiddenCount > 0 || showHidden) {
                 val text = if (showHidden) "Stop showing $hiddenCount hidden sessions" else "Show $hiddenCount hidden sessions"
                 Tip(text) {
@@ -205,6 +213,7 @@ fun CalendarScreen(
                 }
         }
     }
+    if (planning) PlanWeekSheet(model, days) { planning = false }
     if (create) {
         // New events land on today when this week is shown, else on the shown week's day.
         val day = if (isCurrent) today else date

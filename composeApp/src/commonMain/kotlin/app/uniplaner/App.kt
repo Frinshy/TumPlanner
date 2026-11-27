@@ -22,7 +22,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
 import app.uniplaner.data.AppModel
 import app.uniplaner.data.NoNotifier
+import app.uniplaner.data.NoOfflineVideos
 import app.uniplaner.data.Notifier
+import app.uniplaner.data.OfflineVideos
 import app.uniplaner.data.ThemeMode
 import app.uniplaner.shared.client.BlobStore
 import app.uniplaner.ui.LocalWindowClass
@@ -45,7 +47,8 @@ fun createModel(
     server: String = AppConfig.API_URL,
     isOnline: () -> Boolean? = { null },
     onWidgetFeed: () -> Unit = {},
-): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline, onWidgetFeed)
+    offline: OfflineVideos = NoOfflineVideos,
+): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline, onWidgetFeed, offline)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

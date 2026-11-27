@@ -433,3 +433,52 @@ Waiting on access or a decision; picked up when the blocker goes away.
 
 ### Phase 3
 - Weekly planner and the "Later" list.
+
+### Phase 4: making the app better (planned 2026-11-27)
+Ideas from a review of the whole app. TUM-specific extras (Mensa menu, MVG departures, campus clash warnings) are
+left out for now. In order of value.
+
+Done so far (first cut, 2026-11-27): 1 Plan my week, 2 catch-up in hours, 3 offline recordings on Android
+(built and tested by unit tests; offline playback still needs a check on a real phone).
+
+**Top picks**
+1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work
+   blocks: open tasks (their time estimate, else 1 h) and recordings to watch (time left at the user's playback
+   speed). Deadlines go first, then important tasks, then the oldest recordings. Each block ends before its task's
+   deadline. Long items split into blocks of at most 90 min. Blocks keep a 15 min gap around sessions, stay within
+   working hours (9–20) and under a daily limit the user picks. The sheet shows the proposal by day; the user can
+   leave out single blocks, then adds them as own events. These are linked to their task or recording (the
+   `planFor` user field), take the course's colour and open it from the event details. Planning again replaces
+   the earlier future blocks. The pure planner lives in `shared` (`StudyPlanner`) and has tests. Later: drag
+   blocks in the week grid.
+2. **Catch-up in hours.** The backlog shows time, not only a count: "4 h 20 min to watch, 2 h 55 min at 1.5×",
+   from the speed the player remembers. A per-course breakdown with a bar for how much of each course is watched
+   sits at the top of Lectures and on the course page.
+3. **Offline recordings (Android).** Download a recording (Media3 `DownloadService`, HLS into a private cache)
+   from the player or the lecture list. A downloaded recording plays without a network, and the player prefers
+   the local copy. Downloads show progress, can be removed, and are removed automatically once watched (a
+   setting). Position and watched marks still sync later through the outbox.
+
+**Study and exams**
+4. **Exam mode.** When an exam is less than 3 weeks away, its course card shows a countdown, the unwatched
+   recordings before it and a revision checklist per lecture week (user-only `revision` records).
+5. **What do I need?** In Progress: the grade needed in the exam for a target grade, with the Artemis bonus.
+   Also switch the degree average to TUM's official rule (truncate after the first decimal).
+6. **Study timer.** A focus or Pomodoro timer tied to a course. Sessions are user-only `session` records.
+   Progress shows hours per course per week against the ECTS workload (1 ECTS ≈ 30 h).
+7. **Quick add.** Natural-language input in the search palette: "DS sheet fri 14" → a task for that course, due
+   Friday 14:00 (`CourseMatcher` picks the course).
+8. **Recurring own events and tasks, and subtasks.** A repeat rule (weekly, every 2 weeks, until a date) on own
+   events and tasks, and a checklist inside a task.
+
+**UI and quality of life**
+9. **ICS feed out.** A private, token-protected calendar URL from the server with deadlines, exams and own events
+   (hidden sessions removed), to subscribe to in Google or Apple Calendar.
+10. **Morning digest.** One notification each morning: today's sessions, what is due, catch-up time. Per-device
+    switch and time.
+11. **Semester rollover.** A semester switcher that archives last semester's courses, tasks and recordings.
+12. **Activity heatmap and streak** in Progress: recordings watched and tasks done per day.
+13. **Android extras.** App shortcuts ("Add task", "Continue last recording") and a Quick Settings tile for the
+    study timer.
+14. **Web PWA.** Service worker, offline cache and installable web app (the "web later" from the platform table).
+15. **Export and backup.** All user data as one JSON file, and import from it.

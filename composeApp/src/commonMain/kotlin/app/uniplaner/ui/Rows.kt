@@ -358,12 +358,14 @@ fun LectureRow(
 ) {
     val course = courses.firstOrNull { it.id == l.courseId }
     val started = !l.watched && l.progress > 0
+    val downloads by model.offline.downloads.collectAsState()
     val details =
         listOfNotNull(
             course?.short?.takeIf { showCourse } ?: l.source.courseName.takeIf { showCourse && course == null },
             l.source.start?.let { "${Fmt.day(Fmt.local(it).date)} ${Fmt.time(it)}" },
             l.source.durationSec?.let { Fmt.duration(it / SEC_PER_MIN) },
             l.remainingMin.takeIf { started }?.let { "${Fmt.duration(it)} left" },
+            downloads[l.id]?.label(),
         ).joinToString(" · ")
     val playable = l.stream != null
     SegmentedListItem(
