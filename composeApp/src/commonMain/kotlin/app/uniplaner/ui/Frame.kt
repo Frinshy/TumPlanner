@@ -47,16 +47,28 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +76,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import app.uniplaner.ui.theme.Dimens
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The Material window size classes. Compact is a phone held upright; medium a small tablet or a narrow desktop
@@ -288,6 +302,7 @@ private fun PageBody(
                             isRefreshing = refreshing,
                             onRefresh = onRefresh,
                             state = state,
+                            modifier = Modifier.settlePull(state, refreshing, onRefresh),
                             indicator = {
                                 PullToRefreshDefaults.LoadingIndicator(
                                     state = state,
@@ -300,6 +315,47 @@ private fun PageBody(
                         content(padding)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** How long input has to be quiet, with no pointer down, before [settlePull] finishes a pull. */
+private const val SETTLE_PULL_MS = 300L
+
+/**
+ * Finishes a pull that Material's pull-to-refresh left hanging. It hides its indicator in the fling after the
+ * finger lifts, so a touch that stops that fling (a tap, or holding to stop the list) cancels the hide and leaves the
+ * indicator half pulled for good; a mouse wheel or touchpad pulls without any fling at all. Once no pointer is down
+ * and input has been quiet a moment, this refreshes if the pull went far enough and hides the indicator either way,
+ * as a released pull does.
+ */
+@Composable
+private fun Modifier.settlePull(
+    state: PullToRefreshState,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+): Modifier {
+    // Read only in the effect below, so pointer events do not recompose the page.
+    var pressed by remember { mutableStateOf(false) }
+    var scrolls by remember { mutableIntStateOf(0) }
+    val refresh by rememberUpdatedState(onRefresh)
+    LaunchedEffect(state, refreshing) {
+        if (refreshing) return@LaunchedEffect
+        snapshotFlow { Triple(state.distanceFraction > 0f, pressed, scrolls) }.collectLatest { (shown, down, _) ->
+            if (!shown || down) return@collectLatest
+            delay(SETTLE_PULL_MS)
+            if (state.isAnimating) return@collectLatest // Material is hiding it itself.
+            if (state.distanceFraction >= 1f) refresh()
+            state.animateToHidden()
+        }
+    }
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                pressed = event.changes.any { it.pressed }
+                if (event.type == PointerEventType.Scroll) scrolls++
             }
         }
     }
