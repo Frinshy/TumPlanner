@@ -39,7 +39,11 @@ def main() -> None:
     res = ROOT / "composeApp" / "src" / "desktopMain" / "resources"
     res.mkdir(parents=True, exist_ok=True)
     icon.resize((256, 256), Image.LANCZOS).save(res / "icon.png")
-    icon.resize((256, 256), Image.LANCZOS).save(ROOT / "composeApp" / "src" / "wasmJsMain" / "resources" / "icon.png")
+    web = ROOT / "composeApp" / "src" / "wasmJsMain" / "resources"
+    icon.resize((256, 256), Image.LANCZOS).save(web / "icon.png")
+    # The installable web app (manifest.webmanifest) wants 192 and 512.
+    icon.resize((192, 192), Image.LANCZOS).save(web / "icon-192.png")
+    icon.resize((512, 512), Image.LANCZOS).save(web / "icon-512.png")
     for name, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
         d = ROOT / "androidApp" / "src" / "main" / "res" / f"mipmap-{name}"
         d.mkdir(parents=True, exist_ok=True)

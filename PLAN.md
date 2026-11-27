@@ -279,7 +279,7 @@ Clients stream directly from TUM Live using signed URLs that the server fetches.
 
 | | Android | Desktop | Web |
 |---|---|---|---|
-| Offline + local DB | ✅ SQLDelight | ✅ SQLDelight | Later |
+| Offline + local DB | ✅ JSON snapshot | ✅ JSON snapshot | ✅ localStorage + service worker |
 | Connect TUM Live | In-app login window | In-app login window | Via Android/desktop |
 | Obsidian | Server index | Local vault + server index | Server index |
 | Notifications | Local + push | OS notifications | Web Notifications |
@@ -452,7 +452,8 @@ hidden; open deadlines as 15 min blocks ending at the due time; Settings → Cal
 semester" (synced switch on `pref:calendar`; winter 1 Oct–31 Mar, summer 1 Apr–30 Sep; filters lists, not the calendar); 12 activity heatmap
 and streak in Progress (tasks from the stamp of their done mark, so history counts too; recordings from `activity`
 day records tagged when finished, from now on; study time from the timer); 13 Android launcher shortcuts
-("Add task", "Continue watching") and a Quick Settings tile that starts a 25 min focus block or stops the timer.
+("Add task", "Continue watching") and a Quick Settings tile that starts a 25 min focus block or stops the timer; 14 installable web app
+(manifest, 192/512 icons, `sw.js` keeps the app's files network-first so it starts offline; API, auth and feed never cached).
 
 **Top picks**
 1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work
