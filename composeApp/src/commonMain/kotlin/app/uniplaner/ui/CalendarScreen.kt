@@ -85,7 +85,6 @@ import app.uniplaner.shared.model.rooms
 import app.uniplaner.ui.theme.Dimens
 import app.uniplaner.ui.theme.eventColors
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
@@ -94,13 +93,12 @@ private enum class CalView(
     val label: String,
 ) {
     AGENDA("Agenda"),
-    DAY("Day"),
     WEEK("Week"),
 }
 
 /**
- * Agenda, day and week views of sessions, own events and task deadlines. Phones open on the agenda, wide windows
- * on the week grid. Ctrl or Cmd with the arrow keys moves by a day or week, with T back to today.
+ * Agenda and week views of sessions, own events and task deadlines, always Monday to Sunday. Phones open on the
+ * agenda, wide windows on the week grid. Ctrl or Cmd with the arrow keys moves by a week, with T back to today.
  * [create] opens the new-event form on the shown day.
  */
 @Composable
@@ -125,13 +123,9 @@ fun CalendarScreen(
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val shown = events.filter { showHidden || it.visible }
     val recordings = remember(lectures, shown) { lectures.recordingsFor(shown) }
-    val days =
-        when (view) {
-            CalView.DAY -> listOf(date)
-            else -> (0 until WEEK_DAYS).map { monday.plus(it, DateTimeUnit.DAY) }
-        }
-    val step = if (view == CalView.DAY) 1 else WEEK_DAYS
-    val isCurrent = if (view == CalView.DAY) date == today else monday == today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    val days = (0 until WEEK_DAYS).map { monday.plus(it, DateTimeUnit.DAY) }
+    val step = WEEK_DAYS
+    val isCurrent = today in days
     val hiddenCount = events.count { !it.visible }
     Shortcuts.Register { e ->
         when (e.key) {
@@ -161,10 +155,10 @@ fun CalendarScreen(
             CommonActions(model)
         },
         toolbar = { side ->
-            val range = if (days.size == 1) Fmt.dayLong(days[0]) else "${Fmt.day(days.first())} – ${Fmt.day(days.last())}"
+            val range = "${Fmt.day(days.first())} – ${Fmt.day(days.last())}"
             val nav: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val unit = if (view == CalView.DAY) "day" else "week"
+                    val unit = "week"
                     Tip("Previous $unit (${Shortcuts.label("←")})") {
                         FilledTonalIconButton(onClick = { anchor -= step }) {
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous $unit")
@@ -205,25 +199,15 @@ fun CalendarScreen(
     ) { padding ->
         when (view) {
             CalView.AGENDA -> Agenda(days, today, shown, tasks, recordings, model::openPlayer, padding)
-            CalView.DAY ->
+            CalView.WEEK ->
                 TimeGridView(days, today, shown, tasks, shorts, recordings, model::openPlayer, padding) {
                     details.open(Detail.Event(it))
                 }
-            CalView.WEEK -> {
-                // Weekends only when something happens on them.
-                val busy =
-                    days.filter { d ->
-                        d.dayOfWeek < DayOfWeek.SATURDAY || on(d, shown, tasks).let { it.first.isNotEmpty() || it.second.isNotEmpty() }
-                    }
-                TimeGridView(busy, today, shown, tasks, shorts, recordings, model::openPlayer, padding) {
-                    details.open(Detail.Event(it))
-                }
-            }
         }
     }
     if (create) {
-        // New events land on the shown day, or today when this week is shown.
-        val day = if (view == CalView.DAY || !isCurrent) date else today
+        // New events land on today when this week is shown, else on the shown week's day.
+        val day = if (isCurrent) today else date
         EventEditorSheet(
             null,
             day,
@@ -288,11 +272,19 @@ private fun Agenda(
         }
     }
     if (LocalWindowClass.current.twoPane) {
-        // Weekends only when something happens on them, as on the week grid.
-        AgendaBoard(perDay.filter { (d, items) -> d.dayOfWeek < DayOfWeek.SATURDAY || items.isNotEmpty() }, today, now, padding, row)
+        AgendaBoard(perDay, today, now, padding, row)
         return
     }
-    AppList(padding) {
+    // Phones: today's header sits at the top, so the earlier days are above it rather than in the way. Each day is
+    // a header plus its items, or a "Free" line when it has none.
+    val list = rememberLazyListState()
+    val todayIndex =
+        perDay
+            .takeWhile { it.first != today }
+            .sumOf { 1 + maxOf(it.second.size, 1) }
+            .takeIf { today in days } ?: 0
+    LaunchedEffect(days.first(), todayIndex) { list.scrollToItem(todayIndex) }
+    AppList(padding, state = list) {
         for ((day, items) in perDay) {
             item(key = "h$day") {
                 Section(if (day == today) "Today · ${Fmt.dayLong(day)}" else Fmt.dayLong(day), count = items.size.takeIf { it > 0 })
