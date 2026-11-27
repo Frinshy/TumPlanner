@@ -71,6 +71,7 @@ import app.uniplaner.data.AppModel
 import app.uniplaner.data.ConnectorStatus
 import app.uniplaner.data.NotifyAccess
 import app.uniplaner.data.NotifySettings
+import app.uniplaner.data.Semester
 import app.uniplaner.data.SyncStatus
 import app.uniplaner.data.ThemeMode
 import app.uniplaner.data.label
@@ -163,6 +164,8 @@ fun SettingsScreen(
             item(key = "look") { AppearanceSettings(model) }
             item(key = "notifyH") { Section("Notifications") }
             item(key = "notify") { NotificationSettings(model) }
+            item(key = "semesterH") { Section("Semester") }
+            item(key = "semester") { SemesterSetting(model) }
             item(key = "feedH") { Section("Calendar apps") }
             item(key = "feed") { CalendarFeedSettings(model) }
             if (model.offline.supported) {
@@ -747,4 +750,19 @@ private fun stateText(c: ConnectorStatus): String {
         ConnectorState.NOT_CONNECTED -> "Not connected"
         ConnectorState.PENDING -> "Waiting for you to confirm the token in TUMonline"
     }
+}
+
+/** Only this semester in the lists; synced. Moves on by itself when the next semester starts. */
+@Composable
+private fun SemesterSetting(model: AppModel) {
+    val on by model.semesterOnly.collectAsState()
+    val semester = Semester.current(Fmt.now())
+    SwitchRow(
+        "Only ${semester.name}",
+        on,
+        model::setSemesterOnly,
+        ListItemDefaults.segmentedShapes(0, 1),
+        "Courses, tasks and recordings of earlier semesters leave the lists; nothing is deleted and the calendar " +
+            "keeps its history. Moves on to the next semester by itself.",
+    )
 }

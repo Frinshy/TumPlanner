@@ -170,6 +170,9 @@ object UserFields {
     /** Own events from "Plan my week": the task or recording record id the block is for. */
     const val PLAN_FOR = "planFor"
 
+    /** [Prefs.CALENDAR]: lists show only the current semester. */
+    const val SEMESTER_ONLY = "semesterOnly"
+
     /** Own events made as a repeating series: the id they share. */
     const val REPEAT_ID = "repeatId"
 

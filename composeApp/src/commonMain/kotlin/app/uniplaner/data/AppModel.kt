@@ -40,6 +40,7 @@ import app.uniplaner.shared.model.toGradeView
 import app.uniplaner.shared.model.toLectureView
 import app.uniplaner.shared.model.toStudyView
 import app.uniplaner.shared.model.toTaskView
+import app.uniplaner.shared.model.userBool
 import app.uniplaner.shared.sync.Conflicts
 import app.uniplaner.shared.sync.Edit
 import app.uniplaner.shared.sync.Hlc
@@ -258,6 +259,10 @@ class AppModel(
 
     /** Study time from the timer, newest first. */
     val studies: StateFlow<List<StudyView>> = _studies.asStateFlow()
+    private val _semesterOnly = MutableStateFlow(false)
+
+    /** Lists show only the current semester ([Semester]); synced, so every device agrees. */
+    val semesterOnly: StateFlow<Boolean> = _semesterOnly.asStateFlow()
     private val _playing = MutableStateFlow<String?>(null)
 
     /** Id of the recording open in the player, if any. */
@@ -587,6 +592,9 @@ class AppModel(
     }
 
     /** Hidden courses keep their tasks; only their sessions leave the calendar and Today. */
+    fun setSemesterOnly(on: Boolean) =
+        edit(Prefs.CALENDAR, Edit(set = mapOf(UserFields.SEMESTER_ONLY to JsonPrimitive(on))), Collections.PREF)
+
     fun setCourseHidden(
         courseId: String,
         hidden: Boolean,
@@ -1160,21 +1168,21 @@ class AppModel(
     private suspend fun refresh() = refreshLock.withLock { refreshLocked() }
 
     private suspend fun refreshLocked() {
-        val courses = store.records(Collections.COURSE).mapNotNull { it.toCourseView() }.sortedBy { it.title }
-        val refs = courses.map { it.ref }
-        _courses.value = courses
+        val allCourses = store.records(Collections.COURSE).mapNotNull { it.toCourseView() }.sortedBy { it.title }
+        val refs = allCourses.map { it.ref }
         val stored = store.records(Collections.TASK).mapNotNull { it.toTaskView()?.matched(refs) }
         val shown = previews.value
-        _tasks.value = if (shown.isEmpty()) stored else stored.map { t -> shown[t.id]?.second?.invoke(t) ?: t }
-        val hiddenCourses = courses.filter { it.hidden }.map { it.id }.toSet()
+        val allTasks = if (shown.isEmpty()) stored else stored.map { t -> shown[t.id]?.second?.invoke(t) ?: t }
+        val hiddenCourses = allCourses.filter { it.hidden }.map { it.id }.toSet()
+        val pref = store.records(Collections.PREF).firstOrNull { it.id == Prefs.CALENDAR }
         val hiddenSeries = hiddenSeries()
-        _events.value =
+        val events =
             store.records(Collections.EVENT).mapNotNull { r ->
                 r.toEventView()?.matched(refs)?.let { e ->
                     e.copy(seriesHidden = e.series in hiddenSeries, courseHidden = e.courseId in hiddenCourses)
                 }
             }
-        _lectures.value =
+        val allLectures =
             store
                 .records(Collections.LECTURE)
                 .mapNotNull { r ->
@@ -1182,6 +1190,15 @@ class AppModel(
                         if (l.courseId != null) l else l.copy(courseId = CourseMatcher.match(refs, null, l.source.courseName))
                     }
                 }.sortedBy { it.source.start ?: Long.MAX_VALUE }
+        // "Only this semester": what belongs to earlier semesters drops out of every list; the calendar keeps its
+        // history. Nothing is deleted, so switching it off brings it all back.
+        val semesterOnly = pref?.userBool(UserFields.SEMESTER_ONLY) == true
+        _semesterOnly.value = semesterOnly
+        val shownNow = if (semesterOnly) Semester.current(now()).only(allCourses, allTasks, allLectures, events) else null
+        _courses.value = shownNow?.courses ?: allCourses
+        _tasks.value = shownNow?.tasks ?: allTasks
+        _events.value = events
+        _lectures.value = shownNow?.lectures ?: allLectures
         _bookmarks.value = store.records(Collections.BOOKMARK).mapNotNull { it.toBookmarkView() }.sortedBy { it.atSec }
         _studies.value = store.records(Collections.STUDY).mapNotNull { it.toStudyView() }.sortedByDescending { it.start }
         _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
