@@ -1,5 +1,5 @@
 # dist/ is the server distribution (./gradlew :server:installDist), copied in by CI or deploy/build.sh.
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN adduser -D -H -u 10001 app
 COPY dist/ /opt/server/
 USER app
