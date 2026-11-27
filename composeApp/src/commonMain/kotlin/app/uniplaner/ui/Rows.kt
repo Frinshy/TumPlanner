@@ -41,10 +41,12 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -61,7 +63,6 @@ import app.uniplaner.shared.model.LectureView
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.ui.theme.eventColors
-import kotlinx.coroutines.launch
 
 /*
  * The rows every list is made of. Each is a segmented list item, so tasks, sessions, recordings and material look
@@ -148,7 +149,21 @@ private fun TaskSwipe(
         return
     }
     val state = rememberSwipeToDismissBoxState()
-    val scope = rememberCoroutineScope()
+    val done by rememberUpdatedState(onDone)
+    val important by rememberUpdatedState(onImportant)
+    // Not SwipeToDismissBox's onDismiss: it restarts whenever the lambda changes, and the toggle itself recomposes
+    // the row while it still sits dismissed, so the action fired again and again (the star flickering on and off).
+    // Here it fires once per swipe, after the row has sprung back, so it doesn't jump sections while off screen.
+    LaunchedEffect(state) {
+        snapshotFlow { state.settledValue }.collect { direction ->
+            if (direction == SwipeToDismissBoxValue.Settled) return@collect
+            try {
+                state.reset()
+            } finally {
+                if (direction == SwipeToDismissBoxValue.StartToEnd) done() else important()
+            }
+        }
+    }
     val c = MaterialTheme.colorScheme
     SwipeToDismissBox(
         state = state,
@@ -174,10 +189,6 @@ private fun TaskSwipe(
                 Icon(icon, null, tint = content)
                 Text(label, color = content, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
             }
-        },
-        onDismiss = { direction ->
-            if (direction == SwipeToDismissBoxValue.StartToEnd) onDone() else onImportant()
-            scope.launch { state.reset() }
         },
     ) { content() }
 }
