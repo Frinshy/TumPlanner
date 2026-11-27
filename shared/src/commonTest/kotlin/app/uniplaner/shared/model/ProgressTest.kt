@@ -58,3 +58,21 @@ class ProgressTest {
         assertNull(DegreeProgress.of(listOf(GradeView("1", "All", 180.0, 2.0, null, null))).neededAverage(1.5))
     }
 }
+
+class StudyWeekTest {
+    @Test
+    fun minutesPerCourseInTheWeekAndTargetsFromEcts() {
+        val m = 60_000L
+        val sessions =
+            listOf(
+                StudyView("1", "ds", 0, 50 * m),
+                StudyView("2", "ds", 100 * m, 125 * m),
+                StudyView("3", null, 200 * m, 230 * m),
+                StudyView("4", "ds", 10_000 * m, 10_060 * m),
+            )
+        val w = StudyWeek.of(sessions, 0, 1_000 * m, mapOf("ds" to 6.0, "era" to 0.0))
+        assertEquals(mapOf("ds" to 75, null to 30), w.minutes)
+        assertEquals(105, w.total)
+        assertEquals(mapOf("ds" to 720), w.targets, "6 ECTS × 30 h / 15 weeks = 12 h a week")
+    }
+}

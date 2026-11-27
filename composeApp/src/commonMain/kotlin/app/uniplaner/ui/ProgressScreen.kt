@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +45,11 @@ import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.DegreeProgress
 import app.uniplaner.shared.model.GradeView
 import app.uniplaner.shared.model.Grades
+import app.uniplaner.shared.model.StudyView
+import app.uniplaner.shared.model.StudyWeek
 import app.uniplaner.ui.theme.Dimens
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 
 /** ECTS towards the degree and the modules the user entered. */
 @Composable
@@ -54,6 +59,7 @@ fun ProgressScreen(
 ) {
     val grades by model.grades.collectAsState()
     val courses by model.courses.collectAsState()
+    val studies by model.studies.collectAsState()
     var editing by remember { mutableStateOf<GradeView?>(null) }
     var adding by remember { mutableStateOf(false) }
     val degree = DegreeProgress.of(grades)
@@ -66,6 +72,8 @@ fun ProgressScreen(
     ) { padding ->
         val overview: LazyListScope.() -> Unit = {
             item(key = "degree") { DegreeCard(degree) }
+            item(key = "studyH") { Section("Study time this week") }
+            item(key = "study") { StudyCard(studies, grades, courses) }
             if (degree.remainingEcts > 0 && degree.average != null) {
                 item(key = "needH") { Section("What do I need?") }
                 item(key = "need") { NeededCard(degree) }
@@ -264,6 +272,63 @@ private fun GradeForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * Time from the study timer this week per course, each against the weekly workload of its ECTS (from the running
+ * module entered for it).
+ */
+@Composable
+private fun StudyCard(
+    studies: List<StudyView>,
+    grades: List<GradeView>,
+    courses: List<CourseView>,
+) {
+    val nav = LocalNavigator.current
+    val today = Fmt.today()
+    val from = Fmt.startOf(today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY))
+    val ects = grades.filter { it.grade == null && it.courseId != null }.associate { it.courseId!! to it.ects }
+    val week = StudyWeek.of(studies, from, Long.MAX_VALUE, ects)
+    val byId = courses.associateBy { it.id }
+    val rows = (week.minutes.keys + week.targets.keys).distinct().sortedByDescending { week.minutes[it] ?: 0 }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            if (studies.isEmpty()) {
+                "Start the study timer from the header to track time per course."
+            } else {
+                "${Fmt.duration(week.total)} so far. 1 ECTS is about 30 h of work, about 2 h a week over a semester."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        if (studies.isEmpty()) {
+            TextButton(onClick = { nav.timing = true }) { Text("Open the study timer") }
+        }
+        Group(rows) { id, shapes ->
+            val min = week.minutes[id] ?: 0
+            val target = id?.let(week.targets::get)
+            val c = id?.let(byId::get)
+            SegmentedListItem(
+                shapes = shapes,
+                colors = groupColors(),
+                verticalAlignment = Alignment.CenterVertically,
+                leadingContent = { c?.let { CourseMark(it.id, it.short, size = 40.dp) } },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(Fmt.duration(min) + (target?.let { " of about ${Fmt.duration(it)}" } ?: ""))
+                        target?.let { t ->
+                            LinearProgressIndicator(
+                                progress = { (min.toFloat() / t).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                                drawStopIndicator = {},
+                            )
+                        }
+                    }
+                },
+            ) { Text(c?.title ?: if (id == null) "No course" else "Course", maxLines = 1) }
+        }
     }
 }
 

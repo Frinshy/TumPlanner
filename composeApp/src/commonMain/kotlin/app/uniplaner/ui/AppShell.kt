@@ -254,6 +254,7 @@ fun MainScreen(model: AppModel) {
                         }
                     }
                     if (nav.searching) SearchPalette(model) { nav.searching = false }
+                    if (nav.timing) StudyTimerSheet(model) { nav.timing = false }
                     // Pages cover the tab; the navigation stays, so every tab is one tap away. Picking one closes
                     // the pages.
                     PageLayer(page, nav, backGesture, onSettled = { backGesture = null }) { route ->
@@ -382,6 +383,7 @@ private fun openLink(
         link == Links.SETTINGS -> nav.open(Navigator.SETTINGS)
         link.startsWith(Links.TASK) -> nav.show(Dest.TASKS, Detail.Task(link.removePrefix(Links.TASK)))
         link == Links.CALENDAR -> nav.select(Dest.CALENDAR)
+        link == Links.TIMER -> nav.timing = true
         link.startsWith(Links.EVENT) -> nav.show(Dest.CALENDAR, Detail.Event(link.removePrefix(Links.EVENT)))
         link.startsWith(Links.CONNECTOR) -> {
             val source = Source.entries.firstOrNull { it.name == link.removePrefix(Links.CONNECTOR) }
@@ -401,6 +403,7 @@ fun RowScope.CommonActions(model: AppModel) {
     val nav = LocalNavigator.current
     // Automatic syncs run quietly; the spinner is only for one the user asked for. While the server cannot be
     // reached the button turns into an offline mark (tap retries), so the state is visible on every tab.
+    TimerAction(model)
     Tip("Search (${Shortcuts.label("K")})") {
         IconButton(onClick = { nav.searching = true }) { Icon(Icons.Rounded.Search, "Search") }
     }

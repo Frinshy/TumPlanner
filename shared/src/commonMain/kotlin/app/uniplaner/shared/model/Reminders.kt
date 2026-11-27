@@ -10,7 +10,9 @@ data class Reminder(
     val at: Long,
     val title: String,
     val text: String,
+    /** The task it reminds of; empty for other reminders (a study timer, the morning digest), which use [link]. */
     val taskId: String,
+    val link: String? = null,
 )
 
 /** Pure planning, so it can be tested without a platform. */

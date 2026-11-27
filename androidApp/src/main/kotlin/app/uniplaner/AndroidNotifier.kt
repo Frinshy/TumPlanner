@@ -122,7 +122,14 @@ class AndroidNotifier(
                 val a = JSONArray(json)
                 (0 until a.length()).map { i ->
                     val o = a.getJSONObject(i)
-                    Reminder(o.getString("key"), o.getLong("at"), o.getString("title"), o.getString("text"), o.getString("task"))
+                    Reminder(
+                        o.getString("key"),
+                        o.getLong("at"),
+                        o.getString("title"),
+                        o.getString("text"),
+                        o.getString("task"),
+                        o.optString("link").takeIf { it.isNotEmpty() },
+                    )
                 }
             }.getOrDefault(emptyList()).filter { it.at > now }
         }
@@ -136,6 +143,7 @@ class AndroidNotifier(
                         .put("title", it.title)
                         .put("text", it.text)
                         .put("task", it.taskId)
+                        .put("link", it.link.orEmpty())
                 },
             ).toString()
 

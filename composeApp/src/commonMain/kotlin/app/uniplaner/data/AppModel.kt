@@ -29,6 +29,7 @@ import app.uniplaner.shared.model.Reminder
 import app.uniplaner.shared.model.Reminders
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.model.StudyPlanner
+import app.uniplaner.shared.model.StudyView
 import app.uniplaner.shared.model.TaskView
 import app.uniplaner.shared.model.UserFields
 import app.uniplaner.shared.model.sourceAs
@@ -37,6 +38,7 @@ import app.uniplaner.shared.model.toCourseView
 import app.uniplaner.shared.model.toEventView
 import app.uniplaner.shared.model.toGradeView
 import app.uniplaner.shared.model.toLectureView
+import app.uniplaner.shared.model.toStudyView
 import app.uniplaner.shared.model.toTaskView
 import app.uniplaner.shared.sync.Conflicts
 import app.uniplaner.shared.sync.Edit
@@ -50,6 +52,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -136,6 +139,15 @@ data class NotifySettings(
     /** A source whose login ran out. */
     val connections: Boolean = true,
 )
+
+/** The study timer while it runs. Per device. [focusMin] ends it by itself (a focus block); null runs until stopped. */
+data class StudyTimer(
+    val start: Long,
+    val courseId: String?,
+    val focusMin: Int?,
+) {
+    val end: Long? get() = focusMin?.let { start + it * 60_000L }
+}
 
 /** Light, dark, or whatever the system uses. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -230,6 +242,15 @@ class AppModel(
 
     /** Downloaded recordings are deleted once watched. Per device. */
     val autoRemoveDownloads: StateFlow<Boolean> = _autoRemoveDownloads.asStateFlow()
+    private val _timer = MutableStateFlow<StudyTimer?>(null)
+
+    /** The running study timer, if any. */
+    val timer: StateFlow<StudyTimer?> = _timer.asStateFlow()
+    private var focusJob: Job? = null
+    private val _studies = MutableStateFlow(emptyList<StudyView>())
+
+    /** Study time from the timer, newest first. */
+    val studies: StateFlow<List<StudyView>> = _studies.asStateFlow()
     private val _playing = MutableStateFlow<String?>(null)
 
     /** Id of the recording open in the player, if any. */
@@ -285,12 +306,14 @@ class AppModel(
                 )
             _notify.value = readNotify()
             _rate.value = playerRate()
+            _timer.value = readTimer()
             _autoRemoveDownloads.value = blobs.read(OFFLINE_AUTO_REMOVE) != "false"
             store = PersistentSyncStore.open(blobs)
             engine = SyncEngine(store, api, deviceId(), ::now, ::newId)
             // Never show one account's data to another, even if a past switch did not finish.
             auth.load()?.let { if (blobs.read(OWNER) != it.userId) claim(it) }
             refresh()
+            watchFocus()
             _ready.value = true
             // Catch up right after start, not only when the first period runs out.
             requestSync()
@@ -742,6 +765,75 @@ class AppModel(
             .forEach { offline.remove(it.id) }
     }
 
+    /** Starts the study timer for [courseId]; [focusMin] makes it a focus block that ends by itself. */
+    fun startTimer(
+        courseId: String?,
+        focusMin: Int?,
+    ) {
+        val t = StudyTimer(now(), courseId, focusMin)
+        _timer.value = t
+        scope.launch {
+            blobs.write(TIMER, listOf(t.start, t.courseId.orEmpty(), t.focusMin ?: "").joinToString("|"))
+            notifyChanges()
+        }
+        watchFocus()
+    }
+
+    /** Stops the timer and keeps the time as a study session (from a minute on). */
+    fun stopTimer() {
+        val t = _timer.value ?: return
+        saveStudy(t, minOf(now(), t.end ?: Long.MAX_VALUE))
+    }
+
+    private fun saveStudy(
+        t: StudyTimer,
+        end: Long,
+    ) {
+        _timer.value = null
+        focusJob?.cancel()
+        scope.launch {
+            blobs.write(TIMER, "")
+            notifyChanges()
+        }
+        if (end - t.start < MIN_STUDY_MS) return
+        val set =
+            buildMap {
+                put(UserFields.START, JsonPrimitive(t.start))
+                put(UserFields.END, JsonPrimitive(end))
+                t.courseId?.let { put(UserFields.COURSE_ID, JsonPrimitive(it)) }
+            }
+        edit("user:${newId()}", Edit(set = set), Collections.STUDY)
+    }
+
+    fun deleteStudy(id: String) = remove(Collections.STUDY, id, "Study time deleted")
+
+    /** A focus block ends by itself at its end, also when that passed while the app was closed. */
+    private fun watchFocus() {
+        focusJob?.cancel()
+        val t = _timer.value ?: return
+        val end = t.end ?: return
+        focusJob =
+            scope.launch {
+                while (now() < end) delay((end - now()).coerceIn(1, FOCUS_STEP_MS))
+                if (_timer.value == t) saveStudy(t, end)
+            }
+    }
+
+    private suspend fun readTimer(): StudyTimer? {
+        val parts = blobs.read(TIMER)?.split('|')?.takeIf { it.size == 3 } ?: return null
+        val start = parts[0].toLongOrNull() ?: return null
+        return StudyTimer(start, parts[1].ifEmpty { null }, parts[2].toIntOrNull())
+    }
+
+    /** Reminders that are not deadlines: the end of a running focus block. */
+    private fun otherReminders(): List<Reminder> {
+        val t = _timer.value ?: return emptyList()
+        val end = t.end ?: return emptyList()
+        val course = t.courseId?.let { id -> _courses.value.firstOrNull { it.id == id }?.short }
+        val what = listOfNotNull("${t.focusMin} min", course?.let { "of $it" }).joinToString(" ")
+        return listOf(Reminder("focus:${t.start}", end, "Focus time is up", "$what done. Take a short break.", "", Links.TIMER))
+    }
+
     suspend fun playerRate(): Float = blobs.read(RATE)?.toFloatOrNull() ?: 1f
 
     fun setPlayerRate(rate: Float) {
@@ -1065,6 +1157,7 @@ class AppModel(
                     }
                 }.sortedBy { it.source.start ?: Long.MAX_VALUE }
         _bookmarks.value = store.records(Collections.BOOKMARK).mapNotNull { it.toBookmarkView() }.sortedBy { it.atSec }
+        _studies.value = store.records(Collections.STUDY).mapNotNull { it.toStudyView() }.sortedByDescending { it.start }
         _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
         _connectors.value =
@@ -1144,7 +1237,8 @@ class AppModel(
         val now = now()
         val courseNames = _courses.value.associate { it.id to it.title }
         val reminders =
-            if (settings.deadlines) Reminders.deadlines(_tasks.value, { courseNames[it] }, now, settings.offsets) else emptyList()
+            (if (settings.deadlines) Reminders.deadlines(_tasks.value, { courseNames[it] }, now, settings.offsets) else emptyList()) +
+                otherReminders()
         if (reminders != scheduled) {
             scheduled = reminders
             n.schedule(reminders)
@@ -1319,6 +1413,9 @@ class AppModel(
         const val SERVER = "server-url.txt"
         const val AUTH_URL = "auth-url.txt"
         const val RATE = "player-rate.txt"
+        const val TIMER = "study-timer.txt"
+        const val MIN_STUDY_MS = 60_000L
+        const val FOCUS_STEP_MS = 30_000L
         const val OFFLINE_AUTO_REMOVE = "offline-auto-remove.txt"
         const val NOTIFY_DEADLINES = "notify-deadlines.txt"
         const val NOTIFY_NEWS = "notify-news.txt"

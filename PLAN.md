@@ -443,7 +443,9 @@ Done so far (first cut, 2026-11-27): 1 Plan my week, 2 catch-up in hours, 3 offl
 page (revised weeks are `revised:<monday>` tags on the course record); 5 grade bonus, TUM's truncated average and
 the average the remaining ECTS need (Artemis points went with the Artemis session, so the bonus is entered by hand);
 7 quick add: "+ DS sheet 4 fri 14 !" in the search palette; 8 repeating own events (stored as copies sharing a
-`repeatId`, so each can change on its own), repeating own tasks (done makes the next) and task checklists.
+`repeatId`, so each can change on its own), repeating own tasks (done makes the next) and task checklists; 6 study
+timer (header button on every tab; free or 25/50 min focus that ends with a notification, also with the app closed on
+Android; sessions are user-only `study` records; Progress shows the week per course against ECTS × 30 h / 15 weeks).
 
 **Top picks**
 1. **Plan my week.** A "Plan my week" action in the calendar fills the free time of the shown week with work

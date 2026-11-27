@@ -31,6 +31,9 @@ object Collections {
     /** User-only records of finished (or planned) modules: title, ECTS, grade. */
     const val GRADE = "grade"
 
+    /** User-only records of study time from the timer ([StudyView]). */
+    const val STUDY = "study"
+
     /** Lecture units from the old Artemis session connector; only still named so the server can clear them. */
     const val UNIT = "unit"
     const val CONNECTOR = "connector"

@@ -85,6 +85,9 @@ internal class Navigator(
     /** Whether the search palette is open. */
     var searching by mutableStateOf(false)
 
+    /** The study timer sheet is open. */
+    var timing by mutableStateOf(false)
+
     /**
      * Details to open once the tab just selected shows (the search palette picks a task in Tasks, say). The tab's
      * details host takes it and clears it.

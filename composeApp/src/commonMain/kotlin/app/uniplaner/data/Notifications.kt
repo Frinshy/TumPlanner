@@ -32,6 +32,9 @@ object Links {
     const val CALENDAR = "calendar"
     const val EVENT = "event:"
 
+    /** The study timer. */
+    const val TIMER = "timer"
+
     fun task(id: String) = TASK + id
 
     fun event(id: String) = EVENT + id
@@ -41,7 +44,12 @@ object Links {
     /** Shared by every reminder of one task, so the 2 h reminder replaces the 24 h one. */
     fun dueTag(taskId: String) = "due:$taskId"
 
-    fun of(r: Reminder) = Notice(NoticeKind.DEADLINE, dueTag(r.taskId), r.title, r.text, task(r.taskId))
+    fun of(r: Reminder) =
+        if (r.taskId.isEmpty()) {
+            Notice(NoticeKind.NEWS, r.key, r.title, r.text, r.link)
+        } else {
+            Notice(NoticeKind.DEADLINE, dueTag(r.taskId), r.title, r.text, task(r.taskId))
+        }
 }
 
 /** Whether this device may show notifications, and what the user can do about it. */
