@@ -6,6 +6,7 @@ import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
 import app.uniplaner.shared.api.TumOnlineTokenRequest
+import app.uniplaner.shared.api.VersionInfo
 import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
@@ -16,6 +17,7 @@ import app.uniplaner.shared.sync.SyncApi
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -86,6 +88,14 @@ class ServerApi(
         slug: String,
         streamId: Long,
     ): Watch = call(HttpMethod.Get, Paths.tumLiveWatch(slug, streamId), Watch.serializer())
+
+    /** The server's build. Needs no token, so it works while signed out. */
+    suspend fun version(): VersionInfo {
+        val res = http.get(base + Paths.VERSION)
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) throw ApiError(res.status.value, null)
+        return ModelJson.decodeFromString(VersionInfo.serializer(), text)
+    }
 
     private fun connector(source: Source) = "${Paths.CONNECTORS}/${source.name.lowercase()}"
 

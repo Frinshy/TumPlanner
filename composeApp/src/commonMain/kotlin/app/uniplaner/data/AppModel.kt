@@ -1,6 +1,7 @@
 package app.uniplaner.data
 
 import app.uniplaner.shared.api.Paths
+import app.uniplaner.shared.api.VersionInfo
 import app.uniplaner.shared.api.Watch
 import app.uniplaner.shared.client.ApiError
 import app.uniplaner.shared.client.AuthClient
@@ -307,6 +308,19 @@ class AppModel(
             store.clear()
             _sync.value = SyncStatus()
             refresh()
+        }
+
+    /** The server's build, or null when it cannot be reached or is too old to say. */
+    suspend fun serverVersion(): VersionInfo? =
+        try {
+            api.version()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (
+            // Throwable: Ktor's JS/Wasm engine reports network failures as kotlin.Error, not Exception.
+            @Suppress("TooGenericExceptionCaught") e: Throwable,
+        ) {
+            null
         }
 
     /** Background sync, e.g. after an edit. Batched with other quick requests; shows no spinner. */

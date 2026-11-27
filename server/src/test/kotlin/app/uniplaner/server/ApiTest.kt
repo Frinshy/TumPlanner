@@ -3,9 +3,11 @@ package app.uniplaner.server
 import app.uniplaner.server.connectors.Connector
 import app.uniplaner.server.connectors.NeedsReauth
 import app.uniplaner.server.connectors.SyncOutput
+import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.ConnectorInfo
 import app.uniplaner.shared.api.Paths
+import app.uniplaner.shared.api.VersionInfo
 import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.ModelJson
@@ -104,6 +106,7 @@ class ApiTest {
     fun rejectsMissingWrongAudienceAndForeignAccounts() =
         api { c ->
             assertEquals(HttpStatusCode.OK, c.get(Paths.HEALTH).status)
+            assertEquals(BuildInfo.VERSION, c.get(Paths.VERSION).body<VersionInfo>().version)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME).status)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(audience = "anon")) }.status)
             assertEquals(HttpStatusCode.Unauthorized, c.get(Paths.ME) { bearerAuth(token(email = "other@example.com")) }.status)

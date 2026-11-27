@@ -20,7 +20,8 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = appBuild ?: 1
-        versionName = if (appBuild != null) "0.1.0-dev.$appBuild" else "0.1.0"
+        // Same as BuildInfo.VERSION (shared/build.gradle.kts).
+        versionName = providers.gradleProperty("app.version").get().let { if (appBuild != null) "$it-dev.$appBuild" else it }
     }
     signingConfigs {
         if (releaseKeystore != null) {

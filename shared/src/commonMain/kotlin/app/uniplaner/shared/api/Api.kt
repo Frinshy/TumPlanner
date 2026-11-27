@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 /** REST paths, shared by server routes and the client. All under `/v1` need a Supabase access token. */
 object Paths {
     const val HEALTH = "/health"
+
+    /** GET [VersionInfo], no token needed. */
+    const val VERSION = "/version"
     const val ME = "/v1/me"
     const val PUSH = "/v1/sync/push"
     const val CHANGES = "/v1/sync/changes"
@@ -26,6 +29,13 @@ object Paths {
         streamId: Long,
     ) = "/v1/tumlive/watch/$slug/$streamId"
 }
+
+/** What a build is: [version] like `0.1.0-dev.142`, [commit] a short hash, empty outside CI. */
+@Serializable
+data class VersionInfo(
+    val version: String,
+    val commit: String = "",
+)
 
 @Serializable
 data class Me(

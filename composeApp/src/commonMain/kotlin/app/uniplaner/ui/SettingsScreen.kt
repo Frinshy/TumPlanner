@@ -14,14 +14,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
@@ -43,12 +47,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +65,7 @@ import app.uniplaner.data.ConnectorStatus
 import app.uniplaner.data.SyncStatus
 import app.uniplaner.data.ThemeMode
 import app.uniplaner.data.label
+import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.model.ConnectorState
 import app.uniplaner.shared.model.Source
 import app.uniplaner.ui.theme.Dimens
@@ -144,6 +151,8 @@ fun SettingsScreen(
             item(key = "look") { AppearanceSettings(model) }
             item(key = "notifyH") { Section("Notifications") }
             item(key = "notify") { NotificationSettings(model) }
+            item(key = "aboutH") { Section("About") }
+            item(key = "about") { AboutSettings(model) }
         }
         // Wide: account and connections beside the notifications, filling the pane.
         ListColumns(
@@ -462,6 +471,57 @@ private fun NotificationSettings(model: AppModel) {
         )
     }
 }
+
+/** This app's build and the server's, so a bug report can say which ones were running; plus who made it and where. */
+@Composable
+private fun AboutSettings(model: AppModel) {
+    val server by model.server.collectAsState()
+    // Null while asking; Unknown when the server did not answer or predates /version.
+    val serverVersion by produceState<String?>(null, server) {
+        value = model.serverVersion()?.let { versionText(it.version, it.commit) } ?: "Unknown"
+    }
+    val uri = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        SegmentedListItem(
+            shapes = ListItemDefaults.segmentedShapes(0, ABOUT_ROWS),
+            colors = groupColors(),
+            leadingContent = { Icon(Icons.Rounded.Info, null) },
+            supportingContent = { Text(versionText(BuildInfo.VERSION, BuildInfo.COMMIT)) },
+        ) { Text("App version") }
+        SegmentedListItem(
+            shapes = ListItemDefaults.segmentedShapes(1, ABOUT_ROWS),
+            colors = groupColors(),
+            leadingContent = { Icon(Icons.Rounded.Dns, null) },
+            supportingContent = {
+                Text("${serverVersion ?: "Checking…"} · $server", maxLines = 2, overflow = TextOverflow.Ellipsis)
+            },
+        ) { Text("Server version") }
+        SegmentedListItem(
+            shapes = ListItemDefaults.segmentedShapes(2, ABOUT_ROWS),
+            colors = groupColors(),
+            leadingContent = { Icon(Icons.Rounded.Person, null) },
+            supportingContent = { Text(AUTHOR) },
+        ) { Text("Author") }
+        SegmentedListItem(
+            selected = false,
+            onClick = { uri.openUri(REPO_URL) },
+            shapes = ListItemDefaults.segmentedShapes(3, ABOUT_ROWS),
+            colors = groupColors(),
+            leadingContent = { Icon(Icons.Rounded.Code, null) },
+            trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open on GitHub") },
+            supportingContent = { Text(REPO_URL.removePrefix("https://"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        ) { Text("Source code") }
+    }
+}
+
+private const val ABOUT_ROWS = 4
+private const val AUTHOR = "Frinshy"
+private const val REPO_URL = "https://github.com/Frinshy/UniPlanner"
+
+private fun versionText(
+    version: String,
+    commit: String,
+) = if (commit.isEmpty()) version else "$version ($commit)"
 
 /** Where to find each export URL. The server only accepts URLs on these hosts. */
 private fun Source.howTo(): String =

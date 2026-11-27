@@ -4,12 +4,14 @@ import app.uniplaner.server.connectors.ArtemisConnector
 import app.uniplaner.server.connectors.MoodleIcalConnector
 import app.uniplaner.server.connectors.TumLiveConnector
 import app.uniplaner.server.connectors.TumOnlineConnector
+import app.uniplaner.shared.BuildInfo
 import app.uniplaner.shared.api.ArtemisCourseLink
 import app.uniplaner.shared.api.ConnectRequest
 import app.uniplaner.shared.api.Me
 import app.uniplaner.shared.api.Paths
 import app.uniplaner.shared.api.Problem
 import app.uniplaner.shared.api.TumOnlineTokenRequest
+import app.uniplaner.shared.api.VersionInfo
 import app.uniplaner.shared.model.ModelJson
 import app.uniplaner.shared.model.Source
 import app.uniplaner.shared.sync.PushRequest
@@ -152,6 +154,7 @@ fun Application.module(s: Services) {
     }
     routing {
         get(Paths.HEALTH) { call.respondText("ok") }
+        get(Paths.VERSION) { call.respond(VersionInfo(BuildInfo.VERSION, BuildInfo.COMMIT)) }
         authenticate(AUTH) {
             get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
             syncRoutes(s)
