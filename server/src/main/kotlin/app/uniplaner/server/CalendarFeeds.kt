@@ -4,8 +4,11 @@ import app.uniplaner.shared.model.Collections
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventView
+import app.uniplaner.shared.model.OVERDUE_WINDOW_MS
 import app.uniplaner.shared.model.Prefs
 import app.uniplaner.shared.model.TaskView
+import app.uniplaner.shared.model.navigaTumUrl
+import app.uniplaner.shared.model.rooms
 import app.uniplaner.shared.model.toCourseView
 import app.uniplaner.shared.model.toEventView
 import app.uniplaner.shared.model.toTaskView
@@ -79,6 +82,7 @@ class CalendarFeeds(
 /**
  * The user's calendar as iCalendar (RFC 5545): sessions, exams and own events the user did not hide, and open
  * deadlines as short events ending at their due time. From [WINDOW_BACK_DAYS] ago to [WINDOW_AHEAD_DAYS] ahead.
+ * A session's description links its rooms on NavigaTUM and lists the course's open tasks.
  */
 object Ics {
     fun build(
@@ -96,6 +100,13 @@ object Ics {
         out.line("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
         val stamp = utc(now)
         val hidden = hiddenSeries(records)
+        val tasks = records.filter { it.collection == Collections.TASK }.mapNotNull { it.toTaskView() }
+        // Open tasks per course, soonest first; ones overdue for weeks are left out, as in the app's summaries.
+        val todo =
+            tasks
+                .filter { t -> !t.done && t.courseId != null && t.due.let { it == null || it >= now - OVERDUE_WINDOW_MS } }
+                .sortedWith(compareBy(nullsLast()) { it.due })
+                .groupBy { it.courseId }
         records
             .filter { it.collection == Collections.EVENT }
             .mapNotNull { it.toEventView() }
@@ -106,10 +117,8 @@ object Ics {
                     e.source.end > window.first &&
                     e.source.start < window.last
             }.sortedBy { it.source.start }
-            .forEach { out.event(it, it.courseId?.let(courses::get), stamp) }
-        records
-            .filter { it.collection == Collections.TASK }
-            .mapNotNull { it.toTaskView() }
+            .forEach { out.event(it, it.courseId?.let(courses::get), todo[it.courseId].orEmpty(), stamp) }
+        tasks
             .filter { t -> !t.done && t.due.let { it != null && it in window } }
             .sortedBy { it.due }
             .forEach { out.deadline(it, it.courseId?.let(courses::get)?.title ?: it.courseName, stamp) }
@@ -130,6 +139,7 @@ object Ics {
     private fun StringBuilder.event(
         e: EventView,
         course: CourseView?,
+        todo: List<TaskView>,
         stamp: String,
     ) {
         val s = e.source
@@ -146,8 +156,28 @@ object Ics {
         val prefix = if (s.kind == EventKind.EXAM) "Exam: " else ""
         line("SUMMARY:${text(prefix + s.title)}")
         s.location?.takeIf { it.isNotBlank() }?.let { line("LOCATION:${text(it)}") }
-        listOfNotNull(course?.title, s.description?.takeIf { it.isNotBlank() })
-            .joinToString("\n")
+        val rooms =
+            s
+                .rooms()
+                .mapNotNull { (name, code) -> code?.let { if (name == it) navigaTumUrl(it) else "$name: ${navigaTumUrl(it)}" } }
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString("\n", prefix = "Rooms:\n")
+        val tasks =
+            todo
+                .takeIf { it.isNotEmpty() }
+                ?.let { list ->
+                    val shown =
+                        list.take(MAX_TASKS).joinToString("\n") { t ->
+                            "• ${t.title}" + (t.due?.let { " (due ${dueText(it)})" } ?: "")
+                        }
+                    val more = if (list.size > MAX_TASKS) "\n+${list.size - MAX_TASKS} more" else ""
+                    "Open tasks:\n$shown$more"
+                }
+        listOfNotNull(
+            listOfNotNull(course?.title, s.description?.takeIf { it.isNotBlank() }).joinToString("\n").takeIf { it.isNotEmpty() },
+            rooms,
+            tasks,
+        ).joinToString("\n\n")
             .takeIf { it.isNotEmpty() }
             ?.let { line("DESCRIPTION:${text(it)}") }
         s.url?.let { line("URL:${text(it)}") }
@@ -220,10 +250,17 @@ object Ics {
 
     private fun date(ms: Long) = DATE.format(Instant.ofEpochMilli(ms))
 
+    private fun dueText(ms: Long) = DUE.format(Instant.ofEpochMilli(ms))
+
     private val UTC = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
     // All-day events are stored as local midnights; Europe/Berlin is the only zone TUM students need here.
     private val DATE = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(java.time.ZoneId.of("Europe/Berlin"))
+    private val DUE =
+        DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", java.util.Locale.ENGLISH).withZone(java.time.ZoneId.of("Europe/Berlin"))
+
+    /** Open tasks listed in a session's description; the rest are counted. */
+    private const val MAX_TASKS = 5
     private const val LINE_OCTETS = 75
     private const val DAY_MS = 86_400_000L
     private const val DEADLINE_BLOCK_MS = 15 * 60_000L

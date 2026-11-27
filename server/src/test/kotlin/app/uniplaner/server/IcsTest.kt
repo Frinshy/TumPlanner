@@ -97,6 +97,64 @@ class IcsTest {
     }
 
     @Test
+    fun descriptionLinksRoomsAndListsOpenTasks() {
+        fun task(
+            id: String,
+            title: String,
+            due: Long?,
+            course: String?,
+            user: RecordState = RecordState(),
+        ) = SyncRecord(
+            Collections.TASK,
+            id,
+            ModelJson.encodeToJsonElement(TaskSource.serializer(), TaskSource(Source.MOODLE, title, due, courseId = course)).jsonObject,
+            user,
+            1,
+        )
+        val records =
+            listOf(
+                SyncRecord(
+                    Collections.EVENT,
+                    "e1",
+                    ModelJson
+                        .encodeToJsonElement(
+                            EventSource.serializer(),
+                            EventSource(
+                                Source.TUMONLINE,
+                                "Analysis",
+                                now + h,
+                                now + 3 * h,
+                                location = "MW 0001, Hörsaal (5510.EG.001)",
+                                courseId = "c1",
+                            ),
+                        ).jsonObject,
+                    RecordState(),
+                    1,
+                ),
+                task("t1", "Blatt 5", now + 48 * h, "c1"),
+                task("t2", "Read chapter 3", null, "c1"),
+                task("t3", "Other course", now + 24 * h, "c2"),
+                task("t4", "Done", now + 24 * h, "c1", RecordState(mapOf(UserFields.DONE to reg(true)))),
+                task("t5", "Ancient", now - 30 * 24 * h, "c1"),
+            )
+        // Unfold and unescape the description to check its text.
+        val ics = Ics.build(records, now).replace("\r\n ", "")
+        val desc =
+            ics
+                .lines()
+                .first { it.startsWith("DESCRIPTION:") && "Analysis" !in it && "Rooms" in it }
+                .removePrefix("DESCRIPTION:")
+                .replace("\\n", "\n")
+                .replace("\\,", ",")
+        assertTrue("MW 0001, Hörsaal: https://nav.tum.de/room/5510.EG.001" in desc, desc)
+        assertTrue("Open tasks:\n• Blatt 5 (due " in desc, desc)
+        assertTrue(desc.indexOf("Blatt 5") < desc.indexOf("• Read chapter 3"), "dated tasks first")
+        assertFalse("Other course" in desc)
+        assertFalse("Done" in desc)
+        assertFalse("Ancient" in desc)
+    }
+
+    @Test
     fun longLinesFoldAt75Octets() {
         val ics = Ics.build(listOf(event("e", "Ä".repeat(80), now)), now)
         ics.split("\r\n").forEach { assertTrue(it.toByteArray().size <= 75, "too long: $it") }
