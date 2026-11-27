@@ -52,10 +52,23 @@ services:
   # --- Supabase, self-hosted. Only what the apps use: Postgres and Auth. ---
   # Neither publishes a port. Auth is reached through caddy at /auth/v1, so SUPABASE_URL is this stack's own address.
 
+  # Runs on every start, then exits: copies the config the Postgres image ships in /etc/postgresql-custom (which
+  # postgresql.conf includes) into ./db-config, so the folder works even when it does not exist yet. Overwrites only
+  # the image's own files, so they always match the image version; other files there (your own conf.d/*.conf, the
+  # pgsodium key Postgres generates) are kept. Put your Postgres settings in ./db-config/conf.d/zz-local.conf.
+  db-config-init:
+    image: supabase/postgres:17.6.1.136
+    user: root
+    entrypoint: ["sh", "-c", "cp -a /etc/postgresql-custom/. /seed/ && chown -R postgres:postgres /seed"]
+    volumes:
+      - ./db-config:/seed
+
   db:
     # Supabase's Postgres: has the roles and the auth schema Auth expects.
     image: supabase/postgres:17.6.1.136
     restart: unless-stopped
+    depends_on:
+      db-config-init: { condition: service_completed_successfully }
     command: postgres -c config_file=/etc/postgresql/postgresql.conf -c log_min_messages=fatal
     environment:
       POSTGRES_HOST: /var/run/postgresql
@@ -66,8 +79,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - db-data:/var/lib/postgresql/data
-      - db-config:/etc/postgresql-custom
+      # All accounts and app data, in ./db-data next to this file (owned by the container's postgres user, uid 100).
+      - ./db-data:/var/lib/postgresql/data
+      # Postgres config, in ./db-config next to this file, filled by db-config-init.
+      - ./db-config:/etc/postgresql-custom
     configs:
       # Runs once, on an empty data volume. Changing POSTGRES_PASSWORD later does not change the roles.
       - source: db-roles
@@ -124,15 +139,12 @@ services:
 
 configs:
   # Gives Supabase's service roles the database password (from Supabase's docker/volumes/db/roles.sql).
+  # Only roles that exist: the Postgres 17 image has no supabase_functions_admin, and any error here stops the image's
+  # migrate.sh before its migrations, which leaves auth.uid() owned by postgres and Auth failing to start.
   db-roles:
     content: |
       \set pgpass `echo "$$POSTGRES_PASSWORD"`
-      ALTER USER authenticator WITH PASSWORD :'pgpass';
-      ALTER USER pgbouncer WITH PASSWORD :'pgpass';
-      ALTER USER supabase_auth_admin WITH PASSWORD :'pgpass';
-      ALTER USER supabase_functions_admin WITH PASSWORD :'pgpass';
-      ALTER USER supabase_storage_admin WITH PASSWORD :'pgpass';
-
-volumes:
-  db-data:
-  db-config:
+      SELECT format('ALTER USER %I WITH PASSWORD %L', rolname, :'pgpass') FROM pg_roles
+        WHERE rolname IN ('authenticator', 'pgbouncer', 'supabase_auth_admin', 'supabase_functions_admin',
+                          'supabase_storage_admin')
+      \gexec

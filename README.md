@@ -37,7 +37,7 @@ Local data: one JSON snapshot plus the session in `~/.local/share/uniplaner` (Li
 
 ## Deploy
 
-See [deploy/README.md](deploy/README.md): Docker Compose on this machine at `http://192.168.151.200` with Caddy and the server.
+See [deploy/README.md](deploy/README.md): one Docker Compose stack (web app, server and self-hosted Supabase) on any host with Docker, behind your own TLS reverse proxy.
 
 ## API
 

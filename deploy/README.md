@@ -72,7 +72,9 @@ The stack runs Supabase itself, nothing outside the host: its Postgres image (`d
 GoTrue). Nothing else from Supabase runs (no Studio, REST API, Realtime or Storage), because the apps only use
 email and password sign-in and the server's own API. Neither service publishes a port. `caddy` serves Auth at
 `/auth/v1`, so `SUPABASE_URL` is the stack's own public address, and the server checks tokens against Auth's keys
-inside the stack. All data is in the `db-data` volume.
+inside the stack. All data is in the `db-data` folder next to `docker-compose.yml`, Postgres's config in `db-config` (both
+created on the first start; owned by the container's postgres user, so delete them with `sudo`). Put your own Postgres
+settings in `db-config/conf.d/zz-local.conf`: the image's own files there are refreshed on every start.
 
 - Sign-ups: without SMTP settings, new accounts are confirmed at once (`AUTH_AUTOCONFIRM=true`). Set the `SMTP_*`
   values and `AUTH_AUTOCONFIRM=false` to require email confirmation. Password reset mails also need SMTP.
@@ -112,5 +114,5 @@ Set `UNIPLANER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
 - Logs: `docker compose logs -f server`.
 - Back up the database yourself, for example nightly:
   `docker compose exec -T db pg_dump -U postgres -Fc postgres > uniplaner-$(date +%F).dump`.
-  Without the `db-data` volume or a dump, all accounts and app data are gone.
+  Without the `db-data` folder or a dump, all accounts and app data are gone.
 - Keep `SECRETS_ENCRYPTION_KEY` somewhere other than this machine.

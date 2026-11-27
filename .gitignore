@@ -40,3 +40,5 @@ graphify-out/
 
 # Deploy build output
 deploy/web/site/
+deploy/db-data/
+deploy/db-config/
