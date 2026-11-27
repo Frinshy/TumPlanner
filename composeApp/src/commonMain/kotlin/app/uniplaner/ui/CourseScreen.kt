@@ -134,6 +134,9 @@ fun CourseScreen(
                     }
                 }
             }
+            exam?.takeIf { daysUntil(now, it.source.start) <= EXAM_PREP_DAYS }?.let { e ->
+                item(key = "prep") { ExamPrepCard(model, c, e, revisionWeeks(c, e.source.start, events, recordings), rate, now) }
+            }
         }
         val overview: LazyListScope.() -> Unit = {
             item(key = "tasksH") { Section("Open tasks", count = openTasks.size.takeIf { it > 0 }) }

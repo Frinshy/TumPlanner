@@ -1,5 +1,7 @@
 package app.uniplaner
 
+import app.uniplaner.shared.model.CourseView
+import app.uniplaner.shared.model.EventKind
 import app.uniplaner.shared.model.EventSource
 import app.uniplaner.shared.model.EventView
 import app.uniplaner.shared.model.LectureSource
@@ -10,6 +12,7 @@ import app.uniplaner.shared.model.TaskView
 import app.uniplaner.ui.Fmt
 import app.uniplaner.ui.backlogByCourse
 import app.uniplaner.ui.backlogText
+import app.uniplaner.ui.revisionWeeks
 import app.uniplaner.ui.watchMinutes
 import app.uniplaner.ui.weekPlanInput
 import kotlinx.datetime.DateTimeUnit
@@ -102,5 +105,36 @@ class PlanTest {
         assertTrue(input.windows.all { it.second > now })
         assertTrue(input.windows.size <= 5, "no weekend")
         assertTrue(input.work.first { it.kind == StudyPlanner.Kind.TASK }.minutes == 45)
+    }
+
+    @Test
+    fun revisionWeeksGroupLecturesBeforeTheExamByWeek() {
+        val monday = Fmt.today().let { it.minus(it.dayOfWeek.ordinal, DateTimeUnit.DAY) }.minus(21, DateTimeUnit.DAY)
+
+        fun at(
+            day: Int,
+            hour: Int = 10,
+        ) = Fmt.at(monday.plus(day, DateTimeUnit.DAY), hour * 60)
+
+        fun lecture(
+            id: String,
+            start: Long,
+        ) = EventView(id, EventSource(Source.TUMONLINE, "DS", start, start + 2 * h, kind = EventKind.LECTURE), false, courseId = "c")
+
+        fun recording(
+            id: String,
+            start: Long,
+            watched: Boolean,
+        ) = LectureView(id, LectureSource(Source.TUMLIVE, id, start = start, durationSec = 5400, courseId = "c"), watched, "c")
+        val course = CourseView("c", "DS", null, null, false, revised = setOf(monday.toEpochDays()))
+        val exam = at(14)
+        val events = listOf(lecture("a", at(0)), lecture("b", at(2)), lecture("c", at(7)), lecture("after", at(15)))
+        val recs = listOf(recording("ra", at(0), true), recording("rc", at(7), false))
+        val weeks = revisionWeeks(course, exam, events, recs)
+        assertEquals(listOf(monday, monday.plus(7, DateTimeUnit.DAY)), weeks.map { it.monday })
+        assertEquals(listOf(2, 1), weeks.map { it.sessions })
+        assertEquals(listOf(0, 1), weeks.map { it.toWatch })
+        assertEquals(listOf(true, false), weeks.map { it.revised })
+        assertEquals(90, weeks[1].minutesLeft)
     }
 }

@@ -3,16 +3,20 @@
 package app.uniplaner.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -29,14 +33,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.uniplaner.data.AppModel
 import app.uniplaner.shared.model.CourseView
 import app.uniplaner.shared.model.DegreeProgress
 import app.uniplaner.shared.model.GradeView
+import app.uniplaner.shared.model.Grades
 import app.uniplaner.ui.theme.Dimens
 
 /** ECTS towards the degree and the modules the user entered. */
@@ -59,6 +66,10 @@ fun ProgressScreen(
     ) { padding ->
         val overview: LazyListScope.() -> Unit = {
             item(key = "degree") { DegreeCard(degree) }
+            if (degree.remainingEcts > 0 && degree.average != null) {
+                item(key = "needH") { Section("What do I need?") }
+                item(key = "need") { NeededCard(degree) }
+            }
         }
         val modules: LazyListScope.() -> Unit = {
             item(key = "modulesH") { Section("Modules", count = grades.size.takeIf { it > 0 }) }
@@ -77,10 +88,19 @@ fun ProgressScreen(
                     shapes = shapes,
                     colors = groupColors(),
                     verticalAlignment = Alignment.CenterVertically,
-                    supportingContent = { Text(listOfNotNull(g.semester, "${g.ects.fmt()} ECTS").joinToString(" · ")) },
+                    supportingContent = {
+                        Text(
+                            listOfNotNull(
+                                g.semester,
+                                "${g.ects.fmt()} ECTS",
+                                g.grade?.takeIf { g.bonus && g.counted != it }?.let { "exam ${it.fmt(1)}, with bonus" },
+                                "bonus".takeIf { g.bonus && g.grade == null },
+                            ).joinToString(" · "),
+                        )
+                    },
                     trailingContent = {
                         Text(
-                            g.grade?.fmt(1) ?: "running",
+                            g.counted?.fmt(1) ?: "running",
                             style =
                                 if (g.grade !=
                                     null
@@ -141,7 +161,10 @@ private fun DegreeCard(d: DegreeProgress) {
         )
         val parts =
             listOfNotNull(
-                d.average?.let { "average ${it.fmt(2)} (weighted by ECTS)" },
+                d.average?.let { avg ->
+                    "average ${d.officialAverage?.fmt(1)}" +
+                        (if (avg.fmt(2) != d.officialAverage?.fmt(1)) " (${avg.fmt(2)} exactly)" else "")
+                },
                 d.plannedEcts.takeIf { it > 0 }?.let { "${it.fmt()} ECTS running" },
             )
         if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
@@ -160,6 +183,7 @@ private fun GradeForm(
     var grade by remember { mutableStateOf(g?.grade?.fmt(1).orEmpty()) }
     var semester by remember { mutableStateOf(g?.semester.orEmpty()) }
     var courseId by remember { mutableStateOf(g?.courseId) }
+    var bonus by remember { mutableStateOf(g?.bonus == true) }
     val ectsValue = ects.replace(',', '.').toDoubleOrNull()
     val gradeValue = grade.replace(',', '.').toDoubleOrNull()
     val gradeOk = grade.isBlank() || (gradeValue != null && gradeValue in BEST..WORST)
@@ -179,7 +203,7 @@ private fun GradeForm(
                 Spacer(Modifier.weight(1f))
             }
             FormActions(if (g == null) "Add module" else "Save", ok, onClose) {
-                model.saveGrade(g?.id, title, ectsValue ?: 0.0, gradeValue.takeIf { grade.isNotBlank() }, semester, courseId)
+                model.saveGrade(g?.id, title, ectsValue ?: 0.0, gradeValue.takeIf { grade.isNotBlank() }, semester, courseId, bonus)
                 onClose()
             }
         },
@@ -217,6 +241,22 @@ private fun GradeForm(
             supportingText = { Text("1.0 to 5.0; empty while it is still running") },
             modifier = Modifier.fillMaxWidth(),
         )
+        Row(
+            Modifier.fillMaxWidth().toggleable(bonus, role = Role.Checkbox) { bonus = it },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = bonus, onCheckedChange = null)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text("Grade bonus")
+                val shown = gradeValue?.takeIf { bonus && it <= Grades.PASS_LIMIT }?.let { Grades.withBonus(it) }
+                Text(
+                    shown?.let { "Counts as ${it.fmt(1)}: one step better than the exam" }
+                        ?: "Enter the exam's grade; a passed exam counts one step better",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         OutlinedTextField(
             semester,
             { semester = it },
@@ -227,6 +267,40 @@ private fun GradeForm(
     }
 }
 
+/**
+ * The average the remaining ECTS need for a final grade the user picks, under TUM's rule that only the first decimal
+ * counts.
+ */
+@Composable
+private fun NeededCard(d: DegreeProgress) {
+    var goal by rememberSaveable { mutableStateOf(DEFAULT_GOAL) }
+    val needed = d.neededAverage(goal)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Final grade I want", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GOALS.forEach { g -> FilterChip(selected = g == goal, onClick = { goal = g }, label = { Text("${g.fmt(1)} or better") }) }
+        }
+        val c = MaterialTheme.colorScheme
+        val (text, color) =
+            when {
+                needed == null -> "Nothing left to earn." to c.onSurfaceVariant
+                needed < Grades.BEST -> "Out of reach: even 1.0 in the remaining ${d.remainingEcts.fmt()} ECTS is not enough." to c.error
+                needed > Grades.PASS_LIMIT -> "Any pass will do for the remaining ${d.remainingEcts.fmt()} ECTS." to c.primary
+                else -> "Your remaining ${d.remainingEcts.fmt()} ECTS need an average better than ${needed.fmt(2)}." to c.onSurface
+            }
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = color, modifier = Modifier.padding(start = 4.dp))
+        Text(
+            "TUM drops the decimals after the first: an average of 1.86 is a 1.8. Module weighting and dropped " +
+                "modules are not counted in.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+}
+
+private val GOALS = listOf(1.3, 1.5, 1.7, 2.0, 2.3, 2.5, 3.0)
+private const val DEFAULT_GOAL = 2.0
 private const val TRACK_ALPHA = 0.2f
 private const val BEST = 1.0
 private const val WORST = 5.0

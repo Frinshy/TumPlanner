@@ -548,6 +548,7 @@ class AppModel(
         grade: Double?,
         semester: String,
         courseId: String?,
+        bonus: Boolean = false,
     ) = edit(
         id ?: "user:${newId()}",
         Edit(
@@ -558,10 +559,21 @@ class AppModel(
                     UserFields.GRADE to (grade?.let(::JsonPrimitive) ?: JsonNull),
                     UserFields.SEMESTER to (semester.trim().takeIf { it.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull),
                     UserFields.COURSE_ID to (courseId?.let(::JsonPrimitive) ?: JsonNull),
+                    UserFields.BONUS to JsonPrimitive(bonus),
                 ),
         ),
         Collections.GRADE,
     )
+
+    /** Exam prep: ticks the lecture week starting on the Monday [mondayEpochDay] off as revised, or not. */
+    fun setRevised(
+        courseId: String,
+        mondayEpochDay: Long,
+        revised: Boolean,
+    ) {
+        val tag = setOf(Prefs.REVISED + mondayEpochDay)
+        edit(courseId, if (revised) Edit(addTags = tag) else Edit(removeTags = tag), Collections.COURSE)
+    }
 
     fun deleteGrade(id: String) = remove(Collections.GRADE, id, "Module deleted")
 

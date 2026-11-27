@@ -43,6 +43,9 @@ object Prefs {
     /** Tags `series:<key>` hide every event of that series, including ones the source adds later. */
     const val CALENDAR = "pref:calendar"
     const val SERIES = "series:"
+
+    /** Course tags `revised:<epoch day of the week's Monday>`: lecture weeks ticked off in exam prep. */
+    const val REVISED = "revised:"
 }
 
 /** NavigaTUM page of a TUM room code like `5602.EG.001`. */
@@ -183,6 +186,9 @@ object UserFields {
     const val ECTS = "ects"
     const val GRADE = "grade"
     const val SEMESTER = "semester"
+
+    /** Grades: the grade bonus (from exercises) applies, one step better on a passed exam. */
+    const val BONUS = "bonus"
 
     /** Long text: concurrent edits keep a conflict copy instead of last-write-wins (see `Conflicts`). */
     val TEXT = setOf(NOTES)
@@ -387,6 +393,8 @@ data class CourseView(
     val sourceTitle: String = title,
     /** Index into the app's course palette the user picked; null: one picked from the id. */
     val color: Int? = null,
+    /** Lecture weeks revised for the exam, as epoch days of their Mondays ([Prefs.REVISED]). */
+    val revised: Set<Long> = emptySet(),
 ) {
     val ref get() = CourseMatcher.Course(id, sourceTitle, code)
 }
@@ -405,5 +413,11 @@ fun SyncRecord.toCourseView(): CourseView? {
         shortManual = short != null,
         sourceTitle = s.title,
         color = userInt(UserFields.COLOR)?.takeIf { it >= 0 },
+        revised =
+            user
+                .tags()
+                .filter { it.startsWith(Prefs.REVISED) }
+                .mapNotNull { it.removePrefix(Prefs.REVISED).toLongOrNull() }
+                .toSet(),
     )
 }

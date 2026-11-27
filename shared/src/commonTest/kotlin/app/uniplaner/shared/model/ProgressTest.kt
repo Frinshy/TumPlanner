@@ -2,6 +2,8 @@ package app.uniplaner.shared.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ProgressTest {
     @Test
@@ -19,5 +21,40 @@ class ProgressTest {
         assertEquals(6.0, d.plannedEcts)
         assertEquals(1.6, d.average, "(8 × 1.3 + 6 × 2.0) / 14")
         assertEquals(180.0, d.target)
+    }
+
+    @Test
+    fun bonusImprovesAPassedExamByOneStep() {
+        assertEquals(1.7, Grades.withBonus(2.0))
+        assertEquals(3.7, Grades.withBonus(4.0))
+        assertEquals(1.0, Grades.withBonus(1.0))
+        assertEquals(1.3, Grades.withBonus(1.5), "between steps: the next better step")
+        assertEquals(4.3, Grades.withBonus(4.3), "a failed exam stays failed")
+        val g = GradeView("1", "GBS", 6.0, 4.3, null, null, bonus = true)
+        assertEquals(4.3, g.counted)
+        assertTrue(!g.passed)
+        assertTrue(GradeView("2", "ERA", 6.0, 4.0, null, null, bonus = true).let { it.passed && it.counted == 3.7 })
+    }
+
+    @Test
+    fun officialAverageDropsTheSecondDecimal() {
+        assertEquals(1.8, Grades.official(1.86))
+        assertEquals(2.0, Grades.official(2.0))
+        assertEquals(
+            1.6,
+            DegreeProgress
+                .of(
+                    listOf(GradeView("1", "DS", 8.0, 1.3, null, null), GradeView("2", "ERA", 6.0, 2.0, null, null)),
+                ).officialAverage,
+        )
+    }
+
+    @Test
+    fun neededAverageForTheRemainingEcts() {
+        // 90 ECTS at 2.0; 90 left. Official 1.9 or better: overall below 2.0, so the rest below 2.0 too.
+        val d = DegreeProgress.of(listOf(GradeView("1", "Half", 90.0, 2.0, null, null)))
+        assertEquals(2.0, d.neededAverage(1.9)!!, 1e-9)
+        assertEquals(1.0, d.neededAverage(1.4)!!, 1e-9)
+        assertNull(DegreeProgress.of(listOf(GradeView("1", "All", 180.0, 2.0, null, null))).neededAverage(1.5))
     }
 }
