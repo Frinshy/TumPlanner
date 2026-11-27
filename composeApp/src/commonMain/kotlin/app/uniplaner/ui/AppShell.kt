@@ -7,8 +7,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -208,14 +211,18 @@ fun MainScreen(model: AppModel) {
                     // Under a page the tabs stay composed (scroll and state survive) but leave the accessibility tree.
                     Box(Modifier.fillMaxSize().then(if (page != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                         CompositionLocalProvider(LocalFabSpace provides fabSpace) {
-                            // Fade through between tabs: the old one fades out quickly, the new one fades in while
-                            // it grows the last few percent. Short, so switching still feels instant.
-                            val motion = MaterialTheme.motionScheme
+                            // Fade through between tabs: the old one fades out quickly, and only then the new one
+                            // fades in, so the two never show through each other (and the window behind them). On
+                            // phones it also grows the last few percent; on wide windows a scale moves the edges
+                            // too far, so it only fades.
+                            val enterScale = if (window.compact) TAB_ENTER_SCALE else 1f
                             AnimatedContent(
                                 dest,
                                 transitionSpec = {
-                                    (fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultEffectsSpec(), TAB_ENTER_SCALE))
-                                        .togetherWith(fadeOut(motion.fastEffectsSpec()))
+                                    val enterSpec = tween<Float>(TAB_ENTER_MS, TAB_EXIT_MS, LinearOutSlowInEasing)
+                                    (fadeIn(enterSpec) + scaleIn(enterSpec, enterScale))
+                                        .togetherWith(fadeOut(tween(TAB_EXIT_MS, easing = FastOutLinearInEasing)))
+                                        .using(null)
                                 },
                                 label = "tab",
                             ) { d ->
@@ -511,8 +518,12 @@ private fun AppRail(
     }
 }
 
-/** Tabs fade in from this scale. */
-private const val TAB_ENTER_SCALE = 0.96f
+/** On phones, tabs fade in from this scale. */
+private const val TAB_ENTER_SCALE = 0.92f
+
+/** Fade through: the old tab fades out in [TAB_EXIT_MS], then the new one fades in over [TAB_ENTER_MS]. */
+private const val TAB_EXIT_MS = 90
+private const val TAB_ENTER_MS = 210
 
 /** Pages slide in by a tenth of their width. */
 private const val PAGE_SHIFT = 10
