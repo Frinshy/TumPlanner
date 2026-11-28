@@ -6,9 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -23,6 +22,8 @@ import java.nio.file.Path
 
 fun main() {
     val model = createModel(FileBlobStore(dataDir()), desktopNotifier())
+    val windowMemory = WindowMemory(dataDir())
+    val saved = windowMemory.load()
     application {
         val icon =
             remember {
@@ -33,8 +34,13 @@ fun main() {
                         "icon.png",
                     )?.use { BitmapPainter(Image.makeFromEncoded(it.readAllBytes()).toComposeImageBitmap()) }
             }
-        // Opens wide enough for the expanded rail and two panes; can shrink down to a phone-sized column.
-        val state = rememberWindowState(size = DpSize(1280.dp, 840.dp), position = WindowPosition.Aligned(Alignment.Center))
+        // Opens as it was last left (or big enough for the expanded rail and two panes); can shrink to a phone-sized column.
+        val state =
+            rememberWindowState(
+                placement = if (saved.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+                size = saved.size,
+                position = WindowPosition.Aligned(Alignment.Center),
+            )
         Window(
             onCloseRequest = ::exitApplication,
             title = "UniPlaner",
@@ -53,6 +59,7 @@ fun main() {
                 )
             }
             LaunchedEffect(Unit) { repaintAfterResume(window) }
+            LaunchedEffect(Unit) { windowMemory.track(state) }
             CompositionLocalProvider(LocalAppWindow provides window) { App(model) }
         }
     }
