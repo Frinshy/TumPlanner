@@ -1,6 +1,6 @@
 {
-  "name": "UniPlaner",
-  "short_name": "UniPlaner",
+  "name": "TumPlanner",
+  "short_name": "TumPlanner",
   "description": "Study planner for TUM: TUMonline, Moodle, Artemis and TUM Live in one place",
   "start_url": ".",
   "scope": ".",

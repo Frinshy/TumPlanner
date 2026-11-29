@@ -12,7 +12,7 @@ Auth), so all app data lives on this host.
 | `db` | Supabase Postgres, for the server and Auth | inside the stack only |
 
 CI builds both images on every push to `main` and pushes them to GHCR:
-`ghcr.io/frinshy/uniplanner-server` and `ghcr.io/frinshy/uniplanner-web`, tagged `latest` and `dev-<build number>`,
+`ghcr.io/frinshy/tumplanner-server` and `ghcr.io/frinshy/tumplanner-web`, tagged `latest` and `dev-<build number>`,
 for amd64 and arm64. The server runs with a read-only root file system.
 
 ## Set up a server
@@ -93,7 +93,12 @@ settings in `db-config/conf.d/zz-local.conf`: the image's own files there are re
 docker compose pull && docker compose up -d
 ```
 
-Set `UNIPLANER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
+Set `TUMPLANNER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
+
+Coming from a stack that was still called UniPlaner: the data in `db-data` carries over, but the containers were
+created under the old project name. Stop them once before the first `up`: `docker compose -p uniplaner-prod down`.
+Rename `UNIPLANER_VERSION` in `.env` to `TUMPLANNER_VERSION` if you pinned a build. The images are now
+`ghcr.io/frinshy/tumplanner-*`.
 
 ## Apps
 
@@ -113,6 +118,6 @@ Set `UNIPLANER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
 
 - Logs: `docker compose logs -f server`.
 - Back up the database yourself, for example nightly:
-  `docker compose exec -T db pg_dump -U postgres -Fc postgres > uniplaner-$(date +%F).dump`.
+  `docker compose exec -T db pg_dump -U postgres -Fc postgres > tumplanner-$(date +%F).dump`.
   Without the `db-data` folder or a dump, all accounts and app data are gone.
 - Keep `SECRETS_ENCRYPTION_KEY` somewhere other than this machine.

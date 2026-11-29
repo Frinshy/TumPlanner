@@ -1,4 +1,4 @@
-"""Draws the UniPlaner app icon and writes every size the builds need. Run: python3 tools/make-icon.py"""
+"""Draws the TumPlanner app icon and writes every size the builds need. Run: python3 tools/make-icon.py"""
 from pathlib import Path
 
 from PIL import Image, ImageDraw

@@ -1,5 +1,0 @@
-package app.uniplaner.ui
-
-actual val notifyHint: String = "Reminders arrive while this tab is open. The Android app shows them when it is closed too."
-
-actual val unsupportedHint: String = "This browser can't show notifications."

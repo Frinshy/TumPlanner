@@ -62,11 +62,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      - run: mv androidApp/build/outputs/apk/release/androidApp-release.apk "UniPlaner-${APP_BUILD}.apk"
+      - run: mv androidApp/build/outputs/apk/release/androidApp-release.apk "TumPlanner-${APP_BUILD}.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: android
-          path: UniPlaner-*.apk
+          path: TumPlanner-*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -171,7 +171,7 @@ jobs:
             --title "Dev build ${APP_BUILD} (${short_sha})" \
             --notes "Automatic build of \`main\` at ${short_sha}.
 
-          - Android: \`UniPlaner-${APP_BUILD}.apk\` (versionCode ${APP_BUILD})
+          - Android: \`TumPlanner-${APP_BUILD}.apk\` (versionCode ${APP_BUILD})
           - Linux: \`.deb\`, Windows: \`.msi\`, macOS: \`.dmg\` (version 1.0.${APP_BUILD}, unsigned)"
       - name: Delete old dev builds
         run: |

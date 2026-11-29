@@ -1,8 +1,8 @@
 # Builds the images from this checkout instead of pulling them. Used by deploy/build.sh.
 services:
   server:
-    image: uniplaner-server:local
+    image: tumplanner-server:local
     build: ./server
   caddy:
-    image: uniplaner-web:local
+    image: tumplanner-web:local
     build: ./web

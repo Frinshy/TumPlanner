@@ -9,8 +9,8 @@
         android:shortcutLongLabel="@string/shortcut_task_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="app.uniplaner"
-            android:targetClass="app.uniplaner.MainActivity">
+            android:targetPackage="app.tumplanner"
+            android:targetClass="app.tumplanner.MainActivity">
             <extra android:name="link" android:value="new-task" />
         </intent>
     </shortcut>
@@ -22,8 +22,8 @@
         android:shortcutLongLabel="@string/shortcut_resume_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="app.uniplaner"
-            android:targetClass="app.uniplaner.MainActivity">
+            android:targetPackage="app.tumplanner"
+            android:targetClass="app.tumplanner.MainActivity">
             <extra android:name="link" android:value="resume" />
         </intent>
     </shortcut>

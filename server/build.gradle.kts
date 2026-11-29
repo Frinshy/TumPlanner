@@ -13,7 +13,7 @@ java {
 }
 
 application {
-    mainClass.set("app.uniplaner.server.MainKt")
+    mainClass.set("app.tumplanner.server.MainKt")
 }
 
 dependencies {

@@ -11,12 +11,12 @@ val appBuild = providers.environmentVariable("APP_BUILD").orNull?.toIntOrNull()
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
 
 android {
-    namespace = "app.uniplaner"
+    namespace = "app.tumplanner"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
     defaultConfig {
-        applicationId = "app.uniplaner"
+        applicationId = "app.tumplanner"
         minSdk = 26
         targetSdk = 36
         versionCode = appBuild ?: 1

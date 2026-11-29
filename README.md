@@ -1,4 +1,4 @@
-# UniPlaner
+# TumPlanner
 
 A personal study app for the TUM Informatik B.Sc. See [PLAN.md](PLAN.md) for features, integrations and the order of work.
 
@@ -25,15 +25,19 @@ set -a; . ./.env; set +a; ./gradlew :server:run
 
 - Desktop: `./gradlew :composeApp:run`
 - Web: `./gradlew :composeApp:wasmJsBrowserDevelopmentRun` (serves on http://localhost:8081, the origin in `ALLOWED_ORIGINS`)
-- Desktop install on Arch/CachyOS: `packaging/arch/install.sh` builds the app and installs it as the pacman package `uniplaner`
-  (`--ci` takes the `.deb` of the newest dev build from GitHub instead). Run again to update; `sudo pacman -R uniplaner` removes it.
+- Desktop install on Arch/CachyOS: `packaging/arch/install.sh` builds the app and installs it as the pacman package `tumplanner`
+  (`--ci` takes the `.deb` of the newest dev build from GitHub instead). Run again to update; `sudo pacman -R tumplanner` removes it.
 - Android: `./gradlew :androidApp:installDebug` (or `installRelease` to judge performance: debug builds of Compose stutter), then `adb reverse tcp:8080 tcp:8080` so the device reaches the local server
 
 The apps read `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `APP_API_URL` from the environment or `.env` at build time
 (`composeApp/build/generated/appConfig`). Sign-in is Supabase email and password; Google sign-in follows once the OAuth client IDs exist.
 
-Local data: one JSON snapshot plus the session in `~/.local/share/uniplaner` (Linux), `%APPDATA%\UniPlaner` (Windows),
-`~/Library/Application Support/UniPlaner` (macOS), app-private storage on Android, `localStorage` on the web.
+Local data: one JSON snapshot plus the session in `~/.local/share/tumplanner` (Linux), `%APPDATA%\TumPlanner` (Windows),
+`~/Library/Application Support/TumPlanner` (macOS), app-private storage on Android, `localStorage` on the web.
+
+The app was called UniPlaner before. Desktop moves an old `uniplaner` / `UniPlaner` folder over on first start, and the
+web app moves its `uniplaner.*` localStorage keys. On Android the application id changed (`app.uniplaner` →
+`app.tumplanner`), so it installs as a new app: sign in again and sync, then uninstall the old one.
 
 ## Deploy
 

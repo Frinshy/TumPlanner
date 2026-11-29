@@ -1,4 +1,4 @@
-rootProject.name = "UniPlaner"
+rootProject.name = "TumPlanner"
 
 pluginManagement {
     repositories {

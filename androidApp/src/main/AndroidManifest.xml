@@ -8,13 +8,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <application
-        android:name=".UniPlanerApp"
+        android:name=".TumPlannerApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="UniPlaner"
+        android:label="TumPlanner"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@style/Theme.UniPlaner">
+        android:theme="@style/Theme.TumPlanner">
         <!-- Compose adapts to these itself; recreating the activity would restart a playing recording. -->
         <activity
             android:name=".MainActivity"
@@ -55,7 +55,7 @@
         <receiver
             android:name=".TodayWidgetReceiver"
             android:exported="true"
-            android:label="UniPlaner: today">
+            android:label="TumPlanner: today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -67,7 +67,7 @@
         <receiver
             android:name=".ScheduleWidgetReceiver"
             android:exported="true"
-            android:label="UniPlaner: schedule">
+            android:label="TumPlanner: schedule">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -78,7 +78,7 @@
         <receiver
             android:name=".DeadlinesWidgetReceiver"
             android:exported="true"
-            android:label="UniPlaner: deadlines">
+            android:label="TumPlanner: deadlines">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -89,7 +89,7 @@
         <receiver
             android:name=".ExamsWidgetReceiver"
             android:exported="true"
-            android:label="UniPlaner: exams">
+            android:label="TumPlanner: exams">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -100,7 +100,7 @@
         <receiver
             android:name=".CatchUpWidgetReceiver"
             android:exported="true"
-            android:label="UniPlaner: catch up">
+            android:label="TumPlanner: catch up">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -110,7 +110,7 @@
         </receiver>
         <!-- Publishes the recording player's media session: the system media controls and notification. -->
         <service
-            android:name="app.uniplaner.ui.PlaybackService"
+            android:name="app.tumplanner.ui.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
@@ -119,7 +119,7 @@
         </service>
         <!-- Saves recordings for offline (Media3 downloads), with a progress notification. -->
         <service
-            android:name="app.uniplaner.data.RecordingDownloadService"
+            android:name="app.tumplanner.data.RecordingDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync">
             <intent-filter>

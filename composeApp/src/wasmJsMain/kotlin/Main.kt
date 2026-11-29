@@ -2,16 +2,16 @@
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
-import app.uniplaner.App
-import app.uniplaner.AppConfig
-import app.uniplaner.createModel
-import app.uniplaner.shared.client.LocalStorageBlobStore
-import app.uniplaner.webNotifier
+import app.tumplanner.App
+import app.tumplanner.AppConfig
+import app.tumplanner.createModel
+import app.tumplanner.shared.client.LocalStorageBlobStore
+import app.tumplanner.webNotifier
 import kotlinx.browser.document
 import kotlinx.browser.window
 
 /**
- * Settings from `config.js` (window.UNIPLANER_CONFIG), which the deploy stack fills from its `.env` at runtime. Missing
+ * Settings from `config.js` (window.TUMPLANNER_CONFIG), which the deploy stack fills from its `.env` at runtime. Missing
  * or empty keys fall back to the build-time [AppConfig]; an empty `apiUrl` from the host means the page's own origin.
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -39,7 +39,7 @@ fun main() {
 }
 
 private fun runtimeSetting(key: String): String? =
-    js("{ var c = window.UNIPLANER_CONFIG; var v = c ? c[key] : undefined; return typeof v === 'string' ? v : null; }")
+    js("{ var c = window.TUMPLANNER_CONFIG; var v = c ? c[key] : undefined; return typeof v === 'string' ? v : null; }")
 
 private fun navigatorOnline(): Boolean = js("navigator.onLine")
 

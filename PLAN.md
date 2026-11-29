@@ -1,4 +1,4 @@
-# UniPlaner: feature plan
+# TumPlanner: feature plan
 
 A personal study app for the TUM Informatik B.Sc. It brings TUMonline, Moodle, Artemis, TUM Live and your notes (Obsidian, GoodNotes) into one place: see your lectures, watch recordings, track what you watched and see what you still need to do.
 
@@ -18,7 +18,7 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Scope | This plan replaces the old roadmap. The Zulip connector is dropped for now. Obsidian stays, GoodNotes is new |
-| 2 | Sign-in to UniPlaner | Supabase Auth with Google. Ktor checks the Supabase JWT (JWKS) |
+| 2 | Sign-in to TumPlanner | Supabase Auth with Google. Ktor checks the Supabase JWT (JWKS) |
 | 3 | Database | Supabase Postgres (EU region). Ktor is the only DB client. Local Postgres in Docker for dev and tests |
 | 4 | Hosting | EU VPS with Docker Compose: Ktor, Caddy (TLS), Syncthing (Obsidian vault copy), WebDAV (GoodNotes backups) |
 | 5 | Offline | Full offline sync on Android and desktop (local DB, outbox, server change log). Web is online-only at first |
@@ -113,7 +113,7 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 - The vault syncs to the VPS with **Syncthing**. The server only reads it: it builds an index (title, tags, links, headings, text) for search and links notes to courses by folder.
 - The desktop app can also read the local vault folder directly.
 - **Read-only.** The server never writes into the vault, so Syncthing never sees two writers.
-- Folders listed in a `.uniplanerignore` file are skipped.
+- Folders listed in a `.tumplannerignore` file are skipped.
 
 ### GoodNotes
 
@@ -141,7 +141,7 @@ This plan replaces the old `ROADMAP.md`. Progress is tracked in §6. API finding
 
 ## 3. Credentials
 
-**TUM's rule (verified, TUM IT "Weitergabe von Zugangsdaten"):** storing your TUM password in third-party apps or services is not allowed (Benutzungsrichtlinien §4 (3) 3 a). Only local storage in your browser or mail app is OK. Silent re-login would also fail as soon as 2FA asks for a code. So **UniPlaner never stores your TUM password.**
+**TUM's rule (verified, TUM IT "Weitergabe von Zugangsdaten"):** storing your TUM password in third-party apps or services is not allowed (Benutzungsrichtlinien §4 (3) 3 a). Only local storage in your browser or mail app is OK. Silent re-login would also fail as soon as 2FA asks for a code. So **TumPlanner never stores your TUM password.**
 
 | Source | Credential | How you connect |
 |---|---|---|
@@ -373,7 +373,7 @@ Done so far:
   login, token in memory only) and opens it in the system PDF viewer or browser. Courses lists units per lecture;
   the player shows the slides of the lecture week the recording falls in.
 - **No Artemis or Moodle session (2026-11-24):** a second browser session on Artemis or Moodle can look like
-  cheating during online exams, so UniPlaner holds none. Moodle uses its calendar export; Artemis uses one calendar
+  cheating during online exams, so TumPlanner holds none. Moodle uses its calendar export; Artemis uses one calendar
   subscription per course. Exercise due dates become tasks, exams and tutorial sessions become events; lectures stay
   TUMonline's. Dropped with the session: Artemis scores and submitted state, lecture units, slides and the completed
   write-back. An Artemis cookie stored by an older server version shows as `NEEDS_REAUTH` until the links are pasted.

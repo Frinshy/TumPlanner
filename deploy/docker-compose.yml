@@ -4,12 +4,12 @@
 # The images are built by CI on every push to main. Every setting is read from .env (see .env.example).
 # Update: docker compose pull && docker compose up -d
 # To build the images from this checkout instead, run deploy/build.sh.
-# Not "uniplaner": that is the dev Postgres project (root docker-compose.yml), and --remove-orphans would delete it.
-name: uniplaner-prod
+# Not the dev Postgres project (root docker-compose.yml, named after the checkout folder): --remove-orphans would delete it.
+name: tumplanner-prod
 
 services:
   server:
-    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/uniplanner}-server:${UNIPLANER_VERSION:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/tumplanner}-server:${TUMPLANNER_VERSION:-latest}
     restart: unless-stopped
     # Only what the server needs; not the whole .env, which also holds Auth's signing key.
     environment:
@@ -38,7 +38,7 @@ services:
       retries: 3
 
   caddy:
-    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/uniplanner}-web:${UNIPLANER_VERSION:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/tumplanner}-web:${TUMPLANNER_VERSION:-latest}
     restart: unless-stopped
     depends_on: [server, auth]
     environment:
@@ -126,7 +126,7 @@ services:
       GOTRUE_SMTP_USER: ${SMTP_USER:-}
       GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
       GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-}
-      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-UniPlaner}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-TumPlanner}
       GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify

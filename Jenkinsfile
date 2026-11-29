@@ -48,7 +48,7 @@ pipeline {
     // Build number for app versions: Android versionCode and the last part of the desktop version. Must only grow.
     APP_BUILD = "${env.BUILD_NUMBER.toInteger() + APP_BUILD_OFFSET}"
     GH_REPO = 'Frinshy/UniPlanner'
-    IMAGE_PREFIX = 'ghcr.io/frinshy/uniplanner'
+    IMAGE_PREFIX = 'ghcr.io/frinshy/tumplanner'
   }
 
   stages {
@@ -88,9 +88,9 @@ pipeline {
                 }
               }
             }
-            sh 'mv androidApp/build/outputs/apk/release/androidApp-release.apk "UniPlaner-${APP_BUILD}.apk"'
-            archiveArtifacts artifacts: 'UniPlaner-*.apk', fingerprint: true
-            stash name: 'android', includes: 'UniPlaner-*.apk'
+            sh 'mv androidApp/build/outputs/apk/release/androidApp-release.apk "TumPlanner-${APP_BUILD}.apk"'
+            archiveArtifacts artifacts: 'TumPlanner-*.apk', fingerprint: true
+            stash name: 'android', includes: 'TumPlanner-*.apk'
           }
           post {
             always {
@@ -159,10 +159,10 @@ pipeline {
           sh '''
             # QEMU for the arm64 build and a buildx builder that can build multi-platform images (both idempotent).
             docker run --privileged --rm tonistiigi/binfmt --install arm64 >/dev/null
-            docker buildx inspect uniplanner >/dev/null 2>&1 || docker buildx create --name uniplanner --driver docker-container
+            docker buildx inspect tumplanner >/dev/null 2>&1 || docker buildx create --name tumplanner --driver docker-container
             echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
             for image in server web; do
-              docker buildx build "deploy/$image" --builder uniplanner --platform linux/amd64,linux/arm64 --push \
+              docker buildx build "deploy/$image" --builder tumplanner --platform linux/amd64,linux/arm64 --push \
                 --label "org.opencontainers.image.source=https://github.com/${GH_REPO}" \
                 --label "org.opencontainers.image.revision=${GIT_COMMIT}" \
                 -t "$IMAGE_PREFIX-$image:latest" -t "$IMAGE_PREFIX-$image:dev-${APP_BUILD}"
@@ -208,7 +208,7 @@ pipeline {
               --notes "$(printf '%s\n' \
                 "Automatic build of \\`main\\` at ${short_sha}." \
                 "" \
-                "- Android: \\`UniPlaner-${APP_BUILD}.apk\\` (versionCode ${APP_BUILD})" \
+                "- Android: \\`TumPlanner-${APP_BUILD}.apk\\` (versionCode ${APP_BUILD})" \
                 "- Linux: \\`.deb\\`, Windows: \\`.msi\\`, macOS: \\`.dmg\\` (version 1.0.${APP_BUILD}, unsigned)")"
 
             # Delete old dev builds.

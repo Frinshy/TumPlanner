@@ -4,7 +4,7 @@
         Only what shows before Compose draws: the window and splash screen background in the app's surface colour,
         light or dark with the system, so opening the app never flashes white in dark mode.
     -->
-    <style name="Theme.UniPlaner" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.TumPlanner" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

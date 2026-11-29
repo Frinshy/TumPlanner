@@ -3,15 +3,15 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: uniplaner
-      POSTGRES_USER: ${DATABASE_USER:-uniplaner}
+      POSTGRES_DB: tumplanner
+      POSTGRES_USER: ${DATABASE_USER:-tumplanner}
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-uniplaner} -d uniplaner"]
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-tumplanner} -d tumplanner"]
       interval: 5s
       retries: 10
 

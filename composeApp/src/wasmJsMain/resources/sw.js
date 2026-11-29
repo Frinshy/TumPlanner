@@ -1,7 +1,7 @@
 // Lets the web app start without a network: the app's own files (page, scripts, wasm, fonts, config) are kept in
 // a cache, network first, so a new build is used as soon as it can be loaded. The app's data lives in localStorage
 // already. API, sign-in and the calendar feed are never cached.
-const CACHE = "uniplaner-app-v1";
+const CACHE = "tumplanner-app-v1";
 const NEVER = ["/v1/", "/auth/", "/feed/", "/health", "/version", "/auth-config"];
 
 self.addEventListener("install", (e) => {
