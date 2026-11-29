@@ -24,8 +24,10 @@ import java.nio.file.Path
 fun main() {
     val model = createModel(FileBlobStore(dataDir()), desktopNotifier())
     val windowMemory = WindowMemory(dataDir())
-    val saved = windowMemory.load()
     application {
+        // Inside application {}: reading the screen size touches AWT, which must wait until Compose has set the
+        // Linux HiDPI scale (sun.java2d.uiScale), or the whole window renders at 1x.
+        val saved = remember { windowMemory.load() }
         val icon =
             remember {
                 Thread
