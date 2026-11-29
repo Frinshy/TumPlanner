@@ -47,7 +47,7 @@ pipeline {
   environment {
     // Build number for app versions: Android versionCode and the last part of the desktop version. Must only grow.
     APP_BUILD = "${env.BUILD_NUMBER.toInteger() + APP_BUILD_OFFSET}"
-    GH_REPO = 'Frinshy/UniPlanner'
+    GH_REPO = 'Frinshy/TumPlanner'
     IMAGE_PREFIX = 'ghcr.io/frinshy/tumplanner'
   }
 

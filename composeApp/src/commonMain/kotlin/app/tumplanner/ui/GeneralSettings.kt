@@ -141,7 +141,7 @@ private const val ABOUT_ROWS = 4
 
 private const val AUTHOR = "Frinshy"
 
-private const val REPO_URL = "https://github.com/Frinshy/UniPlanner"
+private const val REPO_URL = "https://github.com/Frinshy/TumPlanner"
 
 private fun versionText(
     version: String,
