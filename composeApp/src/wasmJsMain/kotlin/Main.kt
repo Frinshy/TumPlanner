@@ -32,9 +32,10 @@ fun main() {
             server = server,
             isOnline = { navigatorOnline() },
         )
-    // Sync as soon as the network is back or the tab is looked at again.
+    // Sync as soon as the network is back or the tab is looked at again; rarely while the tab is hidden.
     window.addEventListener("online", { model.wake() })
-    document.addEventListener("visibilitychange", { if (pageVisible()) model.wake() })
+    model.setForeground(pageVisible())
+    document.addEventListener("visibilitychange", { model.setForeground(pageVisible()) })
     ComposeViewport { App(model) }
 }
 

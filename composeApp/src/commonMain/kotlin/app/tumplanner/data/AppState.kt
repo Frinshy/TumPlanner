@@ -24,7 +24,7 @@ enum class Connection {
 data class SyncStatus(
     /** A sync is talking to the server right now (also the automatic ones). */
     val running: Boolean = false,
-    /** The user asked for this sync (pull to refresh, the sync button) and it has not finished yet. */
+    /** The user asked for this sync (the sync button, Ctrl+R) and it has not finished yet. */
     val manual: Boolean = false,
     val pending: Int = 0,
     val lastSuccess: Long? = null,

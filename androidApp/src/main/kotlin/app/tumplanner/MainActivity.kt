@@ -70,7 +70,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Back in the foreground: catch up with what changed meanwhile.
-        (application as TumPlannerApp).model.wake()
+        // Back in the foreground: catch up with what changed meanwhile, and keep syncing often while shown.
+        (application as TumPlannerApp).model.setForeground(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as TumPlannerApp).model.setForeground(false)
     }
 }

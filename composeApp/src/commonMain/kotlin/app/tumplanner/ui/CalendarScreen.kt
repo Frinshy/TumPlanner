@@ -99,8 +99,6 @@ fun CalendarScreen(
         title = "${Fmt.month(days.first())} ${days.first().year}",
         subtitle = syncLine(sync),
         maxWidth = if (view == CalView.AGENDA && !LocalWindowClass.current.twoPane) Dimens.readable else null,
-        onRefresh = model::syncNow.takeIf { view == CalView.AGENDA },
-        refreshing = sync.manual,
         actions = {
             val over = days.last() < today
             val planText = if (over) "Plan my week (this week is over)" else "Plan my week"

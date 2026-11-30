@@ -118,8 +118,6 @@ fun TasksScreen(
         "Tasks",
         subtitle = subtitle,
         maxWidth = if (board) null else Dimens.readable,
-        onRefresh = model::syncNow,
-        refreshing = sync.manual,
         actions = {
             val grouping = if (byCourse) "Group by due date" else "Group by course"
             Tip(grouping) {

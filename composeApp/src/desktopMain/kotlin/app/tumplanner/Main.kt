@@ -54,10 +54,17 @@ fun main() {
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = Dimension(MIN_WIDTH, MIN_HEIGHT)
-                // Coming back to the window catches up with what changed meanwhile.
+                // Coming back to the window catches up with what changed meanwhile; minimised, it syncs rarely.
                 window.addWindowFocusListener(
                     object : WindowAdapter() {
                         override fun windowGainedFocus(e: WindowEvent) = model.wake()
+                    },
+                )
+                window.addWindowListener(
+                    object : WindowAdapter() {
+                        override fun windowIconified(e: WindowEvent) = model.setForeground(false)
+
+                        override fun windowDeiconified(e: WindowEvent) = model.setForeground(true)
                     },
                 )
             }

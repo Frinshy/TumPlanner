@@ -192,6 +192,12 @@ class AppModel(
     @Volatile private var manualSeq = 0
 
     @Volatile private var lastAttempt = 0L
+
+    /** The app is on screen ([setForeground]): syncs often. Hidden, it only syncs edits and slowly otherwise. */
+    @Volatile private var foreground = true
+
+    /** The next sync skips the debounce: the app came back to the front or the network came back. */
+    @Volatile private var urgent = false
     private val _messages = MutableSharedFlow<Message>(extraBufferCapacity = 8)
 
     /** One-off messages for a snackbar. */
@@ -365,7 +371,7 @@ class AppModel(
         kick.trySend(Unit)
     }
 
-    /** The user asked to sync (pull to refresh, the sync button, Ctrl+R): runs right away and shows progress. */
+    /** The user asked to sync (the sync button, Ctrl+R): runs right away and shows progress. */
     fun syncNow() {
         if (session.value == null) return
         manualSeq++
@@ -378,7 +384,20 @@ class AppModel(
      * so switching windows back and forth does not hammer the server.
      */
     fun wake() {
-        if (_sync.value.offline || now() - lastAttempt > WAKE_AFTER_MS) requestSync()
+        if (_sync.value.offline || now() - lastAttempt > WAKE_AFTER_MS) {
+            urgent = true
+            kick.trySend(Unit)
+        }
+    }
+
+    /**
+     * Whether the app is on screen. While it is, the sync loop runs every [PERIOD_MS]; hidden, only every
+     * [BACKGROUND_PERIOD_MS] (edits still go out right away). Coming back catches up at once ([wake]).
+     */
+    fun setForeground(visible: Boolean) {
+        val was = foreground
+        foreground = visible
+        if (visible && !was) wake()
     }
 
     fun setDone(
@@ -1063,12 +1082,16 @@ class AppModel(
     private suspend fun syncLoop() {
         var failures = 0
         while (true) {
-            // Wake on demand, else on a timer: every couple of minutes while all is well, and sooner (backing
-            // off) while the server cannot be reached, so the app catches up on its own once it is back.
-            val wait = if (failures == 0) PERIOD_MS else (RETRY_MS shl (failures - 1).coerceAtMost(RETRY_STEPS)).coerceAtMost(PERIOD_MS)
+            // Wake on demand, else on a timer: every minute while the app is on screen and all is well, rarely
+            // while it is hidden, and sooner (backing off) while the server cannot be reached, so the app catches
+            // up on its own once it is back. The period is read again after each wait, so hiding the app while a
+            // short wait runs does not keep it short.
+            val period = if (foreground) PERIOD_MS else BACKGROUND_PERIOD_MS
+            val wait = if (failures == 0) period else (RETRY_MS shl (failures - 1).coerceAtMost(RETRY_STEPS)).coerceAtMost(period)
             withTimeoutOrNull(wait) { kick.receive() }
-            // A small delay batches quick successive edits; the user asking waits for nothing.
-            if (!_sync.value.manual) delay(DEBOUNCE_MS)
+            // A small delay batches quick successive edits; the user asking or the app waking waits for nothing.
+            if (!_sync.value.manual && !urgent) delay(DEBOUNCE_MS)
+            urgent = false
             if (auth.session.value == null) {
                 _sync.update { it.copy(manual = false) }
                 continue
@@ -1404,12 +1427,15 @@ class AppModel(
 
     private companion object {
         const val TIMEOUT_MS = 30_000L
-        const val PERIOD_MS = 2 * 60_000L
+        const val PERIOD_MS = 60_000L
 
-        /** First retry after a failed sync; doubles up to [RETRY_STEPS] times, capped at [PERIOD_MS]. */
+        /** How often to sync while the app is hidden (desktop minimised, browser tab in the background). */
+        const val BACKGROUND_PERIOD_MS = 15 * 60_000L
+
+        /** First retry after a failed sync; doubles up to [RETRY_STEPS] times, capped at the period. */
         const val RETRY_MS = 5_000L
         const val RETRY_STEPS = 4
-        const val WAKE_AFTER_MS = 30_000L
+        const val WAKE_AFTER_MS = 15_000L
         const val DEBOUNCE_MS = 800L
         const val DEVICE = "device.txt"
         const val OWNER = "owner.txt"

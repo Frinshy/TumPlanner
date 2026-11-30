@@ -166,8 +166,6 @@ fun TodayScreen(model: AppModel) {
         title = greeting(now),
         subtitle = listOfNotNull(Fmt.dayLong(today), syncLine(sync)).joinToString(" · "),
         maxWidth = if (wide) null else Dimens.readable,
-        onRefresh = model::syncNow,
-        refreshing = sync.manual,
         actions = { CommonActions(model) },
     ) { padding ->
         if (wide) {
