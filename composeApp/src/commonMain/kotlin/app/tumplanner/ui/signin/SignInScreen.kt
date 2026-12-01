@@ -53,6 +53,7 @@ import app.tumplanner.data.authMessage
 import app.tumplanner.shared.client.ServerAddress
 import app.tumplanner.ui.components.LocalWindowClass
 import app.tumplanner.ui.components.ShapeIcon
+import app.tumplanner.ui.components.UnencryptedNotice
 import kotlinx.coroutines.launch
 
 /** Supabase email and password. Google sign-in comes once the OAuth client IDs exist. */
@@ -64,6 +65,7 @@ fun SignInScreen(model: AppModel) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val unencrypted by model.unencrypted.collectAsState()
 
     fun submit(signUp: Boolean) {
         if (busy || email.isBlank() || password.text.isEmpty()) return
@@ -99,6 +101,8 @@ fun SignInScreen(model: AppModel) {
                 style = MaterialTheme.typography.headlineMediumEmphasized,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            // Before the password is typed, not after.
+            if (unencrypted) UnencryptedNotice()
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
@@ -265,7 +269,8 @@ private fun ServerChooser(
             )
         }
         Text(
-            error ?: "Leave both empty for the default server. Empty port: 80 for http, 443 for https.",
+            error
+                ?: "Leave both empty for the default server. No http:// or https:// means http://. Empty port: 80 for http, 443 for https.",
             style = MaterialTheme.typography.bodySmall,
             color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),

@@ -29,6 +29,16 @@ data class ServerAddress(
             return ServerAddress(parsed.scheme + "://" + parsed.host + parsed.path, parsed.port)
         }
 
+        /**
+         * Whether traffic to [url] is safe from others on the network: https, or plain http that never leaves this
+         * device (localhost). Plain http to anything else sends passwords and tokens readable by anyone on the way.
+         */
+        fun isEncrypted(url: String): Boolean {
+            val parsed = runCatching { parse(url) }.getOrNull() ?: return false
+            return parsed.scheme == "https" || parsed.host.lowercase() in LOOPBACK || parsed.host.startsWith("127.")
+        }
+
+        private val LOOPBACK = setOf("localhost", "[::1]")
         private const val MAX_PORT = 65535
 
         private class Parts(

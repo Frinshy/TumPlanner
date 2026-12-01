@@ -9,6 +9,7 @@ import app.tumplanner.shared.client.ApiError
 import app.tumplanner.shared.client.AuthClient
 import app.tumplanner.shared.client.BlobStore
 import app.tumplanner.shared.client.PersistentSyncStore
+import app.tumplanner.shared.client.ServerAddress
 import app.tumplanner.shared.client.ServerApi
 import app.tumplanner.shared.client.Session
 import app.tumplanner.shared.client.SignedOut
@@ -63,10 +64,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -120,6 +124,14 @@ class AppModel(
 
     /** Server this device talks to. Only changes while signed out ([setServer]). */
     val server: StateFlow<String> = _server.asStateFlow()
+
+    /**
+     * True when the server or the sign-in it names is reached over plain http on another machine: password, tokens and
+     * data travel unencrypted, and anyone on the network could read them or send the sign-in elsewhere.
+     */
+    val unencrypted: StateFlow<Boolean> =
+        combine(_server, authUrl) { s, a -> !ServerAddress.isEncrypted(s) || !ServerAddress.isEncrypted(a) }
+            .stateIn(scope, SharingStarted.Eagerly, !ServerAddress.isEncrypted(defaultServer) || !ServerAddress.isEncrypted(supabaseUrl))
 
     // A token the server rejects is refreshed once; if the server rejects the fresh one too (another Supabase
     // project, a reset server), the session is dropped so the sign-in screen shows. Local data stays until another

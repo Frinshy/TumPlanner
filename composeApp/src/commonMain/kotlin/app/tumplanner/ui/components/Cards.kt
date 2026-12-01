@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -225,3 +227,30 @@ private const val HERO_SQUISH = 0.98f
 private val HERO_CORNER = 32.dp
 
 private val HERO_CORNER_PRESSED = 20.dp
+
+/**
+ * Warns that the connection to the server is plain http ([app.tumplanner.data.AppModel.unencrypted]). Fine on a home
+ * network you trust; on public or shared Wi-Fi others could read the password and data, or swap the sign-in page.
+ */
+@Composable
+fun UnencryptedNotice(modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.LockOpen, null)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Connection not encrypted", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "This server is reached over http://, not https://. Your password and data travel readable by others " +
+                        "on the same network. Only use it on a network you trust, such as your home Wi-Fi, or ask the " +
+                        "server's admin for an https:// address.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}

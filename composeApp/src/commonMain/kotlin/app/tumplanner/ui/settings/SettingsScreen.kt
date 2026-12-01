@@ -48,6 +48,7 @@ import app.tumplanner.ui.components.HeroCard
 import app.tumplanner.ui.components.ListColumns
 import app.tumplanner.ui.components.LocalWindowClass
 import app.tumplanner.ui.components.Section
+import app.tumplanner.ui.components.UnencryptedNotice
 import app.tumplanner.ui.components.group
 import app.tumplanner.ui.components.groupColors
 import app.tumplanner.ui.lectures.DownloadSettings
@@ -67,6 +68,7 @@ fun SettingsScreen(
     val connectors by model.connectors.collectAsState()
     val session by model.session.collectAsState()
     val sync by model.sync.collectAsState()
+    val unencrypted by model.unencrypted.collectAsState()
     val nav = LocalNavigator.current
     val details = LocalDetails.current
     // Sites whose session is missing or dead: one login run connects them all.
@@ -95,6 +97,8 @@ fun SettingsScreen(
                 }
             }
             item(key = "sourcesH") { Section("Connections") }
+            // Connector links and logins act as passwords and go to the server over this connection.
+            if (unencrypted) item(key = "unencrypted") { UnencryptedNotice(Modifier.padding(bottom = 8.dp)) }
             group(connectors, { it.source.name }) { c, shapes ->
                 val detail = Detail.Connector(c.source)
                 SegmentedListItem(

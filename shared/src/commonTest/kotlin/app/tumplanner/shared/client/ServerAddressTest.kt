@@ -3,6 +3,8 @@ package app.tumplanner.shared.client
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ServerAddressTest {
     private fun url(
@@ -40,5 +42,18 @@ class ServerAddressTest {
         assertEquals(ServerAddress("http://192.168.1.10", "8080"), ServerAddress.of("http://192.168.1.10:8080"))
         assertEquals(ServerAddress("https://uni.example.com/api", ""), ServerAddress.of("https://uni.example.com/api"))
         assertEquals(ServerAddress("http://[::1]", "8080"), ServerAddress.of("http://[::1]:8080"))
+    }
+
+    @Test
+    fun onlyHttpsOrLocalhostCountsAsEncrypted() {
+        assertTrue(ServerAddress.isEncrypted("https://uni.example.com"))
+        assertTrue(ServerAddress.isEncrypted("HTTPS://uni.example.com:8443/api"))
+        assertTrue(ServerAddress.isEncrypted("http://localhost:8080"))
+        assertTrue(ServerAddress.isEncrypted("http://127.0.0.1:8080"))
+        assertTrue(ServerAddress.isEncrypted("http://[::1]:8080"))
+        assertFalse(ServerAddress.isEncrypted("http://192.168.1.10:20080"))
+        assertFalse(ServerAddress.isEncrypted("http://uni.example.com"))
+        assertFalse(ServerAddress.isEncrypted("192.168.1.10"))
+        assertFalse(ServerAddress.isEncrypted("ftp://x"))
     }
 }
