@@ -138,11 +138,31 @@ tasks.register<JavaExec>("screenshots") {
     description = "Renders the README screenshots from demo data into docs/screenshots."
     val test = kotlin.jvm("desktop").compilations.getByName("test")
     dependsOn(test.compileAllTaskName)
-    classpath = files(test.output.allOutputs, test.runtimeDependencyFiles)
+    // The freshly compiled main classes come first, so an older jar of them can never shadow a change.
+    val main = kotlin.jvm("desktop").compilations.getByName("main")
+    classpath = files(main.output.allOutputs, test.output.allOutputs, test.runtimeDependencyFiles)
     mainClass.set("app.tumplanner.screenshots.ScreenshotsKt")
     args(
         rootProject.layout.projectDirectory
             .dir("docs/screenshots")
+            .asFile.absolutePath,
+    )
+}
+
+/** Renders the settings screens and what they change from demo data into build/review-shots, to look at before a release. */
+tasks.register<JavaExec>("reviewShots") {
+    group = "verification"
+    description = "Renders the settings screens from demo data into build/review-shots."
+    val test = kotlin.jvm("desktop").compilations.getByName("test")
+    dependsOn(test.compileAllTaskName)
+    // The freshly compiled main classes come first, so an older jar of them can never shadow a change.
+    val main = kotlin.jvm("desktop").compilations.getByName("main")
+    classpath = files(main.output.allOutputs, test.output.allOutputs, test.runtimeDependencyFiles)
+    mainClass.set("app.tumplanner.screenshots.ReviewShotsKt")
+    args(
+        layout.buildDirectory
+            .dir("review-shots")
+            .get()
             .asFile.absolutePath,
     )
 }

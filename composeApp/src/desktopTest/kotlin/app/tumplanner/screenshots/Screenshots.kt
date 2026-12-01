@@ -41,7 +41,7 @@ fun main(args: Array<String>) {
             httpEngine = fakeServer(records),
         )
     for (size in Size.entries) {
-        Renderer(model, size).use { r ->
+        Renderer(model, size.width, size.height, size.density, size.scrollbars).use { r ->
             r.settle { model.tasks.value.isNotEmpty() }
             r.save(File(out, "${size.prefix}today.png"))
             for ((link, name) in listOf(Links.CALENDAR to "calendar", Links.TASKS to "tasks", Links.LECTURES to "lectures")) {
@@ -56,7 +56,7 @@ fun main(args: Array<String>) {
     kotlin.system.exitProcess(0)
 }
 
-private const val SERVER = "https://tumplanner.example.com"
+internal const val SERVER = "https://tumplanner.example.com"
 
 /** Window sizes in px and their density: a phone (411 x 914 dp) and a desktop or browser window (1440 x 900 dp). */
 private enum class Size(
@@ -79,14 +79,17 @@ private const val LOAD_TIMEOUT_MS = 20_000L
  * another thread races with them. The waits between frames happen off that thread, so effects get their turn.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-private class Renderer(
+internal class Renderer(
     model: AppModel,
-    size: Size,
+    width: Int,
+    height: Int,
+    density: Float,
+    scrollbars: Boolean,
 ) : AutoCloseable {
     private val scene =
         onUi {
-            ImageComposeScene(size.width, size.height, Density(size.density)) {
-                CompositionLocalProvider(LocalShowScrollbars provides size.scrollbars) { App(model) }
+            ImageComposeScene(width, height, Density(density)) {
+                CompositionLocalProvider(LocalShowScrollbars provides scrollbars) { App(model) }
             }
         }
     private val start = System.nanoTime()
@@ -124,7 +127,7 @@ private fun <T> onUi(block: () -> T): T {
 }
 
 /** A signed-in demo session and the dark theme; everything else starts empty. */
-private fun demoBlobs(): BlobStore {
+internal fun demoBlobs(): BlobStore {
     val session =
         Session("demo", "demo", System.currentTimeMillis() + DAY_MS, "00000000-0000-0000-0000-000000000000", "student@example.com")
     return MemoryBlobs(
@@ -153,22 +156,43 @@ private class MemoryBlobs(
     }
 }
 
-/** Answers what the app asks at start: health, the first pull with all [records], and pushes (all acked). */
-private fun fakeServer(records: List<app.tumplanner.shared.sync.SyncRecord>) =
-    MockEngine { request ->
+/**
+ * A tiny server: health, pulls and pushes. Pushed edits are kept and come back on the next pull, like the real
+ * server's, so changes made while rendering (settings in the review shots) show up and stay.
+ */
+internal fun fakeServer(records: List<app.tumplanner.shared.sync.SyncRecord>): MockEngine {
+    val stored = records.withIndex().associate { (i, r) -> r.key to r.copy(seq = i + 1L) }.toMutableMap()
+    var seq = records.size.toLong()
+    return MockEngine { request ->
         val json = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
         when (request.url.encodedPath) {
             "/health" -> respond("ok")
             "/v1/sync/changes" -> {
                 val since = request.url.parameters["since"]?.toLongOrNull() ?: 0
-                val page = ChangesPage(if (since == 0L) records else emptyList(), records.size.toLong(), hasMore = false)
+                val page =
+                    synchronized(stored) { ChangesPage(stored.values.filter { it.seq > since }.sortedBy { it.seq }, seq, hasMore = false) }
                 respond(ModelJson.encodeToString(ChangesPage.serializer(), page), headers = json)
             }
             "/v1/sync/push" -> {
                 val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
                 val push = ModelJson.decodeFromString(PushRequest.serializer(), body)
+                synchronized(stored) {
+                    push.mutations.forEach { m ->
+                        val old =
+                            stored[m.key] ?: app.tumplanner.shared.sync
+                                .SyncRecord(m.collection, m.recordId)
+                        stored[m.key] =
+                            old.copy(
+                                user =
+                                    app.tumplanner.shared.sync
+                                        .merge(old.user, m.patch),
+                                seq = ++seq,
+                            )
+                    }
+                }
                 respond(ModelJson.encodeToString(PushResponse.serializer(), PushResponse(push.mutations.map { it.id })), headers = json)
             }
             else -> respond("", HttpStatusCode.NotFound)
         }
     }
+}
