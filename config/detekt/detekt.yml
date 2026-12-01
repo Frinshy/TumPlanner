@@ -3,6 +3,9 @@ naming:
     ignoreAnnotated: ['Composable']
 
 style:
+  # On by default since 2.0.0-alpha.7. Test fixtures (iCal, XML) read better as "\n"-joined lines than as raw strings.
+  StringShouldBeRawString:
+    active: false
   # Same limit as ktlint (ktlint_official), so the two tools never disagree.
   MaxLineLength:
     maxLineLength: 140
