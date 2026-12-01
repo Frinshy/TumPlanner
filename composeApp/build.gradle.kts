@@ -116,6 +116,9 @@ kotlin {
             // HLS for browsers without native support (Chrome, Firefox); Safari plays it natively.
             implementation(npm("hls.js", libs.versions.hlsjs.get()))
         }
+        val desktopTest by getting
+        // The screenshot renderer (see the screenshots task) serves demo data through a fake server.
+        desktopTest.dependencies { implementation(libs.ktor.client.mock) }
         val desktopMain by getting
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
@@ -127,6 +130,21 @@ kotlin {
             }
         }
     }
+}
+
+/** Renders the README screenshots from made-up demo data (no account, no network) into docs/screenshots. */
+tasks.register<JavaExec>("screenshots") {
+    group = "documentation"
+    description = "Renders the README screenshots from demo data into docs/screenshots."
+    val test = kotlin.jvm("desktop").compilations.getByName("test")
+    dependsOn(test.compileAllTaskName)
+    classpath = files(test.output.allOutputs, test.runtimeDependencyFiles)
+    mainClass.set("app.tumplanner.screenshots.ScreenshotsKt")
+    args(
+        rootProject.layout.projectDirectory
+            .dir("docs/screenshots")
+            .asFile.absolutePath,
+    )
 }
 
 compose.resources {

@@ -48,6 +48,7 @@ import app.tumplanner.shared.sync.Hlc
 import app.tumplanner.shared.sync.SyncEngine
 import app.tumplanner.shared.sync.SyncResult
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -101,9 +102,13 @@ class AppModel(
     private val onWidgetFeed: () -> Unit = {},
     /** Recordings saved on this device for watching offline. */
     val offline: OfflineVideos = NoOfflineVideos,
+    /** HTTP engine for the server and sign-in; null picks the platform's. The screenshot renderer passes a fake one. */
+    httpEngine: HttpClientEngine? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val http = HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
+    private val http =
+        httpEngine?.let { HttpClient(it) { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } } }
+            ?: HttpClient { install(HttpTimeout) { requestTimeoutMillis = TIMEOUT_MS } }
     private val authUrl = MutableStateFlow(supabaseUrl)
     private val auth = AuthClient(http, { authUrl.value }, publishableKey, blobs, ::now)
     private val _server = MutableStateFlow(defaultServer)

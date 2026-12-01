@@ -5,10 +5,22 @@ and Moodle into one app: your timetable, lecture recordings, deadlines and exams
 tracking and planning on top. It runs on Android, desktop (Linux, Windows, macOS) and the web, works offline and
 syncs through a small self-hosted server.
 
-> TumPlanner is an independent student project. It is not affiliated with or endorsed by the Technical University
+> TumPlanner is an independent project. It is not affiliated with or endorsed by the Technical University
 > of Munich.
 
 ## Features
+
+<p align="center">
+  <img src="docs/screenshots/today.png" alt="Today on a phone: the lecture on now, counters, upcoming exams" width="23%">
+  <img src="docs/screenshots/calendar.png" alt="Calendar agenda with lectures, a tutorial and Artemis deadlines" width="23%">
+  <img src="docs/screenshots/tasks.png" alt="Tasks grouped into important, today and the next seven days" width="23%">
+  <img src="docs/screenshots/lectures.png" alt="Lectures: hours behind per course and recordings to watch" width="23%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/desktop-today.png" alt="Today on desktop: schedule, exams, catch-up and due soon side by side" width="49%">
+  <img src="docs/screenshots/desktop-calendar.png" alt="Calendar week grid on desktop" width="49%">
+</p>
+<p align="center"><sub>Rendered from made-up demo data.</sub></p>
 
 - **Today:** the day's sessions with rooms (NavigaTUM links), deadlines due soon, recordings to continue, exam
   countdowns and a morning summary.
@@ -70,6 +82,10 @@ set -a; . ./.env; set +a; ./gradlew :server:run
 
 Debug builds of Compose stutter on real phones; use `installRelease` to judge performance. `./gradlew ktlintFormat`
 fixes most style issues.
+
+**Screenshots.** `./gradlew :composeApp:screenshots` renders the README screenshots (phone and desktop, dark theme)
+from made-up demo data into `docs/screenshots`, without an account or network. The data is in
+`composeApp/src/desktopTest/kotlin/app/tumplanner/screenshots/DemoData.kt`.
 
 **Configuration.** The server reads its settings from the environment (see [.env.example](.env.example)). The apps
 bake in `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `APP_API_URL` at build time, from the environment or `.env`.
