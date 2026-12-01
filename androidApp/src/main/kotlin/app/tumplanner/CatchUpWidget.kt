@@ -23,6 +23,8 @@ import androidx.glance.text.TextStyle
 import app.tumplanner.data.Links
 import app.tumplanner.data.WidgetFeed
 import app.tumplanner.ui.Fmt
+import app.tumplanner.ui.backlog
+import app.tumplanner.ui.components.Empty
 
 /**
  * The lecture recordings still to watch: how many and how long, then the oldest ones. Tapping it opens Lectures.

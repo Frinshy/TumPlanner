@@ -26,11 +26,9 @@ for amd64 and arm64. The server runs with a read-only root file system.
    - `SUPABASE_URL`: the public address the reverse proxy serves, for example `https://uni.example.com`.
    - `POSTGRES_PASSWORD`, `AUTH_JWT_SECRET`, `AUTH_JWT_KEYS`: run `sh deploy/supabase-keys.sh` (from a checkout,
      anywhere with node or Docker) and paste what it prints. Keep a copy elsewhere with `SECRETS_ENCRYPTION_KEY`.
-   - `ALLOWED_EMAILS`: your address, so no other account can use the server.
+   - `ALLOWED_EMAILS`: the addresses that may use the server (comma separated). Empty lets any account in.
    - `LISTEN`: keep `127.0.0.1:20080` if the proxy runs on the same machine.
-4. The repository is private, so its images are too. Log in once with a GitHub token that has `read:packages`:
-   `echo <token> | docker login ghcr.io -u <github user> --password-stdin`
-5. Start it and check it:
+4. Start it and check it:
 
 ```sh
 docker compose up -d
@@ -39,8 +37,8 @@ curl http://127.0.0.1:20080/auth/v1/health              # Auth's version
 curl http://127.0.0.1:20080/auth/v1/.well-known/jwks.json  # the public signing key
 ```
 
-6. Point the reverse proxy at it (below).
-7. Create your account in the app (Sign up). Then set `AUTH_DISABLE_SIGNUP=true` in `.env` and run
+5. Point the reverse proxy at it (below).
+6. Create your account in the app (Sign up). Then set `AUTH_DISABLE_SIGNUP=true` in `.env` and run
    `docker compose up -d` again, so nobody else can create one. `ALLOWED_EMAILS` guards the API either way.
 
 ## Reverse proxy (nginx)
@@ -94,11 +92,6 @@ docker compose pull && docker compose up -d
 ```
 
 Set `TUMPLANNER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
-
-Coming from a stack that was still called UniPlaner: the data in `db-data` carries over, but the containers were
-created under the old project name. Stop them once before the first `up`: `docker compose -p uniplaner-prod down`.
-Rename `UNIPLANER_VERSION` in `.env` to `TUMPLANNER_VERSION` if you pinned a build. The images are now
-`ghcr.io/frinshy/tumplanner-*`.
 
 ## Apps
 

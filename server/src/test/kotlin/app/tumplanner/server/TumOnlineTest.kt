@@ -12,8 +12,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -148,27 +146,6 @@ class TumOnlineTest {
             assertTrue(c.validate("hello") != null)
             assertTrue(c.validate("https://evil.example/tumonline") != null)
         }
-
-    /** Runs on the real export from the Phase 0 spike when it exists locally (gitignored, personal data). */
-    @Test
-    fun realCalendarFixtureIfPresent() {
-        val f =
-            generateSequence(Path.of("").toAbsolutePath()) { it.parent }
-                .map { it.resolve("fixtures-raw/tumonline/kalender.xml") }
-                .firstOrNull { Files.isRegularFile(it) } ?: return
-        val raw = TumOnlineConnector.parseXml(Files.readString(f))
-        val out = connector { "" }.map(raw).collections.getValue(Collections.EVENT)
-        val events = out.values.map { ModelJson.decodeFromJsonElement(EventSource.serializer(), it) }
-        println(
-            "real fixture: ${events.size} events from ${raw.getElementsByTagName("event").length} rows; " +
-                events.groupingBy { it.kind }.eachCount(),
-        )
-        events.groupBy { it.courseName }.forEach { (name, list) ->
-            println("  $name ${list.mapNotNull { it.courseCode }.distinct()} ${list.size}")
-        }
-        assertTrue(events.isNotEmpty())
-        assertTrue(events.none { it.kind == EventKind.OTHER }, "every real event should get a kind")
-    }
 
     private companion object {
         const val DATE_LEN = 11

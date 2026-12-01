@@ -6,14 +6,13 @@ plugins {
 
 /**
  * One version for the apps and the server: `app.version` from gradle.properties, plus `-dev.<APP_BUILD>` on CI.
- * The commit comes from CI only (Jenkins GIT_COMMIT, GitHub GITHUB_SHA), so local commits do not rebuild everything.
+ * The commit comes from CI only (GITHUB_SHA), so local commits do not rebuild everything.
  */
 val appBuild = providers.environmentVariable("APP_BUILD").orNull?.takeIf { it.isNotBlank() }
 val appVersion = providers.gradleProperty("app.version").get().let { base -> appBuild?.let { "$base-dev.$it" } ?: base }
 val appCommit =
     providers
-        .environmentVariable("GIT_COMMIT")
-        .orElse(providers.environmentVariable("GITHUB_SHA"))
+        .environmentVariable("GITHUB_SHA")
         .getOrElse("")
         .take(7)
 val generateBuildInfo by tasks.registering {

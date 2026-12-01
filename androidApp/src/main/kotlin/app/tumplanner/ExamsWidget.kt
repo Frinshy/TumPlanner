@@ -27,8 +27,9 @@ import androidx.glance.text.TextStyle
 import app.tumplanner.data.Links
 import app.tumplanner.data.WidgetFeed
 import app.tumplanner.ui.Fmt
-import app.tumplanner.ui.countdown
-import app.tumplanner.ui.daysUntil
+import app.tumplanner.ui.components.Empty
+import app.tumplanner.ui.today.countdown
+import app.tumplanner.ui.today.daysUntil
 
 /**
  * Countdown to the next exams of the coming two months: the next one large, with its day, time and room, and the

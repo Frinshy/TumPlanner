@@ -1,6 +1,6 @@
 package app.tumplanner
 
-import app.tumplanner.ui.repeatDays
+import app.tumplanner.ui.components.repeatDays
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals

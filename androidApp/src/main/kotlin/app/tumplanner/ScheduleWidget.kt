@@ -23,7 +23,8 @@ import app.tumplanner.data.Links
 import app.tumplanner.data.WidgetFeed
 import app.tumplanner.shared.model.EventKind
 import app.tumplanner.ui.Fmt
-import app.tumplanner.ui.daysUntil
+import app.tumplanner.ui.components.Empty
+import app.tumplanner.ui.today.daysUntil
 
 /**
  * The sessions of the coming week, grouped by day: the one running now stands out, exams are marked. Tapping a

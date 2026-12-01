@@ -2,7 +2,7 @@ package app.tumplanner
 
 import app.tumplanner.shared.model.CourseView
 import app.tumplanner.ui.Fmt
-import app.tumplanner.ui.parseQuickTask
+import app.tumplanner.ui.tasks.parseQuickTask
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus

@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class CourseMatcherTest {
-    // The three courses from the real TUMonline calendar of the Phase 0 spike.
+    // Three courses from a real TUMonline calendar.
     private val courses =
         listOf(
             CourseMatcher.Course("course:IN0015", "Diskrete Strukturen", "IN0015"),

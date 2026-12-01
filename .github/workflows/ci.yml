@@ -74,7 +74,7 @@ jobs:
           name: reports
           path: "**/build/reports/"
 
-  # Unsigned installers. Signing and notarization come in Phase 2 (PLAN.md).
+  # Unsigned installers (no code signing or notarization yet).
   installers:
     needs: build
     strategy:

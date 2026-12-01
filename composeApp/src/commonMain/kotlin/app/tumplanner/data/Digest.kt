@@ -6,6 +6,7 @@ import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.LectureView
 import app.tumplanner.shared.model.Reminder
 import app.tumplanner.shared.model.TaskView
+import app.tumplanner.ui.lectures.clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime

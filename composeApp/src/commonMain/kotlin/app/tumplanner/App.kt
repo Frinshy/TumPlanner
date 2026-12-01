@@ -27,12 +27,12 @@ import app.tumplanner.data.Notifier
 import app.tumplanner.data.OfflineVideos
 import app.tumplanner.data.ThemeMode
 import app.tumplanner.shared.client.BlobStore
-import app.tumplanner.ui.LocalWindowClass
-import app.tumplanner.ui.MainScreen
-import app.tumplanner.ui.PlayerScreen
-import app.tumplanner.ui.Shortcuts
-import app.tumplanner.ui.SignInScreen
-import app.tumplanner.ui.WindowClass
+import app.tumplanner.ui.components.LocalWindowClass
+import app.tumplanner.ui.components.WindowClass
+import app.tumplanner.ui.lectures.PlayerScreen
+import app.tumplanner.ui.shell.MainScreen
+import app.tumplanner.ui.shell.Shortcuts
+import app.tumplanner.ui.signin.SignInScreen
 import app.tumplanner.ui.theme.AppTheme
 
 /**

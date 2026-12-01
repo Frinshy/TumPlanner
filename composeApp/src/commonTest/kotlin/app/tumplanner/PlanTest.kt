@@ -12,9 +12,9 @@ import app.tumplanner.shared.model.TaskView
 import app.tumplanner.ui.Fmt
 import app.tumplanner.ui.backlogByCourse
 import app.tumplanner.ui.backlogText
-import app.tumplanner.ui.revisionWeeks
-import app.tumplanner.ui.watchMinutes
-import app.tumplanner.ui.weekPlanInput
+import app.tumplanner.ui.today.revisionWeeks
+import app.tumplanner.ui.today.watchMinutes
+import app.tumplanner.ui.today.weekPlanInput
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus

@@ -12,8 +12,8 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.tumplanner.shared.client.FileBlobStore
-import app.tumplanner.ui.LocalAppWindow
-import app.tumplanner.ui.Shortcuts
+import app.tumplanner.ui.lectures.LocalAppWindow
+import app.tumplanner.ui.shell.Shortcuts
 import org.jetbrains.skia.Image
 import java.awt.Dimension
 import java.awt.event.WindowAdapter

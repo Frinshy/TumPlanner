@@ -18,10 +18,11 @@ build/
 out/
 dist/
 
-# IDE
+# IDE and tools
 .idea/
 *.iml
 .vscode/
+.claude/settings.local.json
 
 # OS
 .DS_Store
@@ -32,11 +33,6 @@ Thumbs.db
 *.sqlite
 pgdata/
 backups/
-sample-vault/
-fixtures-raw/
-
-# Tooling output
-graphify-out/
 
 # Deploy build output
 deploy/web/site/

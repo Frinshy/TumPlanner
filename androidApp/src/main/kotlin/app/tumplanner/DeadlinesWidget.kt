@@ -24,6 +24,7 @@ import androidx.glance.text.Text
 import app.tumplanner.data.Links
 import app.tumplanner.data.WidgetFeed
 import app.tumplanner.ui.Fmt
+import app.tumplanner.ui.components.Empty
 
 /**
  * The open deadlines, nearest first, overdue ones in the error colour and important ones marked. The box ticks a
