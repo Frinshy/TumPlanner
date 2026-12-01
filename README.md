@@ -48,7 +48,13 @@ Download the Android APK or a desktop installer (`.deb`, `.msi`, `.dmg`, unsigne
 Besides the versioned releases, every push to `main` publishes a dev build as a prerelease; the newest 10 are kept.
 
 The apps need a TumPlanner server to sign in to and sync with. There is no public one: run your own (see
-[Self-hosting](#self-hosting)) and enter its address on the sign-in screen. The web app comes with the server.
+[Self-hosting](#self-hosting)) and enter its address on the sign-in screen.
+
+You don't have to install anything else: the server stack also serves the web app. Open your server's address in
+a browser and, if you like, install it as a PWA ("Install app" in Chrome or Edge, "Add to Home Screen" on iOS and
+Android). It then runs in its own window, works offline and syncs like the other apps. The one gap: the web app
+can't connect TUM Live by itself, so you need the Android or desktop app once for that (see
+[docs/integrations.md](docs/integrations.md)).
 
 On Arch Linux and derivatives, `packaging/arch/install.sh` installs the desktop app as the pacman package
 `tumplanner` (`--ci` uses the newest prerelease instead of building).
