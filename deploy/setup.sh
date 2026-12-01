@@ -72,6 +72,17 @@ case $PUBLIC_URL in
   https://*|http://*) ;;
   *) die "the public address must start with https:// (or http:// for testing on a LAN)" ;;
 esac
+case $PUBLIC_URL in
+  http://localhost*|http://127.*) ;;
+  http://*)
+    cat >&2 <<'EOF'
+
+Warning: with an http:// address, passwords, sign-in tokens and your data travel unencrypted, and the apps show
+a "Connection not encrypted" warning. Fine for trying it out on your own network; for anything else use https://
+(answer "auto" below, or put a proxy or tunnel with HTTPS in front, README.md).
+EOF
+    ;;
+esac
 
 cat >&2 <<'EOF'
 
@@ -95,7 +106,20 @@ LISTEN_HTTPS=443" ;;
 esac
 
 echo >&2
-ask ALLOWED_EMAILS "Email addresses that may use the server, comma separated (empty: anyone who signs up):" ""
+ask ALLOWED_EMAILS "Email addresses that may use the server, comma separated (at least your own):" ""
+ALLOWED_EMAILS=$(printf '%s' "$ALLOWED_EMAILS" | tr -d ' ')
+if [ -z "$ALLOWED_EMAILS" ]; then
+  if [ -t 0 ]; then
+    printf '%s ' "No addresses: anyone who finds the server can create an account and use it. Really leave it open? [y/N]" >&2
+    read -r open || true
+    case $open in
+      y|Y|yes) ;;
+      *) die "run setup.sh again and enter your email address (more can be added to ALLOWED_EMAILS in .env later)" ;;
+    esac
+  else
+    echo "Warning: ALLOWED_EMAILS is empty, so anyone who can create an account may use this server." >&2
+  fi
+fi
 
 echo "Generating secrets" >&2
 values=$(mktemp)
@@ -132,5 +156,6 @@ fi
 cat >&2 <<EOF
 
 Then open $PUBLIC_URL, create your account (Sign up) and set AUTH_DISABLE_SIGNUP=true in .env,
-followed by docker compose up -d, so nobody else can create one.
+followed by docker compose up -d, so nobody else can create one. Until then anyone can sign up, and whoever
+signs up first with an address in ALLOWED_EMAILS gets it, so do this right away (README.md, Security).
 EOF

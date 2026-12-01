@@ -5,7 +5,7 @@ const CACHE = "tumplanner-app-v1";
 const NEVER = ["/v1/", "/auth/", "/feed/", "/health", "/version", "/auth-config"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "composeApp.js", "config.js", "icon.png"])).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "composeApp.js", "config.js", "register-sw.js", "icon.png"])).catch(() => {}));
   self.skipWaiting();
 });
 

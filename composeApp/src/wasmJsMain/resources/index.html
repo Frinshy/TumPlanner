@@ -28,12 +28,7 @@
     </style>
     <script src="config.js"></script>
     <script src="composeApp.js"></script>
-    <script>
-        // Service workers need https (or localhost); elsewhere the app just runs online.
-        if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-            navigator.serviceWorker.register("sw.js").catch(() => {});
-        }
-    </script>
+    <script src="register-sw.js"></script>
 </head>
 <body></body>
 </html>

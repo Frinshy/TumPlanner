@@ -5,6 +5,12 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
+		# No framing: the sign-in form must not sit invisibly inside another site (clickjacking).
+		X-Frame-Options DENY
+		# Only this site's own scripts run (no inline or injected ones), so injected text cannot read the session
+		# from localStorage. wasm-unsafe-eval: the app is WebAssembly. https: in media and connect: TUM Live streams.
+		# The sign-in and API addresses are listed too, for when the app is opened under another address than them.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: {$SUPABASE_URL} {$APP_API_URL}; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		-Server
 	}
 
