@@ -1,6 +1,6 @@
-# Plain HTTP on port 80 inside the container, for any host name. TLS is the job of the reverse proxy in front
-# (deploy/README.md); docker-compose.yml publishes this one port as LISTEN.
-:80 {
+# SITE_ADDRESS (docker-compose.yml) unset: plain HTTP on port 80 for any host name, TLS is the job of the proxy in front
+# (deploy/README.md). Set to a domain: Caddy gets a certificate for it and serves HTTPS on 443, HTTP redirects.
+{$SITE_ADDRESS::80} {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff

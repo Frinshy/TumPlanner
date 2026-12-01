@@ -9,7 +9,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 deploy="$root/deploy"
 
-test -f "$deploy/.env" || { echo "deploy/.env missing (copy deploy/.env.example, see deploy/README.md)" >&2; exit 1; }
+test -f "$deploy/.env" || { echo "deploy/.env missing (run sh deploy/setup.sh in deploy/, see deploy/README.md)" >&2; exit 1; }
 
 cd "$root"
 ./gradlew :server:installDist :composeApp:wasmJsBrowserDistribution --console=plain
@@ -22,7 +22,7 @@ cp -r composeApp/build/dist/wasmJs/productionExecutable "$deploy/web/site"
 chmod -R a+rX "$deploy/server/dist" "$deploy/web/site"
 
 cd "$deploy"
-LISTEN=$(grep -E '^LISTEN=' .env | tail -1 | cut -d= -f2- || true)
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --remove-orphans
 docker image prune -f >/dev/null
-echo "Deployed. Check: curl http://${LISTEN:-127.0.0.1:20080}/health"
+url=$(grep -E '^(PUBLIC_URL|SUPABASE_URL)=' .env | head -1 | cut -d= -f2- || true)
+echo "Deployed. Check: curl ${url:-<PUBLIC_URL>}/health"

@@ -61,8 +61,16 @@ On Arch Linux and derivatives, `packaging/arch/install.sh` installs the desktop 
 
 ## Self-hosting
 
-The server, the web app and a self-hosted Supabase (Postgres and Auth) run as one Docker Compose stack behind your
-own TLS reverse proxy. See [deploy/README.md](deploy/README.md).
+The server, the web app and a self-hosted Supabase (Postgres and Auth) run as one Docker Compose stack, on amd64 and
+arm64. In an empty folder on a machine with Docker:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/Frinshy/TumPlanner/main/deploy/setup.sh && sh setup.sh
+docker compose up -d
+```
+
+`setup.sh` asks for your address and generates the secrets. The stack can get its own HTTPS certificate, or sit
+behind nginx, Caddy, Traefik, a Cloudflare Tunnel or Tailscale. See [deploy/README.md](deploy/README.md).
 
 ## Development
 

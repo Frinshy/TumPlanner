@@ -38,3 +38,4 @@ backups/
 deploy/web/site/
 deploy/db-data/
 deploy/db-config/
+deploy/backups/
