@@ -33,7 +33,10 @@ connected.
 ## Install
 
 Every push to `main` builds an Android APK and unsigned desktop installers (`.deb`, `.msi`, `.dmg`), published as
-[prereleases](../../releases). The apps need a TumPlanner server; see [Self-hosting](#self-hosting).
+[prereleases](../../releases).
+
+The apps need a TumPlanner server to sign in to and sync with. There is no public one: run your own (see
+[Self-hosting](#self-hosting)) and enter its address on the sign-in screen. The web app comes with the server.
 
 On Arch Linux and derivatives, `packaging/arch/install.sh` installs the desktop app as the pacman package
 `tumplanner` (`--ci` uses the newest prerelease instead of building).
@@ -48,8 +51,11 @@ own TLS reverse proxy. See [deploy/README.md](deploy/README.md).
 Requirements: JDK 25, the Android SDK with platform `android-37.1`, and Docker (for the dev database and the
 Testcontainers tests).
 
+Sign-in uses Supabase Auth. For development, point `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` at a free
+[Supabase](https://supabase.com) project, or at the address of a stack from [deploy/](deploy/README.md).
+
 ```sh
-cp .env.example .env                # fill in DATABASE_PASSWORD, SECRETS_ENCRYPTION_KEY, SUPABASE_URL
+cp .env.example .env                # fill in DATABASE_PASSWORD, SECRETS_ENCRYPTION_KEY and the Supabase values
 git config core.hooksPath .githooks # optional: gitleaks pre-commit hook
 docker compose up -d postgres
 ./gradlew build                     # ktlint, detekt, all tests, Android debug build

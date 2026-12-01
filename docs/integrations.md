@@ -28,7 +28,8 @@ TumPlanner uses tokens and secret links where they exist, and otherwise only ses
 - **Connector status:** `OK` → `DEGRADED` (errors, with backoff) → `NEEDS_REAUTH`. Data stays visible meanwhile.
 - **Data safety:** items that disappear at the source are archived, not deleted. A sync that suddenly returns almost
   nothing counts as an error.
-- **Polling is gentle:** iCal feeds every few hours, TUM Live more often, plus a manual "sync now".
+- **Polling is gentle:** TUMonline and the calendar feeds every 2–3 hours, TUM Live every 30 minutes, plus a manual
+  "sync now".
 
 ## TUMonline (campus.tum.de)
 

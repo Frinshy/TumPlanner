@@ -15,10 +15,11 @@ concurrency:
 env:
   # Build number for app versions: Android versionCode and the last part of the desktop version. Must only grow.
   APP_BUILD: ${{ github.run_number }}
-  # Client settings baked into the apps (public values only, see .env.example). Set as repository variables.
-  SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-  SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-  APP_API_URL: ${{ vars.APP_API_URL }}
+  # Default server baked into the Android and desktop apps (public values only, see .env.example). Users enter
+  # their own server on the sign-in screen; set these repository variables to build for a real server by default.
+  SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://tumplanner.example.com' }}
+  SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'self-hosted' }}
+  APP_API_URL: ${{ vars.APP_API_URL || 'https://tumplanner.example.com' }}
 
 jobs:
   secret-scan:
@@ -156,6 +157,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # Full history and tags, to list the commits since the previous dev build.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -163,16 +168,27 @@ jobs:
       - name: Publish
         run: |
           short_sha="${GITHUB_SHA::7}"
+          # Commits since the previous dev build (several pushes can land in one build), newest first.
+          prev="$(git tag --list 'dev-*' | sort -t- -k2 -n -r | head -n1)"
+          if [ -n "$prev" ]; then range="$prev..$GITHUB_SHA"; else range="-1 $GITHUB_SHA"; fi
+          changes="$(git log --no-merges --format='- %s (%h)' $range | head -n 100)"
+          {
+            echo "Automatic build of \`main\` at ${short_sha}."
+            echo
+            echo "- Android: \`TumPlanner-${APP_BUILD}.apk\` (versionCode ${APP_BUILD})"
+            echo "- Linux: \`.deb\`, Windows: \`.msi\`, macOS: \`.dmg\` (version 1.0.${APP_BUILD}, unsigned)"
+            echo
+            echo "## Changes${prev:+ since ${prev}}"
+            echo
+            echo "${changes:-- No new commits.}"
+          } > notes.md
           # Artifacts keep subfolders (dist/deb, dist/msi, dist/dmg), so pass every file, not the top level.
           mapfile -t files < <(find dist -type f)
           gh release create "dev-${APP_BUILD}" "${files[@]}" \
             --target "$GITHUB_SHA" \
             --prerelease \
             --title "Dev build ${APP_BUILD} (${short_sha})" \
-            --notes "Automatic build of \`main\` at ${short_sha}.
-
-          - Android: \`TumPlanner-${APP_BUILD}.apk\` (versionCode ${APP_BUILD})
-          - Linux: \`.deb\`, Windows: \`.msi\`, macOS: \`.dmg\` (version 1.0.${APP_BUILD}, unsigned)"
+            --notes-file notes.md
       - name: Delete old dev builds
         run: |
           gh release list --limit 100 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' \

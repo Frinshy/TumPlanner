@@ -6,7 +6,7 @@ Auth), so all app data lives on this host.
 
 | Service | What | Reachable at |
 |---|---|---|
-| `caddy` | Web app, routes `/v1`, `/feed` and `/health` to the server | `LISTEN` |
+| `caddy` | Serves the web app and passes API requests (`/v1`, `/feed`, `/health`, …) to the server | `LISTEN` |
 | `server` | Ktor API and connectors | through `caddy` only |
 | `auth` | Supabase Auth (sign-in, tokens) | through `caddy` at `/auth/v1` |
 | `db` | Supabase Postgres, for the server and Auth | inside the stack only |
@@ -24,8 +24,9 @@ for amd64 and arm64. The server runs with a read-only root file system.
    - `SECRETS_ENCRYPTION_KEY`: a new one (`openssl rand -base64 32`), or the old one if you move a server along
      with its database. Keep a copy elsewhere. Without it, stored connector links cannot be decrypted.
    - `SUPABASE_URL`: the public address the reverse proxy serves, for example `https://uni.example.com`.
-   - `POSTGRES_PASSWORD`, `AUTH_JWT_SECRET`, `AUTH_JWT_KEYS`: run `sh deploy/supabase-keys.sh` (from a checkout,
-     anywhere with node or Docker) and paste what it prints. Keep a copy elsewhere with `SECRETS_ENCRYPTION_KEY`.
+   - `POSTGRES_PASSWORD`, `AUTH_JWT_SECRET`, `AUTH_JWT_KEYS`: run [`supabase-keys.sh`](supabase-keys.sh) on any
+     machine with node or Docker (`sh supabase-keys.sh`; it only prints) and paste its output. Keep a copy elsewhere
+     with `SECRETS_ENCRYPTION_KEY`.
    - `ALLOWED_EMAILS`: the addresses that may use the server (comma separated). Empty lets any account in.
    - `LISTEN`: keep `127.0.0.1:20080` if the proxy runs on the same machine.
 4. Start it and check it:
@@ -82,8 +83,6 @@ settings in `db-config/conf.d/zz-local.conf`: the image's own files there are re
 - `AUTH_JWT_KEYS` holds the signing key. Replacing it signs everyone out.
 - No Studio, so manage accounts with SQL: `docker compose exec db psql -U postgres`, then for example
   `select id, email, created_at from auth.users;`.
-- Moving from Supabase's cloud: nothing is copied over. New accounts get new user IDs, so old app data (schema
-  `app`) does not match them. Start fresh, or dump and restore both the `auth` and `app` schemas.
 
 ## Update
 
@@ -97,10 +96,10 @@ Set `TUMPLANNER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
 
 - Web: served by this stack. It reads `SUPABASE_URL` and `APP_API_URL` from `.env` at runtime (`/config.js`).
   Leave `APP_API_URL` empty: the web app then talks to the address it was opened at.
-- Android and desktop: enter the server on the sign-in screen, for example `https://uni.example.com` with an empty
-  port. The default built into CI releases is the repository variable `APP_API_URL`. Their sign-in address is
-  built in: set the repository variable `SUPABASE_URL` to the same value as in `.env` (the publishable key can be
-  any non-empty value, nothing checks it).
+- Android and desktop: enter your server on the sign-in screen, for example `https://uni.example.com` with an empty
+  port. The app asks the server where to sign in (`/auth-config`), so nothing else needs configuring. The released
+  apps have the placeholder `https://tumplanner.example.com` as their default. To build apps that point at your
+  server by default, set `APP_API_URL` and `SUPABASE_URL` when building, or as repository variables for CI.
 
 ## Build the images yourself
 
