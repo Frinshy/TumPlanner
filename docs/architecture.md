@@ -69,7 +69,9 @@ The apps work offline and sync through the server.
 ## API
 
 All `/v1` routes need `Authorization: Bearer <Supabase access token>`; on a 401 the apps refresh once, then sign out.
-Errors are `application/problem+json`.
+Errors are `application/problem+json`. Each account has rate limits (`429` above them): 600 requests a minute
+overall, 30 connector calls (connect, disconnect, sync now, Artemis links) per 10 minutes, 5 TUMonline token requests
+an hour; see [deploy/README.md](../deploy/README.md#security).
 
 | Route | |
 |---|---|

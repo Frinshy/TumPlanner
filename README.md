@@ -70,7 +70,9 @@ docker compose up -d
 ```
 
 `setup.sh` asks for your address and generates the secrets. The stack can get its own HTTPS certificate, or sit
-behind nginx, Caddy, Traefik, a Cloudflare Tunnel or Tailscale. See [deploy/README.md](deploy/README.md).
+behind nginx, Caddy, Traefik, a Cloudflare Tunnel or Tailscale. See [deploy/README.md](deploy/README.md), including
+[Security](deploy/README.md#security) (who may use your server, and why it should be HTTPS: on plain `http://` the
+apps warn that the connection is not encrypted) and [Troubleshooting](deploy/README.md#troubleshooting).
 
 ## Development
 
