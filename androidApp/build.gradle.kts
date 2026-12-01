@@ -19,7 +19,7 @@ android {
     defaultConfig {
         applicationId = "app.tumplanner"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = appBuild ?: 1
         // Same as BuildInfo.VERSION.
         versionName = appVersion

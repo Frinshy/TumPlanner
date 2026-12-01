@@ -48,7 +48,8 @@ fun createModel(
     isOnline: () -> Boolean? = { null },
     onWidgetFeed: () -> Unit = {},
     offline: OfflineVideos = NoOfflineVideos,
-): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline, onWidgetFeed, offline)
+    reach: suspend (url: String) -> Boolean = { true },
+): AppModel = AppModel(blobs, supabaseUrl, supabasePublishableKey, server, notifier, isOnline, onWidgetFeed, offline, reach)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

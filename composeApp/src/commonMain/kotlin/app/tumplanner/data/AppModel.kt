@@ -102,6 +102,11 @@ class AppModel(
     private val onWidgetFeed: () -> Unit = {},
     /** Recordings saved on this device for watching offline. */
     val offline: OfflineVideos = NoOfflineVideos,
+    /**
+     * Asks for what the platform needs before the app may reach this server URL; false if the user said no. Android 17
+     * asks before an app talks to a device on the local network, such as a server at home.
+     */
+    private val reach: suspend (url: String) -> Boolean = { true },
     /** HTTP engine for the server and sign-in; null picks the platform's. The screenshot renderer passes a fake one. */
     httpEngine: HttpClientEngine? = null,
 ) {
@@ -319,6 +324,7 @@ class AppModel(
         check(session.value == null) { "Sign out before switching servers" }
         val target = url.trim().trimEnd('/').ifEmpty { defaultServer }
         require(target.startsWith("http://") || target.startsWith("https://")) { "Start the address with http:// or https://" }
+        require(reach(target)) { "Allow access to devices on your local network to use the server at $target" }
         val ok =
             runCatching {
                 val res = http.get(target + Paths.HEALTH)
