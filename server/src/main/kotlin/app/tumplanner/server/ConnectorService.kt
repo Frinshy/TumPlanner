@@ -6,6 +6,7 @@ import app.tumplanner.server.connectors.NeedsReauth
 import app.tumplanner.server.connectors.Pending
 import app.tumplanner.server.connectors.TumLiveConnector
 import app.tumplanner.server.connectors.TumOnlineConnector
+import app.tumplanner.server.connectors.redactUrls
 import app.tumplanner.shared.api.ConnectorInfo
 import app.tumplanner.shared.api.Watch
 import app.tumplanner.shared.model.Collections
@@ -245,10 +246,11 @@ class ConnectorService(
         if (error is NeedsReauth && secretOf(user, Source.TUMLIVE) != null) {
             record(user, connector, error)
         } else if (error !is NeedsReauth) {
-            log.warn("TUM Live watch failed for {}: {}", user, error.message)
+            log.warn("TUM Live watch failed for {}: {}", user, error.message?.let(::redactUrls))
         }
+        val detail = error.message?.let(::redactUrls)
         throw SourceUnavailable(
-            if (error is NeedsReauth) error.message ?: "TUM Live session ended" else "TUM Live did not answer: ${error.message}",
+            if (error is NeedsReauth) detail ?: "TUM Live session ended" else "TUM Live did not answer: $detail",
             reauth = error is NeedsReauth,
             cause = error,
         )
@@ -321,7 +323,7 @@ class ConnectorService(
                 else -> backoff(failures)
             }
         val nextRun = now() + wait.inWholeMilliseconds
-        val message = error?.let { (it.message ?: it::class.simpleName ?: "error").take(MAX_ERROR) }
+        val message = error?.let { redactUrls(it.message ?: it::class.simpleName ?: "error").take(MAX_ERROR) }
         if (error != null) log.warn("connector {} failed for {}: {}", source, user, message)
         db.tx { c ->
             c

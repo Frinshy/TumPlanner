@@ -82,5 +82,12 @@ suspend fun HttpClient.fetchText(url: String): String {
     return body
 }
 
+/**
+ * [text] with the query and fragment of every URL in it cut off. Ktor puts the full request URL in some exception
+ * messages (timeouts), and the Moodle, Artemis and TUMonline URLs carry the user's token in the query.
+ */
+fun redactUrls(text: String): String = URL_QUERY.replace(text) { it.groupValues[1] + "?…" }
+
+private val URL_QUERY = Regex("""(https?://[^\s?#\]]+)[?#][^\s\],]*""")
 private val OK_RANGE = 200..299
 private const val MAX_BODY = 10_000_000
