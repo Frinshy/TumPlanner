@@ -9,8 +9,15 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+
+/**
+ * Whether scrollbars show. Always in the app; the screenshot renderer turns them off for its phone-sized pictures,
+ * since a phone has none.
+ */
+val LocalShowScrollbars = staticCompositionLocalOf { true }
 
 /** A draggable pill scrollbar in the theme's colours. */
 @Composable
@@ -26,18 +33,24 @@ private fun style() =
 actual fun ListScrollbar(
     state: LazyListState,
     modifier: Modifier,
-) = VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+) {
+    if (LocalShowScrollbars.current) VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+}
 
 @Composable
 actual fun ColumnScrollbar(
     state: ScrollState,
     modifier: Modifier,
-) = VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+) {
+    if (LocalShowScrollbars.current) VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+}
 
 @Composable
 actual fun GridScrollbar(
     state: LazyGridState,
     modifier: Modifier,
-) = VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+) {
+    if (LocalShowScrollbars.current) VerticalScrollbar(rememberScrollbarAdapter(state), modifier, style = style())
+}
 
 actual val hoverTooltips: Boolean = true

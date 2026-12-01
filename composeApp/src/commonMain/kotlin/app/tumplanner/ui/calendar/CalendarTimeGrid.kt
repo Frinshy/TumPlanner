@@ -84,7 +84,7 @@ internal fun TimeGridView(
 ) {
     val details = LocalDetails.current
     val perDay = days.map { itemsOn(it, events, tasks) }
-    val timed = perDay.flatMap { it.first }.filter { !it.source.allDay }
+    val timed = perDay.flatMap { it.first }.filter { it.onTimeGrid() }
     val (first, last) = hourRange(timed)
     val now = Fmt.now()
     val scroll = rememberScrollState()
@@ -96,7 +96,7 @@ internal fun TimeGridView(
     }
     val open = (details.current as? Detail.Event)?.id
     Column(Modifier.fillMaxSize().padding(start = padding.calculateStartPadding(LocalLayoutDirection.current), end = 8.dp)) {
-        // Day names plus all-day events and deadlines, which have no place on the hour grid.
+        // Day names plus all-day and multi-day events and deadlines, which have no place on the hour grid.
         Row(Modifier.fillMaxWidth().padding(start = HOUR_LABEL, bottom = 6.dp)) {
             days.forEachIndexed { i, d ->
                 val (dayEvents, dayTasks) = perDay[i]
@@ -106,7 +106,7 @@ internal fun TimeGridView(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (days.size > 1) DayHeader(d, d == today)
-                    dayEvents.filter { it.source.allDay }.forEach {
+                    dayEvents.filterNot { it.onTimeGrid() }.forEach {
                         Chip(it.source.title, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer) {
                             onOpen(it.id)
                         }
@@ -138,7 +138,7 @@ internal fun TimeGridView(
                 days.forEachIndexed { i, d ->
                     DayColumn(
                         d,
-                        perDay[i].first.filter { !it.source.allDay },
+                        perDay[i].first.filter { it.onTimeGrid() },
                         first,
                         last,
                         now,
@@ -344,6 +344,13 @@ private fun Chip(
     )
 }
 
+/**
+ * Whether [this] goes on the hour grid. All-day events and ones lasting a day or more (a week-long practice exam) go
+ * to the row above it instead: on the grid they would fill every day column from top to bottom in a lane of their own.
+ * Shorter events across midnight stay on the grid.
+ */
+internal fun EventView.onTimeGrid(): Boolean = !source.allDay && source.end - source.start < DAY_MS
+
 /** 8 to 20 by default, widened to fit every session shown. */
 private fun hourRange(events: List<EventView>): Pair<Int, Int> {
     var first = DEFAULT_FIRST
@@ -378,6 +385,8 @@ private val BADGE_MIN_HEIGHT = 40.dp
 private const val BADGE_ALPHA = 0.16f
 
 private const val HOUR_MS = 3_600_000L
+
+private const val DAY_MS = 24 * HOUR_MS
 
 private const val HOURS = 24
 

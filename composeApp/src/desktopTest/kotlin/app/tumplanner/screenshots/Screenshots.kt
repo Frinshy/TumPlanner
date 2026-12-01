@@ -1,5 +1,6 @@
 package app.tumplanner.screenshots
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
@@ -12,6 +13,7 @@ import app.tumplanner.shared.model.ModelJson
 import app.tumplanner.shared.sync.ChangesPage
 import app.tumplanner.shared.sync.PushRequest
 import app.tumplanner.shared.sync.PushResponse
+import app.tumplanner.ui.components.LocalShowScrollbars
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
@@ -62,9 +64,10 @@ private enum class Size(
     val height: Int,
     val density: Float,
     val prefix: String,
+    val scrollbars: Boolean,
 ) {
-    PHONE(720, 1600, 1.75f, ""),
-    DESKTOP(1800, 1125, 1.25f, "desktop-"),
+    PHONE(720, 1600, 1.75f, "", scrollbars = false),
+    DESKTOP(1800, 1125, 1.25f, "desktop-", scrollbars = true),
 }
 
 private const val FRAME_MS = 16L
@@ -80,7 +83,12 @@ private class Renderer(
     model: AppModel,
     size: Size,
 ) : AutoCloseable {
-    private val scene = onUi { ImageComposeScene(size.width, size.height, Density(size.density)) { App(model) } }
+    private val scene =
+        onUi {
+            ImageComposeScene(size.width, size.height, Density(size.density)) {
+                CompositionLocalProvider(LocalShowScrollbars provides size.scrollbars) { App(model) }
+            }
+        }
     private val start = System.nanoTime()
 
     private fun frame() = onUi { scene.render(System.nanoTime() - start) }
