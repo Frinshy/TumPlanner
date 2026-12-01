@@ -14,6 +14,7 @@ import app.tumplanner.shared.api.Paths
 import app.tumplanner.shared.api.Problem
 import app.tumplanner.shared.api.TumOnlineTokenRequest
 import app.tumplanner.shared.api.VersionInfo
+import app.tumplanner.shared.client.ServerAddress
 import app.tumplanner.shared.model.ModelJson
 import app.tumplanner.shared.model.Source
 import app.tumplanner.shared.sync.PushRequest
@@ -41,6 +42,9 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
+import io.ktor.server.plugins.ratelimit.RateLimit
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
 import io.ktor.server.request.receive
@@ -61,6 +65,8 @@ import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 data class AuthSettings(
     val jwks: JwkProvider,
@@ -86,6 +92,7 @@ data class User(
 
 fun main() {
     val config = Config.fromEnv()
+    warnAboutOpenSetup(config)
     val db = dataSource(config.databaseUrl, config.databaseUser, config.databasePassword)
     migrate(db)
     val http =
@@ -114,6 +121,20 @@ fun main() {
     }.start(wait = true)
 }
 
+/** Settings that work but leave the server open; logged on every start so they are hard to miss. */
+private fun warnAboutOpenSetup(config: Config) {
+    val log = LoggerFactory.getLogger("app")
+    if (config.allowedEmails.isEmpty()) {
+        log.warn("ALLOWED_EMAILS is empty: anyone who can create an account may use this server (deploy/README.md, Security)")
+    }
+    if (!ServerAddress.isEncrypted(config.jwtIssuer)) {
+        log.warn(
+            "Sign-in ({}) is plain http: passwords and tokens travel unencrypted. Put HTTPS in front (deploy/README.md)",
+            config.jwtIssuer,
+        )
+    }
+}
+
 fun Application.module(s: Services) {
     val log = LoggerFactory.getLogger("app")
     val knownUsers = ConcurrentHashMap.newKeySet<UUID>()
@@ -131,6 +152,7 @@ fun Application.module(s: Services) {
             allowMethod(HttpMethod.Delete)
         }
     }
+    rateLimits()
     install(Authentication) {
         jwt(AUTH) {
             verifier(s.auth.jwks, s.auth.issuer) {
@@ -165,18 +187,32 @@ fun Application.module(s: Services) {
             call.response.header(HttpHeaders.CacheControl, "private, max-age=300")
             call.respondText(ics, ContentType.parse("text/calendar; charset=utf-8"))
         }
-        authenticate(AUTH) {
-            get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
-            syncRoutes(s)
-            connectorRoutes(s)
-            playerRoutes(s)
-            feedRoutes(s)
+        authenticate(AUTH) { rateLimit(API_LIMIT) { signedInRoutes(s) } }
+    }
+}
+
+/** Per account, so one account cannot flood the server or, through it, TUM's services. */
+private fun Application.rateLimits() {
+    install(RateLimit) {
+        fun limit(
+            name: RateLimitName,
+            requests: Int,
+            period: kotlin.time.Duration,
+        ) = register(name) {
+            rateLimiter(limit = requests, refillPeriod = period)
+            requestKey { call -> call.principal<User>()?.id ?: ANONYMOUS }
         }
+        limit(API_LIMIT, API_REQUESTS, 1.minutes)
+        limit(CONNECTOR_LIMIT, CONNECTOR_REQUESTS, CONNECTOR_PERIOD_MIN.minutes)
+        limit(TOKEN_LIMIT, TOKEN_REQUESTS, 1.hours)
     }
 }
 
 /** Errors as RFC 9457 problems. */
 private fun StatusPagesConfig.problems(log: Logger) {
+    status(HttpStatusCode.TooManyRequests) { call, status ->
+        call.problem(status, "too many requests from this account; wait a few minutes and try again")
+    }
     exception<BadRequest> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
     exception<BadRequestException> { call, e -> call.problem(HttpStatusCode.BadRequest, e.message) }
     exception<NotFound> { call, e -> call.problem(HttpStatusCode.NotFound, e.message) }
@@ -200,6 +236,14 @@ private fun StatusPagesConfig.problems(log: Logger) {
     }
 }
 
+private fun Route.signedInRoutes(s: Services) {
+    get(Paths.ME) { call.user().let { call.respond(Me(it.id.toString(), it.email)) } }
+    syncRoutes(s)
+    connectorRoutes(s)
+    playerRoutes(s)
+    feedRoutes(s)
+}
+
 private fun Route.syncRoutes(s: Services) {
     post(Paths.PUSH) {
         val req = call.receive<PushRequest>()
@@ -213,18 +257,22 @@ private fun Route.syncRoutes(s: Services) {
     }
 }
 
+/** Reading is only under the general limit; everything that makes the server call a source has its own. */
 private fun Route.connectorRoutes(s: Services) {
-    post(Paths.TUMONLINE_TOKEN) {
-        val body = call.receive<TumOnlineTokenRequest>()
-        call.respond(s.connectors.requestTumOnlineToken(call.user().id, body.tumId))
+    // Each request makes TUMonline mail the TUM ID's owner, so few: a typo or two, not a way to spam others.
+    rateLimit(TOKEN_LIMIT) {
+        post(Paths.TUMONLINE_TOKEN) {
+            val body = call.receive<TumOnlineTokenRequest>()
+            call.respond(s.connectors.requestTumOnlineToken(call.user().id, body.tumId))
+        }
     }
-    put(Paths.ARTEMIS_COURSE) {
-        val body = call.receive<ArtemisCourseLink>()
-        call.respond(s.connectors.setArtemisLink(call.user().id, body.courseId, body.url))
-    }
-    route(Paths.CONNECTORS) {
-        get { call.respond(s.connectors.list(call.user().id)) }
-        route("/{source}") {
+    get(Paths.CONNECTORS) { call.respond(s.connectors.list(call.user().id)) }
+    rateLimit(CONNECTOR_LIMIT) {
+        put(Paths.ARTEMIS_COURSE) {
+            val body = call.receive<ArtemisCourseLink>()
+            call.respond(s.connectors.setArtemisLink(call.user().id, body.courseId, body.url))
+        }
+        route("${Paths.CONNECTORS}/{source}") {
             put {
                 val body = call.receive<ConnectRequest>()
                 call.respond(s.connectors.connect(call.user().id, call.source(s), body.secret))
@@ -304,3 +352,15 @@ private const val JWKS_CACHE_SIZE = 10L
 private const val JWKS_CACHE_HOURS = 24L
 private const val JWKS_RATE = 10L
 private const val MAX_CAUSES = 5
+private val API_LIMIT = RateLimitName("api")
+private val CONNECTOR_LIMIT = RateLimitName("connector")
+private val TOKEN_LIMIT = RateLimitName("tumonline-token")
+private const val ANONYMOUS = "anonymous"
+
+/** Far above what the app sends, even catching up after weeks offline (one push per 100 edits). */
+private const val API_REQUESTS = 600
+
+/** Connecting, disconnecting and "sync now": each one calls the source. */
+internal const val CONNECTOR_REQUESTS = 30
+private const val CONNECTOR_PERIOD_MIN = 10
+private const val TOKEN_REQUESTS = 5

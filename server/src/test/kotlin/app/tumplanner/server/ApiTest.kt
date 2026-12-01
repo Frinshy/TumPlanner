@@ -120,6 +120,21 @@ class ApiTest {
         }
 
     @Test
+    fun connectorCallsAreRateLimitedPerAccount() =
+        api { c ->
+            val t = token()
+            val path = "${Paths.CONNECTORS}/${fake.source.name.lowercase()}"
+            repeat(CONNECTOR_REQUESTS) { assertEquals(HttpStatusCode.NoContent, c.delete(path) { bearerAuth(t) }.status) }
+            val limited = c.delete(path) { bearerAuth(t) }
+            assertEquals(HttpStatusCode.TooManyRequests, limited.status)
+            assertTrue("too many requests" in limited.bodyAsText())
+            // Reading is not a source call; another account has its own budget.
+            assertEquals(HttpStatusCode.OK, c.get(Paths.CONNECTORS) { bearerAuth(t) }.status)
+            val other = token(sub = UUID.randomUUID())
+            assertEquals(HttpStatusCode.NoContent, c.delete(path) { bearerAuth(other) }.status)
+        }
+
+    @Test
     fun calendarFeedIsReachableOnlyByItsCurrentToken() =
         api { c ->
             val t = token()
