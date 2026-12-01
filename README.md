@@ -35,6 +35,8 @@ syncs through a small self-hosted server.
   prep per course and a study timer.
 - **Progress:** ECTS towards your degree, grade average, study time per course and an activity heatmap.
 - **Android extras:** home-screen widgets, launcher shortcuts and a Quick Settings tile for the study timer.
+- **Notifications:** deadline reminders, a morning summary and news about recordings, exercises and logins; the bell
+  in every header lists the last 30 days of them, synced across your devices.
 - **Customize:** focus lengths and Pomodoro-style breaks for the study timer, working hours and block lengths for
   planning, study targets per course, calendar view, week start and 12/24 h clock, player skip and autoplay, what
   Today shows, task defaults, your own reminder times (per task too), widget contents and an accent colour. Synced

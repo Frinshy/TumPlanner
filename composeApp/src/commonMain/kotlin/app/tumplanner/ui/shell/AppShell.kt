@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Badge
@@ -48,6 +50,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +92,7 @@ import app.tumplanner.ui.courses.CoursesScreen
 import app.tumplanner.ui.courses.ProgressScreen
 import app.tumplanner.ui.lectures.LecturesScreen
 import app.tumplanner.ui.needsAttention
+import app.tumplanner.ui.notices.NotificationsScreen
 import app.tumplanner.ui.settings.ConnectorDetailsSheet
 import app.tumplanner.ui.settings.CustomizeScreen
 import app.tumplanner.ui.settings.SessionLoginFlow
@@ -289,6 +293,7 @@ fun MainScreen(model: AppModel) {
                                 when {
                                     route == Navigator.SETTINGS -> SettingsScreen(model, nav::back)
                                     route == Navigator.CUSTOMIZE -> CustomizeScreen(model, nav::back)
+                                    route == Navigator.NOTIFICATIONS -> NotificationsScreen(model, nav::back)
                                     route == Navigator.PROGRESS -> ProgressScreen(model, nav::back)
                                     route.startsWith(
                                         Navigator.COURSE,
@@ -409,6 +414,10 @@ private fun openLink(
         link == Links.TASKS -> nav.select(Dest.TASKS, TaskTab.TODO)
         link == Links.LECTURES -> nav.lectures(null)
         link == Links.SETTINGS -> nav.open(Navigator.SETTINGS)
+        link == Links.NOTIFICATIONS -> {
+            nav.select(nav.tab)
+            nav.open(Navigator.NOTIFICATIONS)
+        }
         link == Links.CUSTOMIZE -> {
             nav.select(nav.tab)
             nav.open(Navigator.SETTINGS)
@@ -440,6 +449,15 @@ fun RowScope.CommonActions(model: AppModel) {
     Tip("Search (${Shortcuts.label("K")})") {
         IconButton(onClick = { nav.searching = true }) { Icon(Icons.Rounded.Search, "Search") }
     }
+    val notices by model.notices.collectAsState()
+    val unread = notices.count { !it.read }
+    Tip(if (unread > 0) "Notifications, $unread new" else "Notifications") {
+        IconButton(onClick = { nav.open(Navigator.NOTIFICATIONS) }) {
+            BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > MAX_BADGE) "$MAX_BADGE+" else "$unread") } }) {
+                Icon(if (unread > 0) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone, "Notifications")
+            }
+        }
+    }
     val shortcut = "Sync now (${Shortcuts.label("R")})"
     when {
         sync.manual -> LoadingIndicator(Modifier.size(48.dp).padding(8.dp).semantics { contentDescription = "Syncing" })
@@ -463,6 +481,8 @@ fun RowScope.CommonActions(model: AppModel) {
 }
 
 /** On phones, tabs fade in from this scale. */
+private const val MAX_BADGE = 99
+
 private const val TAB_ENTER_SCALE = 0.92f
 
 /** Fade through: the old tab fades out in [TAB_EXIT_MS], then the new one fades in over [TAB_ENTER_MS]. */

@@ -59,6 +59,12 @@ fun main(args: Array<String>) {
             shot("calendar-12h-sunday")
             model.openLink(Links.TODAY)
             shot("today-reordered")
+            // Two entries for the list: one now, and the bell counts them.
+            model.testNotification()
+            r.settle { model.notices.value.isNotEmpty() }
+            shot("bell")
+            model.openLink(Links.NOTIFICATIONS)
+            shot("notifications")
             // Last: nothing closes the sheet again.
             model.openLink(Links.TIMER)
             shot("timer")

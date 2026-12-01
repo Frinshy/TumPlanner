@@ -139,6 +139,7 @@ internal class Navigator(
     companion object {
         const val SETTINGS = "settings"
         const val CUSTOMIZE = "customize"
+        const val NOTIFICATIONS = "notifications"
         const val PROGRESS = "progress"
         const val COURSE = "course/"
         const val LOGIN = "login/"

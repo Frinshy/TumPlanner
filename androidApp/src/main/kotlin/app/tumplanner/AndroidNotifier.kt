@@ -50,6 +50,8 @@ class AndroidNotifier(
 
     override fun show(notice: Notice) = post(context, notice)
 
+    override val firesWhileClosed = true
+
     override fun schedule(reminders: List<Reminder>) {
         val now = System.currentTimeMillis()
         val next = reminders.filter { it.at > now }

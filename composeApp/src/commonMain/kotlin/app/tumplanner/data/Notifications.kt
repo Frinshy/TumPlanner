@@ -29,6 +29,9 @@ object Links {
     const val LECTURES = "lectures"
     const val SETTINGS = "settings"
 
+    /** The list of notifications sent. */
+    const val NOTIFICATIONS = "notifications"
+
     /** The Customize page, above Settings. */
     const val CUSTOMIZE = "customize"
     const val TASK = "task:"
@@ -99,6 +102,9 @@ interface Notifier {
 
     /** Whether [openSettings] does anything here. */
     val canOpenSettings: Boolean get() = false
+
+    /** Scheduled reminders appear while the app is closed (Android); elsewhere only while it runs. */
+    val firesWhileClosed: Boolean get() = false
 }
 
 object NoNotifier : Notifier {

@@ -80,6 +80,14 @@ The apps work offline and sync through the server.
 - **Per device:** theme, accent colour, notifications (reminder times, the morning summary and its parts), the
   player speed (unless kept per course), the running study timer and offline downloads are blobs on the device
   (`BlobStore`), not synced: a phone and a laptop may differ.
+- **Notifications sent:** user-only records in `notice` (`shared/.../model/Notices.kt`), behind the bell in every
+  header. Each device sends its own notifications from the same synced data, so a record's id comes from the event
+  (`notice:due:<task>:<due>:<offset>`, `notice:digest:<day>`, `notice:recordings:<id>`): two devices sending the same
+  one write the same record and sync merges them. Tags `sent:<device>` and `shown:<device>` add up across devices;
+  `read` is a field, so reading on one device reads everywhere. Scheduled reminders enter the list once their time
+  has passed (the app keeps its last plan, so ones that fired while it was closed come in with their time on the next
+  start). Entries older than 30 days or beyond the newest 200 are deleted; a cleared entry stays cleared. Not in
+  backups.
 - The widgets draw from a JSON feed the app writes (`WidgetFeed`), which also carries the clock format, so they
   follow the settings with the app closed.
 

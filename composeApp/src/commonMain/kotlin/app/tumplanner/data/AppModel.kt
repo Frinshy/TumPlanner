@@ -26,6 +26,8 @@ import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.GradeView
 import app.tumplanner.shared.model.LectureView
 import app.tumplanner.shared.model.ModelJson
+import app.tumplanner.shared.model.NoticeView
+import app.tumplanner.shared.model.Notices
 import app.tumplanner.shared.model.Preferences
 import app.tumplanner.shared.model.Prefs
 import app.tumplanner.shared.model.Reminder
@@ -41,6 +43,7 @@ import app.tumplanner.shared.model.toCourseView
 import app.tumplanner.shared.model.toEventView
 import app.tumplanner.shared.model.toGradeView
 import app.tumplanner.shared.model.toLectureView
+import app.tumplanner.shared.model.toNoticeView
 import app.tumplanner.shared.model.toPreferences
 import app.tumplanner.shared.model.toStudyView
 import app.tumplanner.shared.model.toTaskView
@@ -48,6 +51,7 @@ import app.tumplanner.shared.model.userBool
 import app.tumplanner.shared.sync.Conflicts
 import app.tumplanner.shared.sync.Edit
 import app.tumplanner.shared.sync.Hlc
+import app.tumplanner.shared.sync.RecordKey
 import app.tumplanner.shared.sync.SyncEngine
 import app.tumplanner.shared.sync.SyncResult
 import app.tumplanner.ui.Fmt
@@ -86,10 +90,20 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -205,6 +219,16 @@ class AppModel(
 
     /** Lists show only the current semester ([Semester]); synced, so every device agrees. */
     val semesterOnly: StateFlow<Boolean> = _semesterOnly.asStateFlow()
+    private val _notices = MutableStateFlow(emptyList<NoticeView>())
+
+    /** Notifications sent, newest first; synced, so every device shows the same list. */
+    val notices: StateFlow<List<NoticeView>> = _notices.asStateFlow()
+
+    /** Reminders planned, from the last schedule: the ones whose time passed go into [notices]. */
+    private var planned: List<Reminder>? = null
+
+    /** Old entries are being deleted; refreshes meanwhile do not start that again. */
+    @Volatile private var pruning = false
     private val _prefs = MutableStateFlow(Preferences())
 
     /** What the user customised; synced ([Preferences]). */
@@ -282,6 +306,13 @@ class AppModel(
             _ready.value = true
             // Catch up right after start, not only when the first period runs out.
             requestSync()
+            // Reminders that came due go into the list also while nothing else changes.
+            scope.launch {
+                while (true) {
+                    delay(NOTICE_TICK_MS)
+                    notifyChanges()
+                }
+            }
             syncLoop()
         }
     }
@@ -1191,11 +1222,121 @@ class AppModel(
         }
 
     /** So the user can see what a notification looks like here, and that they arrive at all. */
-    fun testNotification() {
-        notifier.show(
+    fun testNotification() =
+        send(
+            "test:${now()}",
             Notice(NoticeKind.NEWS, "test", "Notifications work", "This is how TumPlanner tells you about deadlines and news."),
         )
+
+    /** Shows [notice] now and puts it in [notices] under [key]. */
+    private fun send(
+        key: String,
+        notice: Notice,
+    ) {
+        notifier.show(notice)
+        logNotice(key, notice, now(), notifier.access == NotifyAccess.ALLOWED)
     }
+
+    /** Adds [notice] about [key] to the synced list, once per device; [shown] says whether this device could show it. */
+    private fun logNotice(
+        key: String,
+        notice: Notice,
+        at: Long,
+        shown: Boolean,
+    ) = launchCatching {
+        val id = Notices.id(key)
+        val sent = Notices.SENT + deviceName
+        if (store
+                .record(RecordKey(Collections.NOTICE, id))
+                ?.user
+                ?.tags()
+                ?.contains(sent) == true
+        ) {
+            return@launchCatching
+        }
+        val tags = setOfNotNull(sent, (Notices.SHOWN + deviceName).takeIf { shown })
+        engine.edit(
+            Collections.NOTICE,
+            id,
+            Edit(set = Notices.fields(at, notice.title, notice.text, notice.link, notice.kind.name), addTags = tags),
+        )
+        afterEdit()
+    }
+
+    /** Marks every entry of the list read, on all devices. */
+    fun markNoticesRead() {
+        val unread = _notices.value.filter { !it.read }
+        if (unread.isEmpty()) return
+        launchCatching {
+            unread.forEach { engine.edit(Collections.NOTICE, it.id, Edit(set = mapOf(Notices.READ to JsonPrimitive(true)))) }
+            afterEdit()
+        }
+    }
+
+    /** Empties the list on all devices; the message offers to take it back. */
+    fun clearNotices() {
+        val ids = _notices.value.map { it.id }
+        if (ids.isEmpty()) return
+        launchCatching {
+            ids.forEach { engine.delete(Collections.NOTICE, it) }
+            afterEdit()
+            offerUndo(if (ids.size == 1) "1 notification cleared" else "${ids.size} notifications cleared") {
+                launchCatching {
+                    ids.forEach { engine.delete(Collections.NOTICE, it, deleted = false) }
+                    afterEdit()
+                }
+            }
+        }
+    }
+
+    /** Entries past [Notices.KEEP_DAYS] or beyond [Notices.MAX] are deleted, which every device then does too. */
+    private fun pruneNotices(notices: List<NoticeView>) {
+        val expired = Notices.expired(notices, now())
+        if (expired.isEmpty() || pruning) return
+        pruning = true
+        launchCatching {
+            try {
+                expired.forEach { engine.delete(Collections.NOTICE, it) }
+            } finally {
+                pruning = false
+                afterEdit()
+            }
+        }
+    }
+
+    /** The plan as JSON, so reminders that come due while the app is closed still reach the list. */
+    private fun encodePlanned(reminders: List<Reminder>): String =
+        buildJsonArray {
+            reminders.forEach { r ->
+                add(
+                    buildJsonObject {
+                        put("key", r.key)
+                        put("at", r.at)
+                        put("title", r.title)
+                        put("text", r.text)
+                        put("taskId", r.taskId)
+                        r.link?.let { put("link", it) }
+                    },
+                )
+            }
+        }.toString()
+
+    private suspend fun readPlanned(): List<Reminder> =
+        runCatching {
+            Json.parseToJsonElement(blobs.read(NOTIFY_PLANNED) ?: return emptyList()).jsonArray.mapNotNull { e ->
+                val o = e.jsonObject
+
+                fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull
+                Reminder(
+                    str("key") ?: return@mapNotNull null,
+                    o["at"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null,
+                    str("title").orEmpty(),
+                    str("text").orEmpty(),
+                    str("taskId").orEmpty(),
+                    str("link"),
+                )
+            }
+        }.getOrDefault(emptyList())
 
     private fun edit(
         id: String,
@@ -1337,6 +1478,9 @@ class AppModel(
                     Activity.epochDayOf(r.id)?.let { it to r.user.tags().count { t -> t.startsWith(Activity.WATCHED_TAG) } }
                 }.filter { it.second > 0 }
                 .toMap()
+        val notices = store.records(Collections.NOTICE).mapNotNull { it.toNoticeView() }.sortedByDescending { it.at }
+        _notices.value = notices
+        pruneNotices(notices)
         _studies.value = store.records(Collections.STUDY).mapNotNull { it.toStudyView() }.sortedByDescending { it.start }
         _grades.value = store.records(Collections.GRADE).mapNotNull { it.toGradeView() }.sortedBy { it.title.lowercase() }
         val known = store.records(Collections.CONNECTOR).mapNotNull { it.sourceAs(ConnectorSource.serializer()) }.associateBy { it.source }
@@ -1437,6 +1581,15 @@ class AppModel(
         val reminders =
             (if (settings.deadlines) Reminders.deadlines(_tasks.value, { courseNames[it] }, now, settings.offsets) else emptyList()) +
                 otherReminders()
+        // What the last plan had due by now was sent (by the system, or would have been): into the list.
+        val plan = planned ?: readPlanned().also { planned = it }
+        plan.filter { it.at <= now }.forEach { r ->
+            logNotice(r.key, Links.of(r), r.at, n.access == NotifyAccess.ALLOWED && (n.firesWhileClosed || now - r.at < LATE_MS))
+        }
+        if (reminders != plan) {
+            planned = reminders
+            blobs.write(NOTIFY_PLANNED, encodePlanned(reminders))
+        }
         if (reminders != scheduled) {
             scheduled = reminders
             n.schedule(reminders)
@@ -1447,7 +1600,8 @@ class AppModel(
             val fresh = lectures.filter { it.id in added && (it.source.start ?: now) > now - FRESH_MS }
             if (!settings.recordings || fresh.isEmpty()) return@newSince
             val one = fresh.singleOrNull()
-            n.show(
+            send(
+                Notices.newsKey("recordings", fresh.map { it.id }),
                 Notice(
                     NoticeKind.NEWS,
                     "recordings",
@@ -1467,7 +1621,8 @@ class AppModel(
             val open = exercises.filter { it.id in added && !it.done && (it.due ?: Long.MAX_VALUE) > now }
             if (!settings.exercises || open.isEmpty()) return@newSince
             val one = open.singleOrNull()
-            n.show(
+            send(
+                Notices.newsKey("exercises", open.map { it.id }),
                 Notice(
                     NoticeKind.NEWS,
                     "exercises",
@@ -1491,7 +1646,9 @@ class AppModel(
         if (!settings.connections) return
         (reauth - knownReauth).forEach { name ->
             val source = Source.entries.firstOrNull { it.name == name } ?: return@forEach
-            n.show(
+            // One entry per source and day: a login that runs out again later is news again.
+            send(
+                "reauth:$name:${now / DAY_MS}",
                 Notice(
                     NoticeKind.ACCOUNT,
                     "reauth:$name",
@@ -1523,8 +1680,9 @@ class AppModel(
 
     /** A new account must not be compared with the last one's items. */
     private suspend fun forgetNotified() {
-        listOf(KNOWN_LECTURES, KNOWN_EXERCISES, KNOWN_REAUTH).forEach { blobs.write(it, "") }
+        listOf(KNOWN_LECTURES, KNOWN_EXERCISES, KNOWN_REAUTH, NOTIFY_PLANNED).forEach { blobs.write(it, "") }
         scheduled = null
+        planned = null
     }
 
     private suspend fun hiddenSeries(): Set<String> =
@@ -1626,6 +1784,14 @@ class AppModel(
         const val NOTIFY_CONNECTIONS = "notify-connections.txt"
         const val NOTIFY_DIGEST = "notify-digest.txt"
         const val NOTIFY_DIGEST_PARTS = "notify-digest-parts.txt"
+        const val NOTIFY_PLANNED = "notify-planned.json"
+
+        /** How often reminders that came due are put in the list while the app runs. */
+        const val NOTICE_TICK_MS = 60_000L
+
+        /** A reminder found due later than this was not on screen on desktop and web: the app was closed then. */
+        const val LATE_MS = 2 * 60_000L
+        const val DAY_MS = 24 * 3_600_000L
         const val THEME = "theme.txt"
         const val DYNAMIC_COLOR = "dynamic-color.txt"
         const val ACCENT = "accent.txt"

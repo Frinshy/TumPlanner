@@ -46,4 +46,5 @@ private val SETTINGS_INDEX =
             Navigator.SETTINGS,
         ),
         SettingEntry("Backup", SETTINGS, "export import backup json data", Navigator.SETTINGS),
+        SettingEntry("Notifications sent", "Notification list", "notifications history inbox sent bell", Navigator.NOTIFICATIONS),
     )

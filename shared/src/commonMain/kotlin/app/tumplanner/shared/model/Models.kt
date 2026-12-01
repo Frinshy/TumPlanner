@@ -42,6 +42,9 @@ object Collections {
     const val UNIT = "unit"
     const val CONNECTOR = "connector"
 
+    /** User-only records of notifications sent ([NoticeView]), shared by all devices. Not in backups: history. */
+    const val NOTICE = "notice"
+
     /** User-only settings records, e.g. [Prefs.CALENDAR]. */
     const val PREF = "pref"
 }

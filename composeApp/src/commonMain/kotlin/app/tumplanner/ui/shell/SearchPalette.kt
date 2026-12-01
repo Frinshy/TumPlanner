@@ -164,7 +164,8 @@ fun SearchPalette(
             is Hit.Add -> model.addTask(h.q.title, h.q.due, h.q.courseId, h.q.important)
             is Hit.Setting -> {
                 nav.select(nav.tab)
-                if (h.s.page != Navigator.SETTINGS) nav.open(Navigator.SETTINGS)
+                // Customize sits on Settings, so back goes there.
+                if (h.s.page == Navigator.CUSTOMIZE) nav.open(Navigator.SETTINGS)
                 nav.open(h.s.page)
             }
         }
