@@ -9,7 +9,7 @@ name: tumplanner-prod
 
 services:
   server:
-    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/tumplanner}-server:${TUMPLANNER_VERSION:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/tumplanner}-server:${TUMPLANNER_VERSION:-stable}
     restart: unless-stopped
     # Only what the server needs; not the whole .env, which also holds Auth's signing key.
     environment:
@@ -38,7 +38,7 @@ services:
       retries: 3
 
   caddy:
-    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/tumplanner}-web:${TUMPLANNER_VERSION:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/frinshy/tumplanner}-web:${TUMPLANNER_VERSION:-stable}
     restart: unless-stopped
     depends_on: [server, auth]
     environment:

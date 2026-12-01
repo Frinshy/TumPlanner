@@ -32,8 +32,8 @@ connected.
 
 ## Install
 
-Every push to `main` builds an Android APK and unsigned desktop installers (`.deb`, `.msi`, `.dmg`), published as
-[prereleases](../../releases).
+Download the Android APK or a desktop installer (`.deb`, `.msi`, `.dmg`, unsigned) from [Releases](../../releases).
+Besides the versioned releases, every push to `main` publishes a dev build as a prerelease; the newest 10 are kept.
 
 The apps need a TumPlanner server to sign in to and sync with. There is no public one: run your own (see
 [Self-hosting](#self-hosting)) and enter its address on the sign-in screen. The web app comes with the server.
@@ -79,6 +79,10 @@ Only public values belong there. Android and desktop users can also enter anothe
 `~/Library/Application Support/TumPlanner` (macOS), app-private storage on Android and `localStorage` on the web.
 
 See [docs/architecture.md](docs/architecture.md) for the modules, package layout, sync design and the REST API.
+
+**Releasing.** Set `app.version` in `gradle.properties`, commit, then push a matching tag:
+`git tag v0.2.0 && git push origin v0.2.0`. CI builds, tests and publishes the release with the APK, the installers,
+the server images and a list of the commits since the previous release.
 
 ## Contributing
 

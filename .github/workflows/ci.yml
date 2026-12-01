@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+    # A release: push a tag v<app.version>, for example v0.2.0.
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -15,6 +17,8 @@ concurrency:
 env:
   # Build number for app versions: Android versionCode and the last part of the desktop version. Must only grow.
   APP_BUILD: ${{ github.run_number }}
+  # Version tags build a release: the plain app.version instead of "<version>-dev.<build>".
+  APP_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
   # Default server baked into the Android and desktop apps (public values only, see .env.example). Users enter
   # their own server on the sign-in screen; set these repository variables to build for a real server by default.
   SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://tumplanner.example.com' }}
@@ -41,6 +45,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Tag matches app.version
+        if: env.APP_RELEASE == 'true'
+        run: |
+          version="$(grep -E '^app.version=' gradle.properties | cut -d= -f2)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match app.version=$version in gradle.properties"
+            exit 1
+          fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -63,7 +75,10 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      - run: mv androidApp/build/outputs/apk/release/androidApp-release.apk "TumPlanner-${APP_BUILD}.apk"
+      - name: Name the APK
+        run: |
+          if [ "$APP_RELEASE" = true ]; then name="${GITHUB_REF_NAME#v}"; else name="$APP_BUILD"; fi
+          mv androidApp/build/outputs/apk/release/androidApp-release.apk "TumPlanner-${name}.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: android
@@ -103,9 +118,10 @@ jobs:
             composeApp/build/compose/binaries/main/dmg/*.dmg
           if-no-files-found: error
 
-  # Every push to main: the server and web images for deploy/docker-compose.yml, on GHCR (amd64 and arm64).
+  # Every push to main and every release: the server and web images for deploy/docker-compose.yml, on GHCR
+  # (amd64 and arm64). main is tagged latest and dev-<build>; a release <version> and stable.
   images:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -136,11 +152,12 @@ jobs:
       - name: Build and push
         run: |
           prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "$APP_RELEASE" = true ]; then tags=("${GITHUB_REF_NAME#v}" stable); else tags=(latest "dev-${APP_BUILD}"); fi
           for image in server web; do
             docker buildx build "deploy/$image" --platform linux/amd64,linux/arm64 --push \
               --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
               --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
-              -t "$prefix-$image:latest" -t "$prefix-$image:dev-${APP_BUILD}"
+              "${tags[@]/#/--tag=$prefix-$image:}"
           done
 
   # Every push to main: a prerelease with the APK and installers. Keeps the newest 10 dev builds.
@@ -194,3 +211,45 @@ jobs:
           gh release list --limit 100 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' \
             | grep '^dev-' | sort -t- -k2 -n -r | tail -n +11 \
             | xargs -r -I{} gh release delete {} --yes --cleanup-tag
+
+  # A version tag: a release with the APK and installers, kept for good. Notes list the commits since the last release.
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [secret-scan, build, installers]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          prev="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_SHA}^" 2>/dev/null || true)"
+          {
+            echo "- Android: \`TumPlanner-${version}.apk\`"
+            echo "- Linux: \`.deb\`, Windows: \`.msi\`, macOS: \`.dmg\` (unsigned)"
+            echo "- Server: \`ghcr.io/${GITHUB_REPOSITORY,,}-server:${version}\` and \`-web:${version}\` (see deploy/README.md)"
+            echo
+            if [ -n "$prev" ]; then
+              echo "## Changes since ${prev}"
+              echo
+              git log --no-merges --format='- %s (%h)' "$prev..$GITHUB_SHA"
+            else
+              echo "First release."
+            fi
+          } > notes.md
+          mapfile -t files < <(find dist -type f)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+            --verify-tag \
+            --latest \
+            --title "TumPlanner ${version}" \
+            --notes-file notes.md

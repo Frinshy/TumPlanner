@@ -10,6 +10,18 @@ plugins {
     alias(libs.plugins.detekt) apply false
 }
 
+/**
+ * One version for the apps and the server: `app.version` from gradle.properties. CI builds of `main` set `APP_BUILD`
+ * and get `-dev.<APP_BUILD>`; release builds from a version tag also set `APP_RELEASE=true` and keep the plain version.
+ */
+val appVersion by extra(
+    providers.gradleProperty("app.version").get().let { base ->
+        val build = providers.environmentVariable("APP_BUILD").orNull?.takeIf { it.isNotBlank() }
+        val release = providers.environmentVariable("APP_RELEASE").orNull == "true"
+        if (build != null && !release) "$base-dev.$build" else base
+    },
+)
+
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "dev.detekt")

@@ -6,6 +6,7 @@ plugins {
 
 /** CI build number (`APP_BUILD`); becomes the versionCode so each CI APK installs as an update over the last. */
 val appBuild = providers.environmentVariable("APP_BUILD").orNull?.toIntOrNull()
+val appVersion: String by rootProject.extra
 
 /** Release signing key from the environment (CI secrets). Without it, release builds use the debug key. */
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -20,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = appBuild ?: 1
-        // Same as BuildInfo.VERSION (shared/build.gradle.kts).
-        versionName = providers.gradleProperty("app.version").get().let { if (appBuild != null) "$it-dev.$appBuild" else it }
+        // Same as BuildInfo.VERSION.
+        versionName = appVersion
     }
     signingConfigs {
         if (releaseKeystore != null) {

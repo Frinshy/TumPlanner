@@ -11,9 +11,9 @@ Auth), so all app data lives on this host.
 | `auth` | Supabase Auth (sign-in, tokens) | through `caddy` at `/auth/v1` |
 | `db` | Supabase Postgres, for the server and Auth | inside the stack only |
 
-CI builds both images on every push to `main` and pushes them to GHCR:
-`ghcr.io/frinshy/tumplanner-server` and `ghcr.io/frinshy/tumplanner-web`, tagged `latest` and `dev-<build number>`,
-for amd64 and arm64. The server runs with a read-only root file system.
+CI builds both images and pushes them to GHCR as `ghcr.io/frinshy/tumplanner-server` and
+`ghcr.io/frinshy/tumplanner-web`, for amd64 and arm64: every push to `main` as `latest` and `dev-<build number>`,
+every release as `<version>` (for example `0.2.0`) and `stable`. The server runs with a read-only root file system.
 
 ## Set up a server
 
@@ -90,7 +90,8 @@ settings in `db-config/conf.d/zz-local.conf`: the image's own files there are re
 docker compose pull && docker compose up -d
 ```
 
-Set `TUMPLANNER_VERSION=dev-<n>` in `.env` to pin a build instead of `latest`.
+`TUMPLANNER_VERSION` in `.env` picks the images: `stable` (newest release, the default), `latest` (newest build of `main`), a
+release such as `0.2.0`, or a dev build such as `dev-57`.
 
 ## Apps
 
