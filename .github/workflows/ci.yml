@@ -160,7 +160,7 @@ jobs:
               "${tags[@]/#/--tag=$prefix-$image:}"
           done
 
-  # Every push to main: a prerelease with the APK and installers. Keeps the newest 10 dev builds.
+  # Every push to main: a prerelease with the APK and installers, kept for good.
   prerelease:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [secret-scan, build, installers]
@@ -206,11 +206,6 @@ jobs:
             --prerelease \
             --title "Dev build ${APP_BUILD} (${short_sha})" \
             --notes-file notes.md
-      - name: Delete old dev builds
-        run: |
-          gh release list --limit 100 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' \
-            | grep '^dev-' | sort -t- -k2 -n -r | tail -n +11 \
-            | xargs -r -I{} gh release delete {} --yes --cleanup-tag
 
   # A version tag: a release with the APK and installers, kept for good. Notes list the commits since the last release.
   release:
