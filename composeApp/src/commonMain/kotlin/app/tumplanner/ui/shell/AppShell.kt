@@ -261,7 +261,9 @@ fun MainScreen(model: AppModel) {
                                 label = "tab",
                             ) { d ->
                                 tabs.SaveableStateProvider(d.name) {
-                                    DetailScope(active = page == null) {
+                                    // Only the tab being shown: the one fading out must not take a detail meant for
+                                    // the new one (a tapped notification switches tab and opens a detail at once).
+                                    DetailScope(active = page == null && d == dest) {
                                         val create = creating == d
                                         val done = { creating = null }
                                         when (d) {
@@ -282,7 +284,8 @@ fun MainScreen(model: AppModel) {
                     // the pages.
                     PageLayer(page, nav, backGesture, onSettled = { backGesture = null }) { route ->
                         Surface(Modifier.fillMaxSize(), color = background) {
-                            DetailScope(active = true) {
+                            // Likewise only the page on top, not one still leaving.
+                            DetailScope(active = route == nav.page) {
                                 when {
                                     route == Navigator.SETTINGS -> SettingsScreen(model, nav::back)
                                     route == Navigator.CUSTOMIZE -> CustomizeScreen(model, nav::back)
