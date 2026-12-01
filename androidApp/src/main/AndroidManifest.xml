@@ -110,7 +110,7 @@
         </receiver>
         <!-- Publishes the recording player's media session: the system media controls and notification. -->
         <service
-            android:name="app.tumplanner.ui.PlaybackService"
+            android:name="app.tumplanner.ui.lectures.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
