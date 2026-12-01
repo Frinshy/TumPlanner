@@ -33,19 +33,29 @@ data class StudyWeek(
         const val HOURS_PER_ECTS = 30
         const val SEMESTER_WEEKS = 15
 
-        /** Sessions that end in [from, until), grouped by course; targets from [ects] (course id to credits). */
+        /**
+         * Sessions that end in [from, until), grouped by course; targets from [ects] (course id to credits) at
+         * [hoursPerEcts] spread over [weeks], where [own] (course id to minutes a week) does not set one.
+         */
+        @Suppress("LongParameterList")
         fun of(
             sessions: List<StudyView>,
             from: Long,
             until: Long,
             ects: Map<String, Double>,
+            hoursPerEcts: Int = HOURS_PER_ECTS,
+            weeks: Int = SEMESTER_WEEKS,
+            own: Map<String, Int> = emptyMap(),
         ): StudyWeek =
             StudyWeek(
                 sessions
                     .filter { it.end in from until until }
                     .groupBy { it.courseId }
                     .mapValues { (_, s) -> s.sumOf { it.minutes } },
-                ects.filterValues { it > 0 }.mapValues { (_, e) -> (e * HOURS_PER_ECTS * MINUTES_PER_HOUR / SEMESTER_WEEKS).toInt() },
+                ects
+                    .filterValues { it > 0 }
+                    .mapValues { (_, e) -> (e * hoursPerEcts * MINUTES_PER_HOUR / weeks.coerceAtLeast(1)).toInt() } +
+                    own.filterValues { it > 0 },
             )
     }
 }

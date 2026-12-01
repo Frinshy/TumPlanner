@@ -18,13 +18,15 @@ data class QuickTask(
 /**
  * Reads [text] as a task: a course's short name or code picks the course; "today", "tomorrow", a weekday or a date
  * ("18.12.") sets the day, a time ("14", "14:30", "14h") the hour; "!" marks it important; the rest is the title.
- * English and German words both work. A day without a time is due at 23:59; a time without a day is due today, or
+ * English and German words both work. A day without a time is due at [dueMin] (23:59 unless the user picked another
+ * time); a time without a day is due today, or
  * tomorrow once that time has passed. A leading "+" is ignored. Null when no title is left.
  */
 fun parseQuickTask(
     text: String,
     courses: List<CourseView>,
     now: Long,
+    dueMin: Int = END_OF_DAY,
 ): QuickTask? {
     val today = Fmt.local(now).date
     var day: LocalDate? = null
@@ -58,7 +60,7 @@ fun parseQuickTask(
     if (title.isEmpty()) return null
     val due =
         when {
-            day != null -> Fmt.at(day, minute ?: END_OF_DAY)
+            day != null -> Fmt.at(day, minute ?: dueMin)
             minute != null -> Fmt.at(today, minute).let { if (it > now) it else Fmt.at(today.plus(1, DateTimeUnit.DAY), minute) }
             else -> null
         }

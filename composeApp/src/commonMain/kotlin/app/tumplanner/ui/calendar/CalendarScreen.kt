@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tumplanner.data.AppModel
+import app.tumplanner.shared.model.CalendarPrefs
 import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.TaskView
 import app.tumplanner.ui.Fmt
@@ -56,7 +57,6 @@ import app.tumplanner.ui.theme.Dimens
 import app.tumplanner.ui.today.PlanWeekSheet
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 private enum class CalView(
@@ -67,8 +67,8 @@ private enum class CalView(
 }
 
 /**
- * Agenda and week views of sessions, own events and task deadlines, always Monday to Sunday. Phones open on the
- * agenda, wide windows on the week grid. Ctrl or Cmd with the arrow keys moves by a week, with T back to today.
+ * Agenda and week views of sessions, own events and task deadlines, a week from the day the user's weeks start on.
+ * Opens on the view the user picked; by default phones on the agenda, wide windows on the week grid. Ctrl or Cmd with the arrow keys moves by a week, with T back to today.
  * [create] opens the new-event form on the shown day.
  */
 @Composable
@@ -82,20 +82,33 @@ fun CalendarScreen(
     val courses by model.courses.collectAsState()
     val lectures by model.lectures.collectAsState()
     val sync by model.sync.collectAsState()
+    val prefs by model.prefs.collectAsState()
+    val p = prefs.calendar
     val details = LocalDetails.current
     val shorts = courses.associate { it.id to it.short }
     val today = Fmt.today()
     val compact = LocalWindowClass.current.compact
-    var view by rememberSaveable { mutableStateOf(if (compact) CalView.AGENDA else CalView.WEEK) }
+    var view by rememberSaveable {
+        mutableStateOf(
+            when (p.view) {
+                CalendarPrefs.AGENDA -> CalView.AGENDA
+                CalendarPrefs.WEEK -> CalView.WEEK
+                else -> if (compact) CalView.AGENDA else CalView.WEEK
+            },
+        )
+    }
     var anchor by rememberSaveable { mutableLongStateOf(today.toEpochDays()) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
     val date = LocalDate.fromEpochDays(anchor)
-    val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    val first = Fmt.weekStartOf(date)
     val shown = events.filter { showHidden || it.visible }
     val recordings = remember(lectures, shown) { lectures.recordingsFor(shown) }
-    val days = (0 until WEEK_DAYS).map { monday.plus(it, DateTimeUnit.DAY) }
+    val days = (0 until WEEK_DAYS).map { first.plus(it, DateTimeUnit.DAY) }
     val step = WEEK_DAYS
+    // The week grid leaves out empty weekend days when the user wants that; its header names only the days it shows.
+    val gridDays = if (p.weekends) days else days.filter { it.dayOfWeek.ordinal < WORKDAYS || busyOn(it, shown, tasks) }
+    val headerDays = if (view == CalView.WEEK) gridDays else days
     val isCurrent = today in days
     val hiddenCount = events.count { !it.visible }
     Shortcuts.Register { e ->
@@ -129,7 +142,7 @@ fun CalendarScreen(
             CommonActions(model)
         },
         toolbar = { side ->
-            val range = "${Fmt.day(days.first())} – ${Fmt.day(days.last())}"
+            val range = "${Fmt.day(headerDays.first())} – ${Fmt.day(headerDays.last())}"
             val nav: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val unit = "week"
@@ -174,9 +187,17 @@ fun CalendarScreen(
         when (view) {
             CalView.AGENDA -> Agenda(days, today, shown, tasks, recordings, model::openPlayer, padding)
             CalView.WEEK ->
-                TimeGridView(days, today, shown, tasks, shorts, recordings, model::openPlayer, padding) {
-                    details.open(Detail.Event(it))
-                }
+                TimeGridView(
+                    gridDays,
+                    today,
+                    shown,
+                    tasks,
+                    shorts,
+                    recordings,
+                    model::openPlayer,
+                    padding,
+                    p.firstHour to p.lastHour,
+                ) { details.open(Detail.Event(it)) }
         }
     }
     if (planning) PlanWeekSheet(model, days) { planning = false }
@@ -211,4 +232,12 @@ internal fun itemsOn(
         tasks.filter { t -> t.due?.let { it in from until to } == true }.sortedBy { it.due }
 }
 
+/** Anything on [day]: weekend days without it leave the week grid when the user wants that. */
+private fun busyOn(
+    day: LocalDate,
+    events: List<EventView>,
+    tasks: List<TaskView>,
+) = itemsOn(day, events, tasks).let { (e, t) -> e.isNotEmpty() || t.isNotEmpty() }
+
 private const val WEEK_DAYS = 7
+private const val WORKDAYS = 5

@@ -5,7 +5,6 @@ package app.tumplanner.ui.today
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
@@ -16,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
@@ -36,6 +36,7 @@ import app.tumplanner.shared.model.CourseView
 import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.LectureView
 import app.tumplanner.shared.model.OVERDUE_WINDOW_MS
+import app.tumplanner.shared.model.PlanPrefs
 import app.tumplanner.shared.model.StudyPlanner
 import app.tumplanner.shared.model.TaskView
 import app.tumplanner.ui.Fmt
@@ -45,11 +46,12 @@ import app.tumplanner.ui.components.Empty
 import app.tumplanner.ui.components.FormActions
 import app.tumplanner.ui.components.FormSheet
 import app.tumplanner.ui.components.Group
-import app.tumplanner.ui.components.SegmentedToggle
+import app.tumplanner.ui.components.StepperRow
 import app.tumplanner.ui.components.groupColors
 import app.tumplanner.ui.fmt
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 
 /** What goes into a plan for the week of [days], and the plan itself. Pure, so it can be tested. */
@@ -73,13 +75,14 @@ internal fun weekPlanInput(
     withTasks: Boolean,
     withRecordings: Boolean,
     weekends: Boolean,
+    plan: PlanPrefs = PlanPrefs(),
 ): WeekPlanInput {
     val weekStart = Fmt.startOf(days.first())
     val weekEnd = Fmt.startOf(days.last().plus(1, DateTimeUnit.DAY))
     val windows =
         days
-            .filter { weekends || it.dayOfWeek.ordinal < WORKDAYS }
-            .map { d -> Fmt.startOf(d) + DAY_FROM_MIN * MINUTE to Fmt.startOf(d) + DAY_UNTIL_MIN * MINUTE }
+            .filter { d -> d.dayOfWeek.isoDayNumber in plan.days || (weekends && d.dayOfWeek.isoDayNumber >= SATURDAY) }
+            .map { d -> Fmt.at(d, plan.fromMin) to Fmt.at(d, plan.untilMin.coerceAtMost(LAST_MINUTE)) }
             .filter { it.second > now }
     val inWeek = events.filter { it.source.end > weekStart && it.source.start < weekEnd }
     val replace = inWeek.filter { it.planFor != null && it.own && it.source.start >= now }
@@ -104,7 +107,7 @@ internal fun weekPlanInput(
                             StudyPlanner.Work(
                                 t.id,
                                 t.title,
-                                t.estimateMin ?: DEFAULT_TASK_MIN,
+                                t.estimateMin ?: plan.defaultTaskMin,
                                 StudyPlanner.Kind.TASK,
                                 due,
                                 t.priority,
@@ -149,19 +152,34 @@ fun PlanWeekSheet(
     val lectures by model.lectures.collectAsState()
     val courses by model.courses.collectAsState()
     val rate by model.rate.collectAsState()
-    var capIndex by rememberSaveable { mutableIntStateOf(CAPS.indexOf(DEFAULT_CAP)) }
+    val prefs by model.prefs.collectAsState()
+    val p = prefs.plan
+    // Starts at the user's daily limit; changing it here is for this plan only.
+    var cap by rememberSaveable { mutableIntStateOf(p.dailyCapMin) }
     var withTasks by rememberSaveable { mutableStateOf(true) }
     var withRecordings by rememberSaveable { mutableStateOf(true) }
-    var weekends by rememberSaveable { mutableStateOf(false) }
+    // Days the settings leave out stay out; the chip only adds the weekend for this one plan.
+    var weekends by rememberSaveable { mutableStateOf(p.days.any { it >= SATURDAY }) }
     // Planned once per settings change, not per minute: the blocks must not move while the user picks.
-    val now = remember(capIndex, withTasks, withRecordings, weekends) { Fmt.now() }
+    val now = remember(cap, withTasks, withRecordings, weekends, p) { Fmt.now() }
     val input =
         remember(events, tasks, lectures, courses, rate, now) {
-            weekPlanInput(days, now, events, tasks, lectures, courses, rate, withTasks, withRecordings, weekends)
+            weekPlanInput(days, now, events, tasks, lectures, courses, rate, withTasks, withRecordings, weekends, p)
         }
     val plan =
-        remember(input, capIndex) {
-            StudyPlanner.plan(input.work, input.busy, StudyPlanner.Settings(input.windows, dailyCapMin = CAPS[capIndex]), now)
+        remember(input, cap) {
+            StudyPlanner.plan(
+                input.work,
+                input.busy,
+                StudyPlanner.Settings(
+                    input.windows,
+                    dailyCapMin = cap,
+                    maxBlockMin = p.maxBlockMin,
+                    minBlockMin = p.minBlockMin,
+                    breakMin = p.breakMin,
+                ),
+                now,
+            )
         }
     var skipped by remember(plan) { mutableStateOf(setOf<Int>()) }
     val chosen = plan.blocks.filterIndexed { i, _ -> i !in skipped }
@@ -182,17 +200,22 @@ fun PlanWeekSheet(
         },
     ) {
         Text(
-            "Fills your free time between ${Fmt.clock(DAY_FROM_MIN)} and ${Fmt.clock(DAY_UNTIL_MIN)} with open tasks " +
-                "and recordings, deadlines first. " +
+            "Fills your free time between ${Fmt.clock(p.fromMin)} and ${Fmt.clock(p.untilMin)} with open tasks " +
+                "and recordings, deadlines first, in blocks of up to ${Fmt.duration(p.maxBlockMin)}. " +
                 (if (rate != 1f) "Recordings count at your ${rate.toDouble().fmt()}× speed; " else "") +
-                "tasks without an estimate count as ${Fmt.duration(DEFAULT_TASK_MIN)}.",
+                "tasks without an estimate count as ${Fmt.duration(p.defaultTaskMin)}. Change this in Settings, Customize.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("At most per day", style = MaterialTheme.typography.titleSmallEmphasized)
-            SegmentedToggle(CAPS.indices.toList(), capIndex, { Fmt.duration(CAPS[it]) }, { capIndex = it }, Modifier.fillMaxWidth())
-        }
+        StepperRow(
+            "At most per day",
+            cap,
+            { cap = it },
+            CAP_STEP..MAX_CAP,
+            ListItemDefaults.segmentedShapes(0, 1),
+            step = CAP_STEP,
+            format = Fmt::duration,
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(withTasks, { withTasks = !withTasks }, { Text("Tasks") })
             FilterChip(withRecordings, { withRecordings = !withRecordings }, { Text("Recordings") })
@@ -294,13 +317,12 @@ fun PlanWeekSheet(
     }
 }
 
-private val CAPS = listOf(2 * 60, 3 * 60, 4 * 60, 6 * 60)
-private const val DEFAULT_CAP = 3 * 60
-private const val DAY_FROM_MIN = 9 * 60
-private const val DAY_UNTIL_MIN = 20 * 60
-private const val WORKDAYS = 5
-private const val MINUTE = 60_000L
-private const val DEFAULT_TASK_MIN = 60
+private const val CAP_STEP = 30
+private const val MAX_CAP = 12 * 60
+private const val SATURDAY = 6
+
+/** [Fmt.at] needs a time of day; a window "until 24:00" ends a minute early. */
+private const val LAST_MINUTE = 24 * 60 - 1
 private const val DEFAULT_LECTURE_MIN = 90
 private const val TASK_LOOKAHEAD_MS = 7L * 24 * 3_600_000
 private const val ROUND = 5

@@ -27,6 +27,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import app.tumplanner.data.WidgetFeed
+import app.tumplanner.ui.Fmt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,7 +54,8 @@ object Widgets {
     /** The feed as the app last wrote it; null before the first sync (or when it cannot be read). */
     fun feed(context: Context): WidgetFeed.Feed? {
         val file = File(context.filesDir, "tumplanner/${WidgetFeed.BLOB}")
-        return WidgetFeed.decode(file.takeIf { it.exists() }?.readText())
+        // The widgets draw in a process the app's screens may never have run in: the clock format comes with the feed.
+        return WidgetFeed.decode(file.takeIf { it.exists() }?.readText())?.also { Fmt.hour12 = it.hour12 }
     }
 
     /**

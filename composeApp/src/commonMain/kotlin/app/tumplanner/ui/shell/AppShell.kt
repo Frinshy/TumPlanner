@@ -90,6 +90,7 @@ import app.tumplanner.ui.courses.ProgressScreen
 import app.tumplanner.ui.lectures.LecturesScreen
 import app.tumplanner.ui.needsAttention
 import app.tumplanner.ui.settings.ConnectorDetailsSheet
+import app.tumplanner.ui.settings.CustomizeScreen
 import app.tumplanner.ui.settings.SessionLoginFlow
 import app.tumplanner.ui.settings.SettingsScreen
 import app.tumplanner.ui.tasks.TaskDetailsSheet
@@ -110,7 +111,11 @@ import kotlinx.coroutines.flow.collectLatest
  */
 @Composable
 fun MainScreen(model: AppModel) {
-    val tab = rememberSaveable { mutableStateOf(Dest.TODAY) }
+    // Opens on the tab the user picked; prefs are loaded before this composes (the model is ready).
+    val tab =
+        rememberSaveable {
+            mutableStateOf(Dest.entries.firstOrNull { it.name.equals(model.prefs.value.today.startTab, ignoreCase = true) } ?: Dest.TODAY)
+        }
     val taskTab = rememberSaveable { mutableStateOf(TaskTab.TODO) }
     val lectureCourse = rememberSaveable { mutableStateOf<String?>(null) }
     val pages =
@@ -280,6 +285,7 @@ fun MainScreen(model: AppModel) {
                             DetailScope(active = true) {
                                 when {
                                     route == Navigator.SETTINGS -> SettingsScreen(model, nav::back)
+                                    route == Navigator.CUSTOMIZE -> CustomizeScreen(model, nav::back)
                                     route == Navigator.PROGRESS -> ProgressScreen(model, nav::back)
                                     route.startsWith(
                                         Navigator.COURSE,
@@ -396,9 +402,15 @@ private fun openLink(
     link: String,
 ) {
     when {
+        link == Links.TODAY -> nav.select(Dest.TODAY)
         link == Links.TASKS -> nav.select(Dest.TASKS, TaskTab.TODO)
         link == Links.LECTURES -> nav.lectures(null)
         link == Links.SETTINGS -> nav.open(Navigator.SETTINGS)
+        link == Links.CUSTOMIZE -> {
+            nav.select(nav.tab)
+            nav.open(Navigator.SETTINGS)
+            nav.open(Navigator.CUSTOMIZE)
+        }
         link.startsWith(Links.TASK) -> nav.show(Dest.TASKS, Detail.Task(link.removePrefix(Links.TASK)))
         link == Links.CALENDAR -> nav.select(Dest.CALENDAR)
         link == Links.TIMER -> nav.timing = true

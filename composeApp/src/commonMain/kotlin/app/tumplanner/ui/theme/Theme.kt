@@ -34,9 +34,13 @@ fun AppTheme(
     dark: Boolean = isSystemInDarkTheme(),
     /** Use the wallpaper's colours where the platform has them. */
     dynamic: Boolean = true,
+    /** Course palette index for the accent instead of TUM blue, when the wallpaper's colours are not used. */
+    accent: Int? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = platformColorScheme(dark).takeIf { dynamic } ?: if (dark) DarkColors else LightColors
+    val colors =
+        platformColorScheme(dark).takeIf { dynamic }
+            ?: (if (dark) DarkColors else LightColors).let { base -> accent?.let { base.withAccent(it, dark) } ?: base }
     SystemBarsAppearance(dark)
     MaterialExpressiveTheme(
         colorScheme = colors,

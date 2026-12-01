@@ -44,8 +44,9 @@ fun activityByDay(
 @Composable
 fun ActivityCard(days: Map<Long, DayActivity>) {
     val today = Fmt.today().toEpochDays()
-    val thisMonday = today - Fmt.today().dayOfWeek.ordinal
-    val first = thisMonday - (WEEKS - 1) * DAYS_A_WEEK
+    // Columns are weeks from the day the user's weeks start on.
+    val thisWeek = Fmt.weekStartOf(Fmt.today()).toEpochDays()
+    val first = thisWeek - (WEEKS - 1) * DAYS_A_WEEK
     val streak = Activity.streak(days, today)
     val recent = (first..today).mapNotNull { days[it] }
     val c = MaterialTheme.colorScheme

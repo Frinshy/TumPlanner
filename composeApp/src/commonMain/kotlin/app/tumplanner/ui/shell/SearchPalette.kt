@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -97,6 +98,13 @@ private sealed interface Hit {
         override val key get() = "l" + l.id
     }
 
+    /** A setting: opens the page it is on. */
+    data class Setting(
+        val s: SettingEntry,
+    ) : Hit {
+        override val key get() = "s" + s.title
+    }
+
     /** What was typed, as a new task. */
     data class Add(
         val q: QuickTask,
@@ -133,12 +141,13 @@ fun SearchPalette(
             .filter { it.isNotEmpty() }
     // "+ …" is a new task first; any other text can still become one from the end of the list.
     val adding = query.trimStart().startsWith("+")
-    val quick = remember(query, courses) { parseQuickTask(query, courses, Fmt.now())?.let(Hit::Add) }
+    val quick = remember(query, courses) { parseQuickTask(query, courses, Fmt.now(), model.prefs.value.tasks.quickDueMin)?.let(Hit::Add) }
     val found =
         remember(tokens, courses, tasks, events, lectures, adding) {
             if (tokens.isEmpty() || adding) emptyList() else search(tokens, courses, tasks, events, lectures, numbers, now)
         }
-    val hits = if (adding) listOfNotNull(quick) else found + listOfNotNull(quick)
+    val settings = if (adding || tokens.isEmpty()) emptyList() else searchSettings(tokens).map(Hit::Setting)
+    val hits = if (adding) listOfNotNull(quick) else found + settings + listOfNotNull(quick)
     val open: (Hit) -> Unit = { h ->
         onDismiss()
         when (h) {
@@ -153,6 +162,11 @@ fun SearchPalette(
             is Hit.Event -> nav.show(Dest.CALENDAR, Detail.Event(h.e.id))
             is Hit.Recording -> model.openPlayer(h.l)
             is Hit.Add -> model.addTask(h.q.title, h.q.due, h.q.courseId, h.q.important)
+            is Hit.Setting -> {
+                nav.select(nav.tab)
+                if (h.s.page != Navigator.SETTINGS) nav.open(Navigator.SETTINGS)
+                nav.open(h.s.page)
+            }
         }
     }
     val compact = LocalWindowClass.current.compact
@@ -263,6 +277,7 @@ private fun HitRow(
                             ?.let { Fmt.day(Fmt.local(it).date) },
                     ).joinToString(" · "),
                 )
+            is Hit.Setting -> Triple("Setting", h.s.title, h.s.where)
             is Hit.Add ->
                 Triple(
                     "Add task",
@@ -285,6 +300,7 @@ private fun HitRow(
                 is Hit.Event -> HitIcon(Icons.Rounded.Event)
                 is Hit.Recording -> HitIcon(Icons.Rounded.OndemandVideo)
                 is Hit.Add -> HitIcon(Icons.Rounded.Add)
+                is Hit.Setting -> HitIcon(Icons.Rounded.Tune)
             }
         },
         overlineContent = { Text(kind) },

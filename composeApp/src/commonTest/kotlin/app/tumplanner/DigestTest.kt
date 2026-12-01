@@ -1,6 +1,7 @@
 package app.tumplanner
 
 import app.tumplanner.data.Digest
+import app.tumplanner.data.DigestPart
 import app.tumplanner.shared.model.CourseView
 import app.tumplanner.shared.model.EventKind
 import app.tumplanner.shared.model.EventSource
@@ -69,5 +70,14 @@ class DigestTest {
         assertEquals(Digest.DAYS, r.size)
         assertEquals(midnight + 24 * h + 7 * h + 30 * 60_000L, r.first().at, "today's 7:30 has passed: tomorrow first")
         assertEquals("A free day", r.first().title)
+    }
+
+    @Test
+    fun saysOnlyThePartsTheUserWants() {
+        val events = listOf(session("x", midnight + 9 * h, EventKind.EXAM), session("b", midnight + 10 * h))
+        val tasks = listOf(task("Blatt 4", midnight + 23 * h))
+        val (_, text) = Digest.text(day, events, tasks, emptyList(), courses, zone, setOf(DigestPart.EXAMS, DigestPart.DUE))!!
+        assertEquals("Exam: DS at 09:00. Due: Blatt 4", text)
+        assertNull(Digest.text(day, emptyList(), tasks, emptyList(), courses, zone, setOf(DigestPart.SESSIONS)), "nothing left to say")
     }
 }

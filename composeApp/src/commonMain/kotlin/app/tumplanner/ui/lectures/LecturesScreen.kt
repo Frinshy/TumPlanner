@@ -326,15 +326,15 @@ private fun byWeek(
                     monday == thisWeek -> "This week"
                     monday.toEpochDays() == thisWeek.toEpochDays() - WEEK_DAYS -> "Last week"
                     else -> {
-                        val sunday = LocalDate.fromEpochDays(monday.toEpochDays() + WEEK_DAYS - 1)
-                        "${monday.day}.${monday.month.ordinal + 1}. – ${sunday.day}.${sunday.month.ordinal + 1}."
+                        val last = LocalDate.fromEpochDays(monday.toEpochDays() + WEEK_DAYS - 1)
+                        "${monday.day}.${monday.month.ordinal + 1}. – ${last.day}.${last.month.ordinal + 1}."
                     }
                 }
             title to items
         }
 }
 
-private fun weekStart(d: LocalDate): LocalDate = LocalDate.fromEpochDays(d.toEpochDays() - d.dayOfWeek.ordinal)
+private fun weekStart(d: LocalDate): LocalDate = Fmt.weekStartOf(d)
 
 /** Narrow panes: one chip per course, "All" first; scrolls sideways. */
 @Composable

@@ -47,6 +47,7 @@ import app.tumplanner.shared.model.GradeView
 import app.tumplanner.shared.model.Grades
 import app.tumplanner.shared.model.StudyView
 import app.tumplanner.shared.model.StudyWeek
+import app.tumplanner.shared.model.TargetPrefs
 import app.tumplanner.ui.Fmt
 import app.tumplanner.ui.components.AppPage
 import app.tumplanner.ui.components.CourseMark
@@ -64,8 +65,6 @@ import app.tumplanner.ui.components.groupColors
 import app.tumplanner.ui.fmt
 import app.tumplanner.ui.shell.LocalNavigator
 import app.tumplanner.ui.theme.Dimens
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.minus
 
 /** ECTS towards the degree and the modules the user entered. */
 @Composable
@@ -78,6 +77,7 @@ fun ProgressScreen(
     val studies by model.studies.collectAsState()
     val tasks by model.tasks.collectAsState()
     val watchedDays by model.watchedDays.collectAsState()
+    val prefs by model.prefs.collectAsState()
     var editing by remember { mutableStateOf<GradeView?>(null) }
     var adding by remember { mutableStateOf(false) }
     val degree = DegreeProgress.of(grades)
@@ -93,10 +93,10 @@ fun ProgressScreen(
             item(key = "activityH") { Section("Activity") }
             item(key = "activity") { ActivityCard(remember(tasks, watchedDays, studies) { activityByDay(tasks, watchedDays, studies) }) }
             item(key = "studyH") { Section("Study time this week") }
-            item(key = "study") { StudyCard(studies, grades, courses) }
+            item(key = "study") { StudyCard(studies, grades, courses, prefs.targets) }
             if (degree.remainingEcts > 0 && degree.average != null) {
                 item(key = "needH") { Section("What do I need?") }
-                item(key = "need") { NeededCard(degree) }
+                item(key = "need") { NeededCard(degree, prefs.targets.gradeGoal) }
             }
         }
         val modules: LazyListScope.() -> Unit = {
@@ -304,12 +304,12 @@ private fun StudyCard(
     studies: List<StudyView>,
     grades: List<GradeView>,
     courses: List<CourseView>,
+    targets: TargetPrefs,
 ) {
     val nav = LocalNavigator.current
-    val today = Fmt.today()
-    val from = Fmt.startOf(today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY))
+    val from = Fmt.startOf(Fmt.weekStartOf(Fmt.today()))
     val ects = grades.filter { it.grade == null && it.courseId != null }.associate { it.courseId!! to it.ects }
-    val week = StudyWeek.of(studies, from, Long.MAX_VALUE, ects)
+    val week = StudyWeek.of(studies, from, Long.MAX_VALUE, ects, targets.hoursPerEcts, targets.semesterWeeks, targets.perCourseMin)
     val byId = courses.associateBy { it.id }
     val rows = (week.minutes.keys + week.targets.keys).distinct().sortedByDescending { week.minutes[it] ?: 0 }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -317,7 +317,8 @@ private fun StudyCard(
             if (studies.isEmpty()) {
                 "Start the study timer from the header to track time per course."
             } else {
-                "${Fmt.duration(week.total)} so far. 1 ECTS is about 30 h of work, about 2 h a week over a semester."
+                "${Fmt.duration(week.total)} so far. 1 ECTS is about ${targets.hoursPerEcts} h of work, spread over " +
+                    "${targets.semesterWeeks} weeks. Change this in Settings, Customize."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -357,13 +358,18 @@ private fun StudyCard(
  * counts.
  */
 @Composable
-private fun NeededCard(d: DegreeProgress) {
-    var goal by rememberSaveable { mutableStateOf(DEFAULT_GOAL) }
+private fun NeededCard(
+    d: DegreeProgress,
+    defaultGoal: Double,
+) {
+    var goal by rememberSaveable(defaultGoal) { mutableStateOf(defaultGoal) }
     val needed = d.neededAverage(goal)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Final grade I want", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            GOALS.forEach { g -> FilterChip(selected = g == goal, onClick = { goal = g }, label = { Text("${g.fmt(1)} or better") }) }
+            (GOALS + defaultGoal).distinct().sorted().forEach { g ->
+                FilterChip(selected = g == goal, onClick = { goal = g }, label = { Text("${g.fmt(1)} or better") })
+            }
         }
         val c = MaterialTheme.colorScheme
         val (text, color) =
@@ -385,7 +391,6 @@ private fun NeededCard(d: DegreeProgress) {
 }
 
 private val GOALS = listOf(1.3, 1.5, 1.7, 2.0, 2.3, 2.5, 3.0)
-private const val DEFAULT_GOAL = 2.0
 private const val TRACK_ALPHA = 0.2f
 private const val BEST = 1.0
 private const val WORST = 5.0

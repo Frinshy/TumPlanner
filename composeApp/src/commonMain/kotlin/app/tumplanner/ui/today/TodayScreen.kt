@@ -57,6 +57,7 @@ import app.tumplanner.shared.model.ConnectorState
 import app.tumplanner.shared.model.CourseView
 import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.LectureView
+import app.tumplanner.shared.model.TodayPrefs
 import app.tumplanner.shared.model.dueWithin
 import app.tumplanner.shared.model.navigaTumUrl
 import app.tumplanner.shared.model.rooms
@@ -113,6 +114,8 @@ fun TodayScreen(model: AppModel) {
     val courses by model.courses.collectAsState()
     val sync by model.sync.collectAsState()
     val rate by model.rate.collectAsState()
+    val prefs by model.prefs.collectAsState()
+    val tp = prefs.today
     val nav = LocalNavigator.current
     val details = LocalDetails.current
     // Re-render every minute so "starts in 12 min" stays true.
@@ -130,19 +133,28 @@ fun TodayScreen(model: AppModel) {
     val todays = visible.filter { it.source.start < dayEnd && it.source.end > dayStart }
     val current = visible.firstOrNull { !it.source.allDay && now in it.source.start until it.source.end }
     val next = visible.firstOrNull { !it.source.allDay && it.source.start > now }
-    val week = tasks.filter { it.dueWithin(now, DEADLINE_WINDOW) }.sortedForWork()
-    val deadlines = week.take(MAX_DEADLINES)
+    val week = tasks.filter { it.dueWithin(now, tp.deadlineDays * DAY) }.sortedForWork()
+    val deadlines = week.take(tp.maxDeadlines)
+    val noDue = if (tp.deadlineDays == 1) "No deadlines in the next day." else "No deadlines in the next ${tp.deadlineDays} days."
     val problems = connectors.filter { it.state.needsAttention() }
     val nothingConnected = connectors.isNotEmpty() && connectors.all { it.state == ConnectorState.NOT_CONNECTED }
     val backlog = lectures.backlog()
     val resume = lectures.continueWatching()
 
-    val hero = current ?: next
+    val hero = (current ?: next).takeIf { tp.shows(TodayPrefs.NOW) }
     val numbers = remember(lectures) { lectures.numbers() }
     val recordings = remember(lectures, todays) { lectures.recordingsFor(todays) }
     // Started ones first, then the oldest not watched: the next few to catch up on.
-    val catchUp = (resume + backlog).distinct()
-    val exams = events.upcomingExams(now).take(MAX_EXAMS)
+    val catchUp = (resume + backlog).distinct().takeIf { tp.shows(TodayPrefs.CATCH_UP) }.orEmpty()
+    val exams =
+        events
+            .upcomingExams(now, tp.examDays)
+            .take(tp.maxExams)
+            .takeIf { tp.shows(TodayPrefs.EXAMS) }
+            .orEmpty()
+    val showSchedule = tp.shows(TodayPrefs.SCHEDULE)
+    val showDue = tp.shows(TodayPrefs.DEADLINES)
+    val showCatchUp = tp.shows(TodayPrefs.CATCH_UP)
     val wide = LocalWindowClass.current.twoPane
 
     val banner: @Composable () -> Unit = {
@@ -210,46 +222,70 @@ fun TodayScreen(model: AppModel) {
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding)) {
                     banner()
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-                        if (hero != null) {
-                            NowCard(hero, live = hero == current, now, Modifier.weight(HERO_WEIGHT).fillMaxHeight()) {
-                                details.open(Detail.Event(hero.id))
+                    if (tp.shows(TodayPrefs.NOW) || tp.shows(TodayPrefs.STATS)) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                            if (hero != null) {
+                                NowCard(hero, live = hero == current, now, Modifier.weight(HERO_WEIGHT).fillMaxHeight()) {
+                                    details.open(Detail.Event(hero.id))
+                                }
+                            } else if (tp.shows(TodayPrefs.NOW)) {
+                                FreeCard(Modifier.weight(HERO_WEIGHT).fillMaxHeight())
                             }
-                        } else {
-                            FreeCard(Modifier.weight(HERO_WEIGHT).fillMaxHeight())
-                        }
-                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-                            stats(Modifier.fillMaxWidth().weight(1f), true)
+                            if (tp.shows(TodayPrefs.STATS)) {
+                                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                                    stats(Modifier.fillMaxWidth().weight(1f), true)
+                                }
+                            }
                         }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val three = maxWidth >= THREE_COLUMNS
+                        // The sections in the user's order, filled into the columns left to right.
+                        val sections =
+                            tp.order.filter {
+                                when (it) {
+                                    TodayPrefs.EXAMS -> exams.isNotEmpty()
+                                    TodayPrefs.SCHEDULE -> showSchedule
+                                    TodayPrefs.DEADLINES -> showDue
+                                    TodayPrefs.CATCH_UP -> showCatchUp && (three || catchUp.isNotEmpty())
+                                    else -> false
+                                }
+                            }
+                        val columns = if (three) 3 else 2
                         Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-                            Column(Modifier.weight(1f)) {
-                                scheduleHeader()
-                                if (todays.isEmpty()) Empty("Nothing scheduled today.", Icons.Rounded.WbSunny)
-                                Group(
-                                    todays,
-                                ) { e, shapes -> EventRow(e, now, shapes, recording = recordings[e.id], onWatch = model::openPlayer) }
-                                if (!three && catchUp.isNotEmpty()) {
-                                    catchUpHeader()
-                                    CardColumns(model, catchUp.take(MAX_CARDS_TWO), courses, numbers, 2)
-                                }
-                            }
-                            Column(Modifier.weight(1f)) {
-                                if (exams.isNotEmpty()) {
-                                    examsHeader()
-                                    Group(exams) { e, shapes -> ExamRow(e, now, courses, shapes) }
-                                }
-                                dueHeader()
-                                if (deadlines.isEmpty()) Empty("No deadlines in the next 7 days.", Icons.Rounded.DoneAll)
-                                Group(deadlines) { t, shapes -> TaskRow(model, t, shapes, now) }
-                            }
-                            if (three) {
+                            for (col in 0 until columns) {
                                 Column(Modifier.weight(1f)) {
-                                    catchUpHeader()
-                                    if (catchUp.isEmpty()) Empty("All recordings watched.", Icons.Rounded.OndemandVideo)
-                                    CardColumns(model, catchUp.take(MAX_CARDS_THREE), courses, numbers, 2)
+                                    sections.filterIndexed { i, _ -> i * columns / sections.size.coerceAtLeast(1) == col }.forEach { key ->
+                                        when (key) {
+                                            TodayPrefs.EXAMS -> {
+                                                examsHeader()
+                                                Group(exams) { e, shapes -> ExamRow(e, now, courses, shapes) }
+                                            }
+                                            TodayPrefs.SCHEDULE -> {
+                                                scheduleHeader()
+                                                if (todays.isEmpty()) Empty("Nothing scheduled today.", Icons.Rounded.WbSunny)
+                                                Group(todays) { e, shapes ->
+                                                    EventRow(e, now, shapes, recording = recordings[e.id], onWatch = model::openPlayer)
+                                                }
+                                            }
+                                            TodayPrefs.DEADLINES -> {
+                                                dueHeader()
+                                                if (deadlines.isEmpty()) Empty(noDue, Icons.Rounded.DoneAll)
+                                                Group(deadlines) { t, shapes -> TaskRow(model, t, shapes, now) }
+                                            }
+                                            TodayPrefs.CATCH_UP -> {
+                                                catchUpHeader()
+                                                if (catchUp.isEmpty()) Empty("All recordings watched.", Icons.Rounded.OndemandVideo)
+                                                CardColumns(
+                                                    model,
+                                                    catchUp.take(if (three) MAX_CARDS_THREE else MAX_CARDS_TWO),
+                                                    courses,
+                                                    numbers,
+                                                    2,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -260,31 +296,51 @@ fun TodayScreen(model: AppModel) {
         } else {
             AppList(padding) {
                 item(key = "banner") { banner() }
-                hero?.let { e ->
-                    item(
-                        key = "hero",
-                    ) { NowCard(e, live = e == current, now, Modifier.padding(top = 8.dp)) { details.open(Detail.Event(e.id)) } }
-                }
-                item(key = "stats") {
-                    Row(Modifier.fillMaxWidth().padding(top = Dimens.gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        stats(Modifier.weight(1f), false)
+                // The sections in the user's order.
+                for (key in tp.order) {
+                    when (key) {
+                        TodayPrefs.NOW ->
+                            hero?.let { e ->
+                                item(key = "hero") {
+                                    NowCard(e, live = e == current, now, Modifier.padding(top = 8.dp)) { details.open(Detail.Event(e.id)) }
+                                }
+                            }
+                        TodayPrefs.STATS ->
+                            if (tp.shows(TodayPrefs.STATS)) {
+                                item(key = "stats") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = Dimens.gap),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        stats(Modifier.weight(1f), false)
+                                    }
+                                }
+                            }
+                        TodayPrefs.EXAMS ->
+                            if (exams.isNotEmpty()) {
+                                item(key = "exams") { examsHeader() }
+                                group(exams, { "x" + it.id }) { e, shapes -> ExamRow(e, now, courses, shapes) }
+                            }
+                        TodayPrefs.SCHEDULE ->
+                            if (showSchedule) {
+                                item(key = "schedule") { scheduleHeader() }
+                                if (todays.isEmpty()) item(key = "free") { Empty("Nothing scheduled today.", Icons.Rounded.WbSunny) }
+                                group(todays, { "t" + it.id }) { e, shapes ->
+                                    EventRow(e, now, shapes, recording = recordings[e.id], onWatch = model::openPlayer)
+                                }
+                            }
+                        TodayPrefs.DEADLINES ->
+                            if (showDue) {
+                                item(key = "due") { dueHeader() }
+                                if (deadlines.isEmpty()) item(key = "nodue") { Empty(noDue, Icons.Rounded.DoneAll) }
+                                group(deadlines, { "d" + it.id }) { t, shapes -> TaskRow(model, t, shapes, now) }
+                            }
+                        TodayPrefs.CATCH_UP ->
+                            if (catchUp.isNotEmpty()) {
+                                item(key = "catchup") { catchUpHeader() }
+                                item(key = "carousel") { LectureCarousel(model, catchUp.take(MAX_CAROUSEL), courses, numbers) }
+                            }
                     }
-                }
-                if (exams.isNotEmpty()) {
-                    item(key = "exams") { examsHeader() }
-                    group(exams, { "x" + it.id }) { e, shapes -> ExamRow(e, now, courses, shapes) }
-                }
-                item(key = "schedule") { scheduleHeader() }
-                if (todays.isEmpty()) item(key = "free") { Empty("Nothing scheduled today.", Icons.Rounded.WbSunny) }
-                group(todays, { "t" + it.id }) { e, shapes ->
-                    EventRow(e, now, shapes, recording = recordings[e.id], onWatch = model::openPlayer)
-                }
-                item(key = "due") { dueHeader() }
-                if (deadlines.isEmpty()) item(key = "nodue") { Empty("No deadlines in the next 7 days.", Icons.Rounded.DoneAll) }
-                group(deadlines, { "d" + it.id }) { t, shapes -> TaskRow(model, t, shapes, now) }
-                if (catchUp.isNotEmpty()) {
-                    item(key = "catchup") { catchUpHeader() }
-                    item(key = "carousel") { LectureCarousel(model, catchUp.take(MAX_CAROUSEL), courses, numbers) }
                 }
             }
         }
@@ -431,9 +487,7 @@ private fun ProblemBanner(
 
 private const val MINUTE = 60_000L
 private const val SOON = 3 * 60 * MINUTE
-private const val DEADLINE_WINDOW = 7 * 24 * 60 * MINUTE
-private const val MAX_DEADLINES = 8
-private const val MAX_EXAMS = 3
+private const val DAY = 24 * 60 * MINUTE
 private const val TRACK_ALPHA = 0.3f
 private const val MAX_CAROUSEL = 8
 private const val MAX_CARDS_TWO = 4

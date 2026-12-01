@@ -66,6 +66,23 @@ The apps work offline and sync through the server.
 - **Tests:** `shared/src/commonTest/.../sync/SyncSimulation.kt` runs thousands of seeded runs with many clients,
   dropped and duplicated requests, offline periods, restarts and connector writes. All clients must end up equal.
 
+## Settings
+
+- **Synced:** the user's own settings live in user-only records of the `pref` collection, so they travel with sync
+  and backups like everything else. `pref:calendar` holds hidden series and "only this semester";
+  `pref:app` holds everything on the Customize page (`shared/.../model/Preferences.kt`): study timer and breaks,
+  Plan my week, study targets, calendar and clock, player, Today, task defaults and widgets. Each setting is its
+  own user field named `group.setting` (`timer.presets`, `calendar.hour12`), so two devices changing different
+  settings both keep their change. Missing or unreadable values fall back to their defaults one by one, and every
+  value is clamped to a sensible range when read.
+- **Per task:** the user field `remind` on a task holds its own reminder times (minutes before the deadline; an
+  empty list means none). Without it the device's reminder settings apply.
+- **Per device:** theme, accent colour, notifications (reminder times, the morning summary and its parts), the
+  player speed (unless kept per course), the running study timer and offline downloads are blobs on the device
+  (`BlobStore`), not synced: a phone and a laptop may differ.
+- The widgets draw from a JSON feed the app writes (`WidgetFeed`), which also carries the clock format, so they
+  follow the settings with the app closed.
+
 ## API
 
 All `/v1` routes need `Authorization: Bearer <Supabase access token>`; on a 401 the apps refresh once, then sign out.

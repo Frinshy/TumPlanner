@@ -11,6 +11,7 @@ class RemindersTest {
         id: String,
         due: Long?,
         done: Boolean = false,
+        remind: List<Int>? = null,
     ) = TaskView(
         id = id,
         title = "Blatt $id",
@@ -24,6 +25,7 @@ class RemindersTest {
         priority = 0,
         notes = null,
         tags = emptySet(),
+        remindMin = remind,
     )
 
     @Test
@@ -69,5 +71,40 @@ class RemindersTest {
         assertEquals(emptySet(), Reminders.added(null, setOf("a")), "first sync is the baseline")
         assertEquals(emptySet(), Reminders.added(emptySet(), setOf("a")))
         assertEquals(setOf("c"), Reminders.added(setOf("a", "b"), setOf("a", "c")))
+    }
+
+    @Test
+    fun aTaskWithItsOwnTimesUsesThemAndAnEmptyListMeansNone() {
+        val r =
+            Reminders.deadlines(
+                listOf(
+                    task("own", now + 30 * h, remind = listOf(45)),
+                    task("quiet", now + 30 * h, remind = emptyList()),
+                    task(
+                        "usual",
+                        now + 30 * h,
+                    ),
+                ),
+                { null },
+                now,
+            )
+        assertEquals(
+            listOf("usual" to now + 6 * h, "usual" to now + 28 * h, "own" to now + 30 * h - 45 * 60_000L),
+            r.map {
+                it.taskId to
+                    it.at
+            },
+        )
+        assertEquals("Due in 45 min · DS 26/27", r[2].text)
+    }
+
+    @Test
+    fun customTimesReadNaturally() {
+        assertEquals("1 h 30 min", Reminders.span(90))
+        assertEquals("1 d 6 h", Reminders.span(30 * 60))
+        assertEquals("2 weeks", Reminders.span(14 * 24 * 60))
+        assertEquals(36 * 60, Reminders.custom(36, 60))
+        assertEquals(null, Reminders.custom(0, 60))
+        assertEquals(null, Reminders.custom(60, 24 * 60), "more than four weeks")
     }
 }

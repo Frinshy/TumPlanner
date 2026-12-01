@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -35,11 +34,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.tumplanner.data.AppModel
+import app.tumplanner.data.DigestPart
 import app.tumplanner.data.NotifyAccess
 import app.tumplanner.data.NotifySettings
-import app.tumplanner.data.label
 import app.tumplanner.shared.model.Reminders
 import app.tumplanner.ui.components.Banner
+import app.tumplanner.ui.components.ReminderChips
 import app.tumplanner.ui.components.SwitchRow
 import app.tumplanner.ui.components.TimeButton
 import app.tumplanner.ui.components.groupColors
@@ -130,6 +130,30 @@ internal fun NotificationSettings(model: AppModel) {
                     Text("Today's sessions, what is due and what is left to watch, in one notification")
                     if (settings.digest) {
                         TimeButton("At", settings.digestMin, { model.setNotify(settings.copy(digestMin = it)) }, Modifier.fillMaxWidth())
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DigestPart.entries.forEach { part ->
+                                val on = part in settings.digestParts
+                                FilterChip(
+                                    selected = on,
+                                    // One part at least: an empty summary would never come.
+                                    enabled = !on || settings.digestParts.size > 1,
+                                    onClick = {
+                                        model.setNotify(
+                                            settings.copy(
+                                                digestParts =
+                                                    if (on) {
+                                                        settings.digestParts - part
+                                                    } else {
+                                                        settings.digestParts +
+                                                            part
+                                                    },
+                                            ),
+                                        )
+                                    },
+                                    label = { Text(part.label) },
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -170,21 +194,8 @@ private fun DeadlineRow(
             Column {
                 Text(if (settings.deadlines) chosen.joinToString(", ") { Reminders.span(it) } + " before" else "Off")
                 AnimatedVisibility(settings.deadlines) {
-                    FlowRow(
-                        Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Reminders.OPTIONS_MIN.forEach { off ->
-                            val on = off in chosen
-                            FilterChip(
-                                selected = on,
-                                // The last one stays: no reminder times means the switch is off.
-                                enabled = !on || chosen.size > 1,
-                                onClick = { onChange(settings.copy(offsets = if (on) chosen - off else chosen + off)) },
-                                label = { Text(Reminders.span(off)) },
-                            )
-                        }
-                    }
+                    // The last one stays: no reminder times means the switch is off.
+                    ReminderChips(chosen, { onChange(settings.copy(offsets = it)) }, keepOne = true, Modifier.padding(top = 8.dp))
                 }
             }
         },

@@ -16,11 +16,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
@@ -138,6 +140,18 @@ fun SettingsScreen(
             }
         }
         val notifications: LazyListScope.() -> Unit = {
+            item(key = "customizeH") { Section("Customize") }
+            item(key = "customize") {
+                SegmentedListItem(
+                    onClick = { nav.open(Navigator.CUSTOMIZE) },
+                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    colors = groupColors(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    leadingContent = { Icon(Icons.Rounded.Tune, null) },
+                    supportingContent = { Text("Study timer and breaks, planning, targets, calendar, player, Today, tasks and widgets") },
+                    trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                ) { Text("Customize TumPlanner") }
+            }
             item(key = "lookH") { Section("Appearance") }
             item(key = "look") { AppearanceSettings(model) }
             item(key = "notifyH") { Section("Notifications") }

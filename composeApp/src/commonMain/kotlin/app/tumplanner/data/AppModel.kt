@@ -26,6 +26,7 @@ import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.GradeView
 import app.tumplanner.shared.model.LectureView
 import app.tumplanner.shared.model.ModelJson
+import app.tumplanner.shared.model.Preferences
 import app.tumplanner.shared.model.Prefs
 import app.tumplanner.shared.model.Reminder
 import app.tumplanner.shared.model.Reminders
@@ -40,6 +41,7 @@ import app.tumplanner.shared.model.toCourseView
 import app.tumplanner.shared.model.toEventView
 import app.tumplanner.shared.model.toGradeView
 import app.tumplanner.shared.model.toLectureView
+import app.tumplanner.shared.model.toPreferences
 import app.tumplanner.shared.model.toStudyView
 import app.tumplanner.shared.model.toTaskView
 import app.tumplanner.shared.model.userBool
@@ -48,6 +50,7 @@ import app.tumplanner.shared.sync.Edit
 import app.tumplanner.shared.sync.Hlc
 import app.tumplanner.shared.sync.SyncEngine
 import app.tumplanner.shared.sync.SyncResult
+import app.tumplanner.ui.Fmt
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
@@ -77,11 +80,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -200,6 +205,10 @@ class AppModel(
 
     /** Lists show only the current semester ([Semester]); synced, so every device agrees. */
     val semesterOnly: StateFlow<Boolean> = _semesterOnly.asStateFlow()
+    private val _prefs = MutableStateFlow(Preferences())
+
+    /** What the user customised; synced ([Preferences]). */
+    val prefs: StateFlow<Preferences> = _prefs.asStateFlow()
     private val _playing = MutableStateFlow<String?>(null)
 
     /** Id of the recording open in the player, if any. */
@@ -258,6 +267,7 @@ class AppModel(
                 Appearance(
                     ThemeMode.entries.firstOrNull { it.name == blobs.read(THEME) } ?: ThemeMode.SYSTEM,
                     blobs.read(DYNAMIC_COLOR) != "false",
+                    blobs.read(ACCENT)?.toIntOrNull(),
                 )
             _notify.value = readNotify()
             _rate.value = playerRate()
@@ -548,6 +558,53 @@ class AppModel(
         edit(Prefs.CALENDAR, if (hidden) Edit(addTags = tag) else Edit(removeTags = tag), Collections.PREF)
     }
 
+    /**
+     * Time and week formatting follow the preferences everywhere: the screens, notifications and the feed the
+     * widgets draw from, also while no screen is open.
+     */
+    private fun applyFormat(p: Preferences) {
+        Fmt.hour12 = p.calendar.hour12
+        Fmt.weekStart = DayOfWeek(p.calendar.weekStart)
+    }
+
+    /**
+     * Preferences set but maybe not in the store yet. A refresh that runs meanwhile shows these instead of what it
+     * read, so a setting never jumps back for a moment.
+     */
+    @Volatile private var prefsPreview: Preferences? = null
+
+    /** Changes the user's [Preferences]; only the settings that changed are sent, so other devices' edits survive. */
+    fun setPrefs(change: (Preferences) -> Preferences) {
+        val old = _prefs.value
+        val new = change(old).sane()
+        if (new == old) return
+        prefsPreview = new
+        _prefs.value = new
+        applyFormat(new)
+        launchCatching {
+            try {
+                engine.edit(Collections.PREF, Prefs.APP, Edit(set = new.changedFrom(old)))
+            } finally {
+                // Only after the store has it; a newer change keeps its own preview.
+                if (prefsPreview === new) prefsPreview = null
+                afterEdit()
+            }
+        }
+    }
+
+    /** The study timer's default course, unless it is hidden or gone by now. */
+    fun timerCourse(): String? =
+        _prefs.value.timer.defaultCourseId
+            ?.takeIf { id -> _courses.value.any { it.id == id && !it.hidden } }
+
+    /** Every customised setting back to its default, on all devices; the message offers to take it back. */
+    fun resetPrefs() {
+        val old = _prefs.value
+        if (old == Preferences()) return
+        setPrefs { Preferences() }
+        offerUndo("Settings reset to defaults") { setPrefs { old } }
+    }
+
     /** Hidden courses keep their tasks; only their sessions leave the calendar and Today. */
     fun setSemesterOnly(on: Boolean) =
         edit(Prefs.CALENDAR, Edit(set = mapOf(UserFields.SEMESTER_ONLY to JsonPrimitive(on))), Collections.PREF)
@@ -584,7 +641,7 @@ class AppModel(
                 put(UserFields.TITLE, JsonPrimitive(title.trim()))
                 due?.let { put(UserFields.DUE, JsonPrimitive(it)) }
                 courseId?.let { put(UserFields.COURSE_ID, JsonPrimitive(it)) }
-                if (important) put(UserFields.PRIORITY, JsonPrimitive(1))
+                if (important || _prefs.value.tasks.defaultPriority > 0) put(UserFields.PRIORITY, JsonPrimitive(1))
             }
         edit("user:${newId()}", Edit(set = set))
     }
@@ -699,7 +756,11 @@ class AppModel(
         val set =
             buildMap {
                 put(UserFields.POSITION, JsonPrimitive(f))
-                if (f >= WATCHED_AT * end.coerceIn(0.0, 1.0) && !lecture.watched) put(UserFields.WATCHED, JsonPrimitive(true))
+                if (f >= _prefs.value.player.watchedAt * end.coerceIn(0.0, 1.0) &&
+                    !lecture.watched
+                ) {
+                    put(UserFields.WATCHED, JsonPrimitive(true))
+                }
             }
         edit(lecture.id, Edit(set = set), Collections.LECTURE)
         if (UserFields.WATCHED in set) logWatched(lecture.id, true)
@@ -743,32 +804,49 @@ class AppModel(
     fun startTimer(
         courseId: String?,
         focusMin: Int?,
-    ) {
-        val t = StudyTimer(now(), courseId, focusMin)
+    ) = runTimer(StudyTimer(now(), courseId, focusMin))
+
+    /** Ends a break early and starts the next focus block. */
+    fun skipBreak() {
+        val t = _timer.value?.takeIf { it.onBreak } ?: return
+        runTimer(t.nextFocus(_prefs.value.timer, now()))
+    }
+
+    private fun runTimer(t: StudyTimer?) {
         _timer.value = t
+        if (t == null) focusJob?.cancel()
         scope.launch {
-            blobs.write(TIMER, listOf(t.start, t.courseId.orEmpty(), t.focusMin ?: "").joinToString("|"))
+            blobs.write(
+                TIMER,
+                t
+                    ?.let {
+                        listOf(
+                            it.start,
+                            it.courseId.orEmpty(),
+                            it.focusMin ?: "",
+                            it.breakMin ?: "",
+                            it.round,
+                        ).joinToString("|")
+                    }.orEmpty(),
+            )
             notifyChanges()
         }
-        watchFocus()
+        if (t != null) watchFocus()
     }
 
-    /** Stops the timer and keeps the time as a study session (from a minute on). */
+    /** Stops the timer and keeps the time as a study session (from a minute on); a break is not study time. */
     fun stopTimer() {
         val t = _timer.value ?: return
-        saveStudy(t, minOf(now(), t.end ?: Long.MAX_VALUE))
+        if (t.onBreak) runTimer(null) else saveStudy(t, minOf(now(), t.end ?: Long.MAX_VALUE))
     }
 
+    /** Keeps [t] up to [end] as study time and runs [next] (a break) or nothing. */
     private fun saveStudy(
         t: StudyTimer,
         end: Long,
+        next: StudyTimer? = null,
     ) {
-        _timer.value = null
-        focusJob?.cancel()
-        scope.launch {
-            blobs.write(TIMER, "")
-            notifyChanges()
-        }
+        runTimer(next)
         if (end - t.start < MIN_STUDY_MS) return
         val set =
             buildMap {
@@ -781,7 +859,11 @@ class AppModel(
 
     fun deleteStudy(id: String) = remove(Collections.STUDY, id, "Study time deleted")
 
-    /** A focus block ends by itself at its end, also when that passed while the app was closed. */
+    /**
+     * A focus block ends by itself at its end, also when that passed while the app was closed. With breaks on, a
+     * break follows, and after it the next block when the user wants that. A cycle stops after its long break, and
+     * the next block only starts by itself when the break just ended: a closed app does not pile up study time.
+     */
     private fun watchFocus() {
         focusJob?.cancel()
         val t = _timer.value ?: return
@@ -789,30 +871,60 @@ class AppModel(
         focusJob =
             scope.launch {
                 while (now() < end) delay((end - now()).coerceIn(1, FOCUS_STEP_MS))
-                if (_timer.value == t) saveStudy(t, end)
+                if (_timer.value != t) return@launch
+                val step = t.step(_prefs.value.timer, now()) ?: return@launch
+                // No suspension from here on: runTimer cancels this job when it starts the next one.
+                if (step.study != null) saveStudy(t, step.study.second, step.next) else runTimer(step.next)
             }
     }
 
     private suspend fun readTimer(): StudyTimer? {
-        val parts = blobs.read(TIMER)?.split('|')?.takeIf { it.size == 3 } ?: return null
+        val parts = blobs.read(TIMER)?.split('|')?.takeIf { it.size == 3 || it.size == 5 } ?: return null
         val start = parts[0].toLongOrNull() ?: return null
-        return StudyTimer(start, parts[1].ifEmpty { null }, parts[2].toIntOrNull())
+        return StudyTimer(
+            start,
+            parts[1].ifEmpty { null },
+            parts[2].toIntOrNull(),
+            parts.getOrNull(3)?.toIntOrNull(),
+            parts.getOrNull(4)?.toIntOrNull() ?: 1,
+        )
     }
 
-    /** Reminders that are not deadlines: the end of a running focus block, and the morning summaries. */
+    /** Reminders that are not deadlines: the end of a running focus block or break, and the morning summaries. */
     private fun otherReminders(): List<Reminder> {
         val settings = _notify.value
         val digest =
             if (settings.digest) {
-                Digest.reminders(now(), settings.digestMin, _events.value, _tasks.value, _lectures.value, _courses.value)
+                Digest.reminders(
+                    now(),
+                    settings.digestMin,
+                    _events.value,
+                    _tasks.value,
+                    _lectures.value,
+                    _courses.value,
+                    parts = settings.digestParts,
+                )
             } else {
                 emptyList()
             }
         val t = _timer.value
         val end = t?.end ?: return digest
+        val p = _prefs.value.timer
         val course = t.courseId?.let { id -> _courses.value.firstOrNull { it.id == id }?.short }
+        if (t.onBreak) {
+            val next =
+                if (p.autoContinue &&
+                    !t.endsCycle(p)
+                ) {
+                    "The next focus block starts now."
+                } else {
+                    "Start the next focus block when you're ready."
+                }
+            return digest + Reminder("break:${t.start}", end, "Break is over", next, "", Links.TIMER)
+        }
         val what = listOfNotNull("${t.focusMin} min", course?.let { "of $it" }).joinToString(" ")
-        return digest + Reminder("focus:${t.start}", end, "Focus time is up", "$what done. Take a short break.", "", Links.TIMER)
+        val then = if (p.pomodoro) "Take a ${p.breakAfter(t.round)} min break." else "Take a short break."
+        return digest + Reminder("focus:${t.start}", end, "Focus time is up", "$what done. $then", "", Links.TIMER)
     }
 
     /** Notes on today's activity record that [lectureId] was finished (or takes it back), for the heatmap. */
@@ -877,6 +989,24 @@ class AppModel(
         task: TaskView,
         minutes: Int?,
     ) = edit(task.id, Edit(set = mapOf(UserFields.ESTIMATE_MIN to (minutes?.let(::JsonPrimitive) ?: JsonNull))))
+
+    /** This task's own reminder times (minutes before it is due; empty: none); null goes back to the settings. */
+    fun setTaskReminders(
+        task: TaskView,
+        minutes: List<Int>?,
+    ) = editTask(
+        task.id,
+        Edit(
+            set =
+                mapOf(
+                    UserFields.REMIND to (
+                        minutes?.let { m ->
+                            JsonArray(m.distinct().sortedDescending().map(::JsonPrimitive))
+                        } ?: JsonNull
+                    ),
+                ),
+        ),
+    ) { it.copy(remindMin = minutes) }
 
     /** Own tasks only: connector tasks take title and due date from their source. */
     fun setTaskBasics(
@@ -1189,6 +1319,10 @@ class AppModel(
         // "Only this semester": what belongs to earlier semesters drops out of every list; the calendar keeps its
         // history. Nothing is deleted, so switching it off brings it all back.
         val semesterOnly = pref?.userBool(UserFields.SEMESTER_ONLY) == true
+        // The preview is read before the store: once it is cleared, the store already holds the change.
+        val preview = prefsPreview
+        _prefs.value = preview ?: store.records(Collections.PREF).firstOrNull { it.id == Prefs.APP }?.toPreferences() ?: Preferences()
+        applyFormat(_prefs.value)
         _semesterOnly.value = semesterOnly
         val shownNow = if (semesterOnly) Semester.current(now()).only(allCourses, allTasks, allLectures, events) else null
         _courses.value = shownNow?.courses ?: allCourses
@@ -1221,7 +1355,16 @@ class AppModel(
     private var lastFeed: String? = null
 
     private suspend fun writeWidgetFeed() {
-        val feed = WidgetFeed.encode(_events.value, _tasks.value, _courses.value, now(), _lectures.value)
+        val feed =
+            WidgetFeed.encode(
+                _events.value,
+                _tasks.value,
+                _courses.value,
+                now(),
+                _lectures.value,
+                _prefs.value.widgets,
+                _prefs.value.calendar.hour12,
+            )
         if (feed == lastFeed) return
         lastFeed = feed
         blobs.write(WidgetFeed.BLOB, feed)
@@ -1233,6 +1376,7 @@ class AppModel(
         scope.launch {
             blobs.write(THEME, appearance.theme.name)
             blobs.write(DYNAMIC_COLOR, appearance.dynamicColor.toString())
+            blobs.write(ACCENT, appearance.accent?.toString())
         }
     }
 
@@ -1246,6 +1390,7 @@ class AppModel(
             blobs.write(NOTIFY_EXERCISES, s.exercises.toString())
             blobs.write(NOTIFY_CONNECTIONS, s.connections.toString())
             blobs.write(NOTIFY_DIGEST, if (s.digest) s.digestMin.toString() else "")
+            blobs.write(NOTIFY_DIGEST_PARTS, s.digestParts.joinToString(",") { it.name })
             notifyChanges()
         }
     }
@@ -1271,6 +1416,10 @@ class AppModel(
             connections = flag(NOTIFY_CONNECTIONS),
             digest = blobs.read(NOTIFY_DIGEST)?.toIntOrNull() != null,
             digestMin = blobs.read(NOTIFY_DIGEST)?.toIntOrNull() ?: NotifySettings.DEFAULT_DIGEST_MIN,
+            digestParts =
+                blobs.read(NOTIFY_DIGEST_PARTS)?.let { saved ->
+                    saved.split(',').mapNotNull { n -> DigestPart.entries.firstOrNull { it.name == n } }.toSet()
+                } ?: DigestPart.entries.toSet(),
         )
     }
 
@@ -1476,8 +1625,10 @@ class AppModel(
         const val NOTIFY_EXERCISES = "notify-exercises.txt"
         const val NOTIFY_CONNECTIONS = "notify-connections.txt"
         const val NOTIFY_DIGEST = "notify-digest.txt"
+        const val NOTIFY_DIGEST_PARTS = "notify-digest-parts.txt"
         const val THEME = "theme.txt"
         const val DYNAMIC_COLOR = "dynamic-color.txt"
+        const val ACCENT = "accent.txt"
         const val KNOWN_LECTURES = "known-lectures.txt"
         const val KNOWN_EXERCISES = "known-exercises.txt"
         const val KNOWN_REAUTH = "known-reauth.txt"
@@ -1489,8 +1640,6 @@ class AppModel(
         const val HTTP_NOT_FOUND = 404
         val HTTP_SERVER_ERRORS = 500..599
 
-        /** Playback past this share of the recording (up to the lecturer's cut) marks it watched; the closing minutes are often empty. */
-        const val WATCHED_AT = 0.9
         const val DEVICE_ID_LEN = 12
         val CONNECTABLE = listOf(Source.TUMONLINE, Source.MOODLE, Source.ARTEMIS, Source.TUMLIVE)
 

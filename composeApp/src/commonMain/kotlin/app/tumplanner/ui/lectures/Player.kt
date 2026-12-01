@@ -251,8 +251,20 @@ private fun PlayerBody(
     var view by remember { mutableStateOf(w.views.first()) }
     var player by remember { mutableStateOf<VideoPlayer?>(null) }
     var state by remember { mutableStateOf(Playback()) }
-    var rate by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(Unit) { rate = model.playerRate() }
+    val prefs by model.prefs.collectAsState()
+    val pp = prefs.player
+    // Per course when the user wants that, else the one speed of this device.
+    val courseRate = lecture.courseId?.takeIf { pp.ratePerCourse }?.let(pp.rates::get)
+    var rate by remember { mutableFloatStateOf(courseRate ?: 1f) }
+    LaunchedEffect(Unit) { if (courseRate == null) rate = model.playerRate() }
+    val course = lecture.courseId
+    // Only a speed the user picked becomes the course's; opening a course without one changes nothing.
+    var picked by remember { mutableStateOf(false) }
+    LaunchedEffect(rate) {
+        if (!picked || !pp.ratePerCourse || course == null || rate == pp.rates[course]) return@LaunchedEffect
+        delay(RATE_SETTLE_MS)
+        model.setPrefs { it.copy(player = it.player.copy(rates = it.player.rates - course + (course to rate))) }
+    }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val duration = w.durationSec?.toDouble()?.takeIf { it > 0 } ?: state.durationSec
     val end = w.endSec?.toDouble()?.takeIf { it > 0 } ?: duration
@@ -304,7 +316,14 @@ private fun PlayerBody(
     DisposableEffect(Unit) { onDispose { save() } }
     // The lecturer's cut ends the recording early.
     val pastEnd = end > 0 && state.positionSec >= end
-    LaunchedEffect(pastEnd) { if (pastEnd) player?.pause() }
+    // Autoplay: on to the next recording of the course that can play.
+    val next = playlist.drop(playlist.indexOfFirst { it.id == lecture.id } + 1).firstOrNull { it.stream != null }
+    LaunchedEffect(pastEnd) {
+        if (pastEnd) {
+            player?.pause()
+            if (pp.autoplayNext && next != null) model.openPlayer(next)
+        }
+    }
 
     fun seekTo(sec: Double) {
         val to = sec.coerceIn(0.0, end.takeIf { it > 0 } ?: Double.MAX_VALUE)
@@ -329,7 +348,7 @@ private fun PlayerBody(
     val silence =
         w.silences
             .firstOrNull { s ->
-                s.endSec - s.startSec >= MIN_SILENCE_SEC && position >= s.startSec && position < s.endSec - 2
+                s.endSec - s.startSec >= pp.silenceSec && position >= s.startSec && position < s.endSec - 2
             }?.let { s -> s.endSec.toDouble() to (s.endSec - s.startSec).toDouble() }
     val ctl =
         PlayerCtl(
@@ -338,6 +357,7 @@ private fun PlayerBody(
             position = position,
             duration = duration,
             rate = rate,
+            skip = pp.skipSec.toDouble(),
             views = w.views,
             view = view,
             fullscreen = fullscreen,
@@ -347,7 +367,9 @@ private fun PlayerBody(
             seekBy = ::seekBy,
             setRate = { r ->
                 rate = r
-                model.setPlayerRate(r)
+                picked = true
+                // Per course, the speed is saved once the user settled on one (below), not on every step.
+                if (!pp.ratePerCourse || lecture.courseId == null) model.setPlayerRate(r)
             },
             setView = { v ->
                 if (v != view) {
@@ -396,8 +418,8 @@ private fun PlayerBody(
                 }
                 when (e.key) {
                     Key.Spacebar, Key.K -> toggle()
-                    Key.DirectionLeft, Key.J -> seekBy(-SKIP_SEC)
-                    Key.DirectionRight, Key.L -> seekBy(SKIP_SEC)
+                    Key.DirectionLeft, Key.J -> seekBy(-pp.skipSec.toDouble())
+                    Key.DirectionRight, Key.L -> seekBy(pp.skipSec.toDouble())
                     Key.F, Key.F11 -> fullscreen = !fullscreen
                     Key.Escape -> if (fullscreen) fullscreen = false else model.closePlayer()
                     else -> return@onPreviewKeyEvent false
@@ -615,8 +637,10 @@ internal fun clock(sec: Double): String {
 }
 
 private const val SAVE_EVERY_MS = 15_000L
+
+/** A course's speed is synced once it stayed this long, so stepping through speeds sends one change. */
+private const val RATE_SETTLE_MS = 3_000L
 private const val MIN_SAVE_MOVE_SEC = 5.0
-private const val MIN_SILENCE_SEC = 20
 private const val RESUME_FROM = 0.005
 private const val RESUME_UNTIL = 0.97
 private const val VIDEO_W = 16

@@ -117,7 +117,13 @@ fun TasksScreen(
     // Splitting, sorting and grouping run once per change of the data, not on every recomposition (scroll, typing).
     val now = remember(tasks) { Fmt.now() }
     val open = remember(tasks) { tasks.filter { !it.done } }
-    val done = remember(tasks) { tasks.filter { it.done }.sortedByDescending { it.due ?: 0 } }
+    val prefs by model.prefs.collectAsState()
+    // Done tasks older than the user's limit leave the list; nothing is deleted.
+    val keepDone = prefs.tasks.hideDoneAfterDays?.let { Fmt.now() - it * DAY_MS }
+    val done =
+        remember(tasks, keepDone) {
+            tasks.filter { it.done && (keepDone == null || (it.doneAt ?: Long.MAX_VALUE) >= keepDone) }.sortedByDescending { it.due ?: 0 }
+        }
     val total = remember(open) { open.sumOf { it.estimateMin ?: 0 } }
     val subtitle =
         syncLine(sync) ?: when {
@@ -260,5 +266,6 @@ private fun QuickAdd(
 }
 
 private const val WEEK_DAYS = 7
+private const val DAY_MS = 24 * 3_600_000L
 private val TOGGLE_WIDTH = 320.dp
 private const val QUICK_ADD_WEIGHT = 1.6f

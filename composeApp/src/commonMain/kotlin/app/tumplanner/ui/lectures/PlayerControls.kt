@@ -27,11 +27,15 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.SwitchVideo
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -86,6 +90,8 @@ internal class PlayerCtl(
     val position: Double,
     val duration: Double,
     val rate: Float,
+    /** Seconds a skip jumps ([app.tumplanner.shared.model.PlayerPrefs.skipSec]). */
+    val skip: Double,
     val views: List<WatchView>,
     val view: WatchView,
     val fullscreen: Boolean,
@@ -182,12 +188,12 @@ internal fun BoxScope.VideoOverlay(
                             val third = size.width / 3f
                             when {
                                 at.x < third -> {
-                                    ctl.seekBy(-SKIP_SEC)
+                                    ctl.seekBy(-ctl.skip)
                                     flash = -1
                                     flashes++
                                 }
                                 at.x > 2 * third -> {
-                                    ctl.seekBy(SKIP_SEC)
+                                    ctl.seekBy(ctl.skip)
                                     flash = 1
                                     flashes++
                                 }
@@ -251,7 +257,7 @@ internal fun BoxScope.VideoOverlay(
             Surface(shape = CircleShape, color = Color.Black.copy(alpha = FLASH_ALPHA), contentColor = Color.White) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (flash < 0) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null)
-                    Text("${SKIP_SEC.toInt()} s", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    Text("${ctl.skip.toInt()} s", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -298,9 +304,10 @@ private fun Transport(
             IconButtonDefaults.filledTonalIconButtonColors()
         }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 24.dp else 8.dp)) {
-        Tip("Back 10 seconds (J)") {
-            FilledTonalIconButton(onClick = { c.seekBy(-SKIP_SEC) }, modifier = Modifier.size(side), colors = sideColors) {
-                Icon(Icons.Rounded.Replay10, "Back 10 seconds")
+        val sec = c.skip.toInt()
+        Tip("Back $sec seconds (J)") {
+            FilledTonalIconButton(onClick = { c.seekBy(-c.skip) }, modifier = Modifier.size(side), colors = sideColors) {
+                Icon(replayIcon(sec), "Back $sec seconds")
             }
         }
         Box(Modifier.size(main), contentAlignment = Alignment.Center) {
@@ -315,9 +322,9 @@ private fun Transport(
                 }
             }
         }
-        Tip("Forward 10 seconds (L)") {
-            FilledTonalIconButton(onClick = { c.seekBy(SKIP_SEC) }, modifier = Modifier.size(side), colors = sideColors) {
-                Icon(Icons.Rounded.Forward10, "Forward 10 seconds")
+        Tip("Forward $sec seconds (L)") {
+            FilledTonalIconButton(onClick = { c.seekBy(c.skip) }, modifier = Modifier.size(side), colors = sideColors) {
+                Icon(forwardIcon(sec), "Forward $sec seconds")
             }
         }
     }
@@ -438,7 +445,24 @@ internal val WatchView.Kind.label: String
         }
 
 internal val RATES = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
-internal const val SKIP_SEC = 10.0
+
+/** The skip icons carry their seconds where Material has one for them. */
+private fun replayIcon(sec: Int) =
+    when (sec) {
+        5 -> Icons.Rounded.Replay5
+        10 -> Icons.Rounded.Replay10
+        30 -> Icons.Rounded.Replay30
+        else -> Icons.Rounded.FastRewind
+    }
+
+private fun forwardIcon(sec: Int) =
+    when (sec) {
+        5 -> Icons.Rounded.Forward5
+        10 -> Icons.Rounded.Forward10
+        30 -> Icons.Rounded.Forward30
+        else -> Icons.Rounded.FastForward
+    }
+
 private const val HIDE_AFTER_MS = 3_000L
 private const val FLASH_MS = 700L
 private const val SCRIM_ALPHA = 0.6f

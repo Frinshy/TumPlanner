@@ -5,6 +5,7 @@ import app.tumplanner.shared.model.EventKind
 import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.LectureView
 import app.tumplanner.shared.model.TaskView
+import app.tumplanner.shared.model.WidgetPrefs
 import app.tumplanner.shared.model.dueWithin
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -57,10 +58,12 @@ object WidgetFeed {
         val sessions: List<Session>,
         val deadlines: List<Deadline>,
         val exams: List<Session> = emptyList(),
-        /** The oldest recordings still to watch, at most [MAX_RECORDINGS]; [backlogCount] counts all of them. */
+        /** The oldest recordings still to watch, at most [WidgetPrefs.maxRecordings]; [backlogCount] counts all of them. */
         val backlog: List<Recording> = emptyList(),
         val backlogCount: Int = 0,
         val backlogMin: Int = 0,
+        /** Times as "2:30 PM" ([app.tumplanner.shared.model.CalendarPrefs.hour12]); the widgets draw without the app. */
+        val hour12: Boolean = false,
     )
 
     fun encode(
@@ -69,23 +72,29 @@ object WidgetFeed {
         courses: List<CourseView>,
         now: Long,
         lectures: List<LectureView> = emptyList(),
+        prefs: WidgetPrefs = WidgetPrefs(),
+        hour12: Boolean = false,
     ): String {
         val short = courses.associate { it.id to it.short }
         val sessions =
             events
-                .filter { it.visible && !it.source.allDay && it.source.end > now && it.source.start < now + HORIZON_MS }
+                .filter { it.visible && !it.source.allDay && it.source.end > now && it.source.start < now + prefs.days * DAY_MS }
                 .sortedBy { it.source.start }
                 .take(MAX_SESSIONS)
         val exams =
             events
-                .filter { it.visible && it.source.kind == EventKind.EXAM && it.source.end > now && it.source.start < now + EXAM_HORIZON_MS }
-                .sortedBy { it.source.start }
+                .filter {
+                    it.visible &&
+                        it.source.kind == EventKind.EXAM &&
+                        it.source.end > now &&
+                        it.source.start < now + prefs.examDays * DAY_MS
+                }.sortedBy { it.source.start }
                 .take(MAX_EXAMS)
         val deadlines =
             tasks
                 .filter { it.dueWithin(now, Long.MAX_VALUE - now) } // no upper limit: the nearest ones, however far
                 .sortedBy { it.due }
-                .take(MAX_DEADLINES)
+                .take(prefs.maxDeadlines)
         val backlog = lectures.filter { !it.watched }
         val json =
             buildJsonObject {
@@ -107,12 +116,13 @@ object WidgetFeed {
                         }
                     },
                 )
+                if (hour12) put("hour12", true)
                 put("backlogCount", backlog.size)
                 put("backlogMin", backlog.sumOf { it.remainingMin })
                 put(
                     "backlog",
                     buildJsonArray {
-                        backlog.take(MAX_RECORDINGS).forEach { l ->
+                        backlog.take(prefs.maxRecordings).forEach { l ->
                             add(
                                 buildJsonObject {
                                     put("title", l.source.title)
@@ -162,6 +172,7 @@ object WidgetFeed {
                 },
                 o.int("backlogCount") ?: 0,
                 o.int("backlogMin") ?: 0,
+                o["hour12"]?.jsonPrimitive?.booleanOrNull == true,
             )
         }.getOrNull()
 
@@ -188,13 +199,6 @@ object WidgetFeed {
     private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull
 
     private const val DAY_MS = 24 * 3_600_000L
-    private const val HORIZON_MS = 7 * DAY_MS
-
-    /** Same as the exam countdown on Today. */
-    private const val EXAM_HORIZON_MS = 60 * DAY_MS
-
     private const val MAX_SESSIONS = 40
     private const val MAX_EXAMS = 6
-    private const val MAX_DEADLINES = 20
-    private const val MAX_RECORDINGS = 6
 }

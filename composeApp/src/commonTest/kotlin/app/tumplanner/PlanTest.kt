@@ -6,6 +6,7 @@ import app.tumplanner.shared.model.EventSource
 import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.LectureSource
 import app.tumplanner.shared.model.LectureView
+import app.tumplanner.shared.model.PlanPrefs
 import app.tumplanner.shared.model.Source
 import app.tumplanner.shared.model.StudyPlanner
 import app.tumplanner.shared.model.TaskView
@@ -105,6 +106,25 @@ class PlanTest {
         assertTrue(input.windows.all { it.second > now })
         assertTrue(input.windows.size <= 5, "no weekend")
         assertTrue(input.work.first { it.kind == StudyPlanner.Kind.TASK }.minutes == 45)
+    }
+
+    @Test
+    fun weekPlanFollowsTheUsersHoursDaysAndDefaultEstimate() {
+        // A week well ahead, so no window is cut off by now.
+        val monday = Fmt.today().let { it.minus(it.dayOfWeek.ordinal, DateTimeUnit.DAY) }.plus(14, DateTimeUnit.DAY)
+        val days = (0 until 7).map { monday.plus(it, DateTimeUnit.DAY) }
+        val now = Fmt.now()
+        val task = TaskView("t", "t", null, "c", false, null, Source.USER, null, false, 1, null, emptySet())
+        val prefs = PlanPrefs(fromMin = 7 * 60 + 30, untilMin = 12 * 60, days = setOf(2, 4, 6), defaultTaskMin = 40)
+        val input = weekPlanInput(days, now, emptyList(), listOf(task), emptyList(), emptyList(), 1f, true, false, false, prefs)
+        assertEquals(
+            listOf(1, 3, 5).map { d -> Fmt.at(days[d], 7 * 60 + 30) to Fmt.at(days[d], 12 * 60) },
+            input.windows,
+            "Tuesday, Thursday and Saturday from 7:30 to 12:00",
+        )
+        assertEquals(40, input.work.single().minutes)
+        val withWeekend = weekPlanInput(days, now, emptyList(), listOf(task), emptyList(), emptyList(), 1f, true, false, true, prefs)
+        assertEquals(4, withWeekend.windows.size, "the weekend chip adds Sunday")
     }
 
     @Test

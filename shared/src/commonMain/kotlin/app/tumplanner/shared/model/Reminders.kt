@@ -29,19 +29,27 @@ object Reminders {
     private const val MIN_PER_DAY = 24 * 60
     private const val DAYS_PER_WEEK = 7
 
-    /** Reminders [offsets] (minutes) before each open deadline coming up, soonest first. */
+    /** Longest reminder time [custom] may set: four weeks. */
+    const val MAX_OFFSET_MIN = 4 * DAYS_PER_WEEK * MIN_PER_DAY
+
+    /**
+     * Reminders [offsets] (minutes) before each open deadline coming up, soonest first. A task with its own times
+     * ([TaskView.remindMin]) uses those instead; an empty list of them means none for that task.
+     */
     fun deadlines(
         tasks: List<TaskView>,
         courseName: (String?) -> String?,
         now: Long,
         offsets: List<Int> = DEFAULT_MIN,
-    ): List<Reminder> {
-        val horizon = now + HORIZON_MS + (offsets.maxOrNull() ?: 0) * MS_PER_MIN
-        return tasks
-            .filter { t -> !t.done && t.due.let { it != null && it > now && it <= horizon } }
+    ): List<Reminder> =
+        tasks
+            .filter { t -> !t.done && t.due.let { it != null && it > now } }
             .flatMap { t ->
                 val due = t.due ?: 0
-                offsets.distinct().mapNotNull { off ->
+                val own = t.remindMin ?: offsets
+                val horizon = now + HORIZON_MS + (own.maxOrNull() ?: 0) * MS_PER_MIN
+                if (due > horizon) return@flatMap emptyList()
+                own.distinct().mapNotNull { off ->
                     val at = due - off * MS_PER_MIN
                     if (at <= now) return@mapNotNull null
                     val text = listOfNotNull("Due in ${span(off)}", courseName(t.courseId) ?: t.courseName).joinToString(" · ")
@@ -49,7 +57,12 @@ object Reminders {
                 }
             }.sortedBy { it.at }
             .take(MAX)
-    }
+
+    /** A reminder time the user typed: [amount] units of [unitMin] minutes; null outside 1 minute to four weeks. */
+    fun custom(
+        amount: Int,
+        unitMin: Int,
+    ): Int? = (amount * unitMin).takeIf { amount > 0 && it in 1..MAX_OFFSET_MIN }
 
     /** "30 min", "2 hours", "1 day", "1 week". */
     fun span(min: Int): String {
@@ -59,7 +72,9 @@ object Reminders {
         ) = if (v == 1) "1 $unit" else "$v ${unit}s"
         return when {
             min < MIN_PER_H -> "$min min"
+            min < MIN_PER_DAY && min % MIN_PER_H != 0 -> "${min / MIN_PER_H} h ${min % MIN_PER_H} min"
             min < MIN_PER_DAY -> n(min / MIN_PER_H, "hour")
+            min % MIN_PER_DAY != 0 -> "${min / MIN_PER_DAY} d ${(min % MIN_PER_DAY) / MIN_PER_H} h"
             min % (MIN_PER_DAY * DAYS_PER_WEEK) == 0 -> n(min / (MIN_PER_DAY * DAYS_PER_WEEK), "week")
             else -> n(min / MIN_PER_DAY, "day")
         }

@@ -1,5 +1,6 @@
 package app.tumplanner.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -36,6 +37,47 @@ val CourseHues =
         CourseHue("Olive", Triple(0xFFE2E5A0, 0xFF1B1D00, 0xFF5E6300), Triple(0xFF464A00, 0xFFE2E5A0, 0xFFC6C987)),
         CourseHue("Slate", Triple(0xFFD6E3F7, 0xFF0F1D2A, 0xFF4F5F72), Triple(0xFF374759, 0xFFD6E3F7, 0xFFB7C7DB)),
     )
+
+/**
+ * [this] with the primary and secondary roles from palette entry [index]: the user's accent colour instead of TUM
+ * blue. Surfaces, errors and the tertiary colour stay, so the rest of the app looks the same.
+ */
+internal fun ColorScheme.withAccent(
+    index: Int,
+    dark: Boolean,
+): ColorScheme {
+    val hue = CourseHues[index.mod(CourseHues.size)]
+    val (container, onContainer, accent) = hue.tones(dark).let { (a, b, c) -> Triple(Color(a), Color(b), Color(c)) }
+    val (lightContainer, lightOn, lightAccent) = hue.tones(false).let { (a, b, c) -> Triple(Color(a), Color(b), Color(c)) }
+    val (darkContainer, _, darkAccent) = hue.tones(true).let { (a, b, c) -> Triple(Color(a), Color(b), Color(c)) }
+    val onAccent = if (dark) darkContainer else Color(WHITE)
+    return copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+        inversePrimary = if (dark) lightAccent else darkAccent,
+        surfaceTint = accent,
+        // Secondary: the same hue, quieter, as Material derives it from one seed.
+        secondary = lerp(accent, onSurfaceVariant, QUIET),
+        onSecondary = onAccent,
+        secondaryContainer = lerp(container, surfaceContainerHigh, QUIET),
+        onSecondaryContainer = onContainer,
+        // Fixed roles keep their light tones in both themes.
+        primaryFixed = lightContainer,
+        primaryFixedDim = lerp(lightContainer, lightAccent, DIM),
+        onPrimaryFixed = lightOn,
+        onPrimaryFixedVariant = lightAccent,
+        secondaryFixed = lerp(lightContainer, Color(WHITE), QUIET),
+        secondaryFixedDim = lerp(lightContainer, lightAccent, DIM / 2),
+        onSecondaryFixed = lightOn,
+        onSecondaryFixedVariant = lightAccent,
+    )
+}
+
+private const val WHITE = 0xFFFFFFFF
+private const val QUIET = 0.4f
+private const val DIM = 0.3f
 
 /** Course id to the palette index the user picked. Provided by the app shell from the synced courses. */
 val LocalCourseColors = compositionLocalOf<Map<String, Int>> { emptyMap() }

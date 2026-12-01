@@ -80,12 +80,13 @@ internal fun TimeGridView(
     recordings: Map<String, LectureView>,
     onWatch: (LectureView) -> Unit,
     padding: PaddingValues,
+    hours: Pair<Int, Int> = DEFAULT_FIRST to DEFAULT_LAST,
     onOpen: (String) -> Unit,
 ) {
     val details = LocalDetails.current
     val perDay = days.map { itemsOn(it, events, tasks) }
     val timed = perDay.flatMap { it.first }.filter { it.onTimeGrid() }
-    val (first, last) = hourRange(timed)
+    val (first, last) = hourRange(timed, hours)
     val now = Fmt.now()
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -128,7 +129,7 @@ internal fun TimeGridView(
                 Column(Modifier.width(HOUR_LABEL)) {
                     (first until last).forEach { h ->
                         Text(
-                            "${h.toString().padStart(2, '0')}:00",
+                            if (Fmt.hour12) Fmt.hour(h) else "${h.toString().padStart(2, '0')}:00",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.height(HOUR_HEIGHT).offset(y = (-6).dp),
@@ -351,10 +352,12 @@ private fun Chip(
  */
 internal fun EventView.onTimeGrid(): Boolean = !source.allDay && source.end - source.start < DAY_MS
 
-/** 8 to 20 by default, widened to fit every session shown. */
-private fun hourRange(events: List<EventView>): Pair<Int, Int> {
-    var first = DEFAULT_FIRST
-    var last = DEFAULT_LAST
+/** [hours] (8 to 20 unless the user picked others), widened to fit every session shown. */
+private fun hourRange(
+    events: List<EventView>,
+    hours: Pair<Int, Int>,
+): Pair<Int, Int> {
+    var (first, last) = hours
     for (e in events) {
         val s = Fmt.local(e.source.start)
         val end = Fmt.local(e.source.end)

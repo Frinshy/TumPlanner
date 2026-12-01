@@ -6,6 +6,7 @@ import app.tumplanner.shared.model.EventView
 import app.tumplanner.shared.model.LectureView
 import app.tumplanner.shared.model.Reminder
 import app.tumplanner.shared.model.TaskView
+import app.tumplanner.ui.Fmt
 import app.tumplanner.ui.lectures.clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -36,6 +37,7 @@ object Digest {
         lectures: List<LectureView>,
         courses: List<CourseView>,
         zone: TimeZone = TimeZone.currentSystemDefault(),
+        parts: Set<DigestPart> = DigestPart.entries.toSet(),
     ): List<Reminder> {
         val today = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).date
         return (0..DAYS)
@@ -44,7 +46,7 @@ object Digest {
             .filter { (_, at) -> at > now }
             .take(DAYS)
             .mapNotNull { (d, at) ->
-                text(d, events, tasks, lectures, courses, zone)?.let { (title, body) ->
+                text(d, events, tasks, lectures, courses, zone, parts)?.let { (title, body) ->
                     Reminder("digest:$d", at, title, body, "", Links.CALENDAR)
                 }
             }
@@ -59,6 +61,7 @@ object Digest {
         lectures: List<LectureView>,
         courses: List<CourseView>,
         zone: TimeZone = TimeZone.currentSystemDefault(),
+        include: Set<DigestPart> = DigestPart.entries.toSet(),
     ): Pair<String, String>? {
         val from = day.atStartOfDayIn(zone).toEpochMilliseconds()
         val until = day.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone).toEpochMilliseconds()
@@ -71,19 +74,19 @@ object Digest {
         val backlog = lectures.filter { !it.watched }
         val parts =
             listOfNotNull(
-                sessions.firstOrNull()?.let { first ->
+                sessions
+                    .firstOrNull { it.source.kind == EventKind.EXAM }
+                    ?.takeIf { DigestPart.EXAMS in include }
+                    ?.let { "Exam: ${it.courseId?.let(shorts::get) ?: it.source.title} at ${clock(it.source.start, zone)}" },
+                sessions.firstOrNull()?.takeIf { DigestPart.SESSIONS in include }?.let { first ->
                     val name = first.courseId?.let(shorts::get) ?: first.source.title
-                    val exam = sessions.firstOrNull { it.source.kind == EventKind.EXAM }
-                    listOfNotNull(
-                        exam?.let { "Exam: ${it.courseId?.let(shorts::get) ?: it.source.title} at ${clock(it.source.start, zone)}" },
-                        "${count(sessions.size, "session")}, first $name at ${clock(first.source.start, zone)}",
-                    ).joinToString(". ")
+                    "${count(sessions.size, "session")}, first $name at ${clock(first.source.start, zone)}"
                 },
-                due.takeIf { it.isNotEmpty() }?.let { d ->
+                due.takeIf { it.isNotEmpty() && DigestPart.DUE in include }?.let { d ->
                     "Due: " + d.take(MAX_TASKS).joinToString(", ") { it.title } +
                         if (d.size > MAX_TASKS) " and ${d.size - MAX_TASKS} more" else ""
                 },
-                backlog.takeIf { it.isNotEmpty() }?.let { b ->
+                backlog.takeIf { it.isNotEmpty() && DigestPart.BACKLOG in include }?.let { b ->
                     val min = b.sumOf { it.remainingMin }
                     "${b.size} to watch" + if (min > 0) " (${duration(min)})" else ""
                 },
@@ -101,10 +104,7 @@ object Digest {
     private fun clock(
         ms: Long,
         zone: TimeZone,
-    ): String =
-        Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).let {
-            "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
-        }
+    ): String = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).let { Fmt.clock(it.hour * MINUTES + it.minute) }
 
     private fun duration(min: Int): String =
         listOfNotNull((min / MINUTES).takeIf { it > 0 }?.let { "$it h" }, (min % MINUTES).takeIf { it > 0 }?.let { "$it min" })

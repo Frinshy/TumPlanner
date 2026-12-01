@@ -1,5 +1,8 @@
 package app.tumplanner.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -11,8 +14,21 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** Date and time display. All inputs are epoch milliseconds; output is in the device time zone. */
+/**
+ * Date and time display. All inputs are epoch milliseconds; output is in the device time zone. [hour12] and
+ * [weekStart] follow the user's [app.tumplanner.shared.model.CalendarPrefs]; the app shell sets them.
+ */
 object Fmt {
+    /** "2:30 PM" instead of "14:30". Snapshot state, so composables showing times redraw when it changes. */
+    var hour12: Boolean by mutableStateOf(false)
+
+    /** The day weeks start on. */
+    var weekStart: DayOfWeek by mutableStateOf(DayOfWeek.MONDAY)
+
+    /** The first day of the week [d] is in. */
+    fun weekStartOf(d: LocalDate): LocalDate =
+        LocalDate.fromEpochDays(d.toEpochDays() - (d.dayOfWeek.ordinal - weekStart.ordinal + DAYS_A_WEEK) % DAYS_A_WEEK)
+
     val zone: TimeZone get() = TimeZone.currentSystemDefault()
 
     fun now(): Long = Clock.System.now().toEpochMilliseconds()
@@ -23,7 +39,7 @@ object Fmt {
 
     fun startOf(day: LocalDate): Long = day.atStartOfDayIn(zone).toEpochMilliseconds()
 
-    fun time(ms: Long): String = local(ms).let { "${two(it.hour)}:${two(it.minute)}" }
+    fun time(ms: Long): String = local(ms).let { clock(it.hour * HOUR_MIN.toInt() + it.minute) }
 
     fun day(d: LocalDate): String = "${weekday(d.dayOfWeek)} ${d.day}.${d.month.ordinal + 1}."
 
@@ -90,7 +106,18 @@ object Fmt {
     /** Minutes after local midnight. */
     fun minuteOfDay(ms: Long): Int = local(ms).let { it.hour * HOUR_MIN.toInt() + it.minute }
 
-    fun clock(minutes: Int): String = "${two(minutes / HOUR_MIN.toInt())}:${two(minutes % HOUR_MIN.toInt())}"
+    /** "14:30", or "2:30 PM" with [hour12]. */
+    fun clock(minutes: Int): String {
+        val h = minutes / HOUR_MIN.toInt() % HOURS_A_DAY
+        val m = two(minutes % HOUR_MIN.toInt())
+        if (!hour12) return "${two(h)}:$m"
+        val h12 = (h + HALF_DAY - 1) % HALF_DAY + 1
+        return "$h12:$m ${if (h < HALF_DAY) "AM" else "PM"}"
+    }
+
+    /** An hour label for a time grid: "14", or "2 PM" with [hour12]. */
+    fun hour(h: Int): String =
+        if (hour12) "${(h + HALF_DAY - 1) % HALF_DAY + 1} ${if (h % HOURS_A_DAY < HALF_DAY) "AM" else "PM"}" else two(h)
 
     /** "30 min", "1 h", "1 h 30 min". */
     fun duration(minutes: Int): String {
@@ -104,4 +131,7 @@ object Fmt {
     private const val MINUTE = 60_000L
     private const val HOUR_MIN = 60L
     private const val WEEK = 6L
+    private const val DAYS_A_WEEK = 7
+    private const val HOURS_A_DAY = 24
+    private const val HALF_DAY = 12
 }

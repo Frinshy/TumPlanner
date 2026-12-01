@@ -61,7 +61,7 @@ fun App(model: AppModel) {
             ThemeMode.LIGHT -> false
             ThemeMode.DARK -> true
         }
-    AppTheme(dark = dark, dynamic = appearance.dynamicColor) {
+    AppTheme(dark = dark, dynamic = appearance.dynamicColor, accent = appearance.accent) {
         // Escape that nothing focused used goes back (desktop and web; Android has its own back); Ctrl/Cmd keys
         // run the shortcuts. The root takes focus at start so keys arrive before anything else is focused.
         val focus = remember { FocusRequester() }

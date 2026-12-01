@@ -248,12 +248,18 @@ fun EventRow(
             ),
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.width(TIME_COLUMN), horizontalAlignment = Alignment.End) {
+                Column(Modifier.width(timeColumn), horizontalAlignment = Alignment.End) {
                     if (s.allDay) {
                         Text("All day", style = MaterialTheme.typography.labelLarge)
                     } else {
-                        Text(Fmt.time(s.start), style = MaterialTheme.typography.titleSmallEmphasized)
-                        Text(Fmt.time(s.end), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                        Text(Fmt.time(s.start), style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, softWrap = false)
+                        Text(
+                            Fmt.time(s.end),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
                 Box(
@@ -294,8 +300,13 @@ fun DeadlineRow(
         modifier = Modifier.alpha(if (t.done) PAST_ALPHA else 1f),
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.width(TIME_COLUMN), horizontalAlignment = Alignment.End) {
-                    Text(t.due?.let(Fmt::time).orEmpty(), style = MaterialTheme.typography.titleSmallEmphasized)
+                Column(Modifier.width(timeColumn), horizontalAlignment = Alignment.End) {
+                    Text(
+                        t.due?.let(Fmt::time).orEmpty(),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                     Text("due", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
                 }
                 Icon(Icons.AutoMirrored.Rounded.Assignment, null, Modifier.size(MARK_ICON), tint = c.secondary)
@@ -320,6 +331,10 @@ private const val HIDDEN_ALPHA = 0.45f
 internal const val PAST_ALPHA = 0.55f
 
 private val TIME_COLUMN = 44.dp
+
+/** "4:30 PM" needs more room than "16:30". */
+private val TIME_COLUMN_12H = 64.dp
+private val timeColumn get() = if (Fmt.hour12) TIME_COLUMN_12H else TIME_COLUMN
 
 private val MARK = 4.dp
 

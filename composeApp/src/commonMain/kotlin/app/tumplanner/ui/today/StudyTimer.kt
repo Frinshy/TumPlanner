@@ -47,8 +47,6 @@ import app.tumplanner.ui.components.Tip
 import app.tumplanner.ui.components.groupColors
 import app.tumplanner.ui.shell.LocalNavigator
 import kotlinx.coroutines.delay
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.minus
 
 /** "4:05", "1:02:09". */
 fun clockText(ms: Long): String {
@@ -88,14 +86,17 @@ fun TimerAction(model: AppModel) {
         val now = rememberNow(true)
         TextButton(onClick = { nav.timing = true }) {
             Icon(Icons.Rounded.Timer, null, Modifier.padding(end = 6.dp))
-            Text(running.shown(now), style = MaterialTheme.typography.labelLargeEmphasized)
+            Text(
+                if (running.onBreak) "Break ${running.shown(now)}" else running.shown(now),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+            )
         }
     }
 }
 
 /**
- * Start a study session for a course, free or as a focus block (25 or 50 min, ends by itself with a notification),
- * see it run, stop it. Below, this week's time and the last sessions.
+ * Start a study session for a course, free or as a focus block (the user's presets, ends by itself with a
+ * notification, optionally followed by a break), see it run, stop it. Below, this week's time and the last sessions.
  */
 @Suppress("LongMethod")
 @Composable
@@ -106,8 +107,11 @@ fun StudyTimerSheet(
     val t by model.timer.collectAsState()
     val courses by model.courses.collectAsState()
     val studies by model.studies.collectAsState()
-    var courseId by rememberSaveable { mutableStateOf<String?>(null) }
-    var focus by rememberSaveable { mutableIntStateOf(FOCUS.first()) }
+    val prefs by model.prefs.collectAsState()
+    val p = prefs.timer
+    var courseId by rememberSaveable { mutableStateOf(model.timerCourse()) }
+    var focus by rememberSaveable { mutableIntStateOf(p.defaultMin) }
+    val modes = p.presets + 0
     val running = t
     val now = rememberNow(running != null)
     val byId = courses.associateBy { it.id }
@@ -116,10 +120,13 @@ fun StudyTimerSheet(
         onDismiss = onDismiss,
         actions = {
             TextButton(onClick = onDismiss) { Text("Close") }
-            if (running == null) {
-                Button(onClick = { model.startTimer(courseId, focus.takeIf { it > 0 }) }) { Text("Start") }
-            } else {
-                Button(onClick = model::stopTimer) { Text("Stop and save") }
+            when {
+                running == null -> Button(onClick = { model.startTimer(courseId, focus.takeIf { it > 0 }) }) { Text("Start") }
+                running.onBreak -> {
+                    TextButton(onClick = model::stopTimer) { Text("Stop") }
+                    Button(onClick = model::skipBreak) { Text("Skip break") }
+                }
+                else -> Button(onClick = model::stopTimer) { Text("Stop and save") }
             }
         },
     ) {
@@ -128,8 +135,13 @@ fun StudyTimerSheet(
             HeroCard(c.primaryContainer, c.onPrimaryContainer, decoration = Icons.Rounded.Timer, shape = MaterialShapes.Cookie12Sided) {
                 Text(
                     listOfNotNull(
-                        if (running.focusMin != null) "Focus, ${running.focusMin} min" else "Studying",
+                        when {
+                            running.onBreak -> "Break, ${running.breakMin} min"
+                            running.focusMin != null -> "Focus, ${running.focusMin} min"
+                            else -> "Studying"
+                        },
                         running.courseId?.let(byId::get)?.short,
+                        if (p.pomodoro && running.focusMin != null) "round ${running.round} of ${p.longBreakEvery}" else null,
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelLargeEmphasized,
                 )
@@ -139,7 +151,15 @@ fun StudyTimerSheet(
                         progress = { ((now - running.start).toFloat() / (end - running.start)).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     )
-                    Text("Ends at ${Fmt.time(end)} with a notification", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        when {
+                            !running.onBreak && p.pomodoro -> "Ends at ${Fmt.time(end)}, then a ${p.breakAfter(running.round)} min break"
+                            running.onBreak && p.autoContinue && !running.endsCycle(p) ->
+                                "The next block starts at ${Fmt.time(end)}"
+                            else -> "Ends at ${Fmt.time(end)} with a notification"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         } else {
@@ -151,10 +171,24 @@ fun StudyTimerSheet(
                 }
             }
             Text("Mode", style = MaterialTheme.typography.titleSmallEmphasized)
-            SegmentedToggle(FOCUS, focus, { if (it == 0) "Free" else "$it min focus" }, { focus = it }, Modifier.fillMaxWidth())
+            SegmentedToggle(
+                modes,
+                focus.takeIf { it in modes } ?: modes.first(),
+                { if (it == 0) "Free" else "$it min" },
+                { focus = it },
+                Modifier.fillMaxWidth(),
+            )
+            if (p.pomodoro && focus > 0) {
+                Text(
+                    "With breaks: ${p.shortBreakMin} min after each block, ${p.longBreakMin} min after every ${p.longBreakEvery} blocks. " +
+                        "Change this in Settings, Customize.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         val today = Fmt.today()
-        val monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
+        val monday = Fmt.weekStartOf(today)
         val week = studies.filter { it.start >= Fmt.startOf(monday) }
         Text(
             "This week: ${Fmt.duration(week.sumOf { it.minutes })}",
@@ -185,7 +219,6 @@ fun StudyTimerSheet(
     }
 }
 
-private val FOCUS = listOf(25, 50, 0)
 private const val RECENT = 5
 private const val SECOND = 1_000L
 private const val MINUTE_S = 60L

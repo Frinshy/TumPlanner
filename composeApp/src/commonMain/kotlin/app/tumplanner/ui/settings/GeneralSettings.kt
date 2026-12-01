@@ -2,13 +2,21 @@
 
 package app.tumplanner.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Info
@@ -19,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
@@ -29,9 +38,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +56,8 @@ import app.tumplanner.shared.BuildInfo
 import app.tumplanner.ui.Fmt
 import app.tumplanner.ui.components.SwitchRow
 import app.tumplanner.ui.components.groupColors
+import app.tumplanner.ui.theme.CourseHues
+import app.tumplanner.ui.theme.courseColors
 import app.tumplanner.ui.theme.platformColorScheme
 import kotlinx.coroutines.launch
 
@@ -52,9 +67,12 @@ internal fun AppearanceSettings(model: AppModel) {
     val look by model.appearance.collectAsState()
     // Only offered where the platform has wallpaper colours.
     val hasDynamic = platformColorScheme(false) != null
+    // The accent only shows where the wallpaper's colours are not used.
+    val accentShown = !hasDynamic || !look.dynamicColor
+    val rows = 1 + (if (hasDynamic) 1 else 0) + (if (accentShown) 1 else 0)
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         SegmentedListItem(
-            shapes = ListItemDefaults.segmentedShapes(0, if (hasDynamic) 2 else 1),
+            shapes = ListItemDefaults.segmentedShapes(0, rows),
             colors = groupColors(),
             supportingContent = {
                 Row(
@@ -91,12 +109,53 @@ internal fun AppearanceSettings(model: AppModel) {
                 "Wallpaper colours",
                 look.dynamicColor,
                 { model.setAppearance(look.copy(dynamicColor = it)) },
-                ListItemDefaults.segmentedShapes(1, 2),
-                "Off uses TumPlanner's own TUM blue. Course colours stay the same.",
+                ListItemDefaults.segmentedShapes(1, rows),
+                "Off uses TumPlanner's own colour below. Course colours stay the same.",
             )
+        }
+        if (accentShown) {
+            SegmentedListItem(
+                shapes = ListItemDefaults.segmentedShapes(rows - 1, rows),
+                colors = groupColors(),
+                supportingContent = {
+                    FlowRow(
+                        Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AccentSwatch(null, look.accent == null) { model.setAppearance(look.copy(accent = null)) }
+                        CourseHues.indices.forEach { i -> AccentSwatch(i, look.accent == i) { model.setAppearance(look.copy(accent = i)) } }
+                    }
+                },
+            ) { Text("Accent colour") }
         }
     }
 }
+
+/** A round swatch of an accent: [index] into the course palette, or null for TUM blue. */
+@Composable
+private fun AccentSwatch(
+    index: Int?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val color = index?.let { courseColors(it).accent } ?: TUM_BLUE
+    val name = index?.let { CourseHues[it].name } ?: "TUM blue"
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+            .selectable(selected, onClick = onClick, role = Role.RadioButton)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.surface)
+    }
+}
+
+private val TUM_BLUE = Color(0xFF3070B3)
 
 /** This app's build and the server's, so a bug report can say which ones were running; plus who made it and where. */
 @Composable

@@ -27,6 +27,12 @@ class QuickAddTest {
     }
 
     @Test
+    fun aDayWithoutATimeIsDueAtTheUsersTime() {
+        assertEquals(Fmt.at(wed.plus(2, DateTimeUnit.DAY), 23 * 60 + 59), parseQuickTask("sheet fri", courses, now)!!.due)
+        assertEquals(Fmt.at(wed.plus(2, DateTimeUnit.DAY), 12 * 60), parseQuickTask("sheet fri", courses, now, 12 * 60)!!.due)
+    }
+
+    @Test
     fun numbersStayInTheTitleWithoutADay() {
         val q = parseQuickTask("read chapter 4", courses, now)!!
         assertEquals("read chapter 4", q.title)

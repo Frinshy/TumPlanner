@@ -24,9 +24,13 @@ data class Notice(
 
 /** Where a tapped notification or widget leads. Plain strings, so they fit in an Android intent. */
 object Links {
+    const val TODAY = "today"
     const val TASKS = "tasks"
     const val LECTURES = "lectures"
     const val SETTINGS = "settings"
+
+    /** The Customize page, above Settings. */
+    const val CUSTOMIZE = "customize"
     const val TASK = "task:"
     const val CONNECTOR = "connector:"
     const val CALENDAR = "calendar"

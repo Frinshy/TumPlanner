@@ -6,6 +6,7 @@ import app.tumplanner.shared.sync.SyncRecord
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -50,6 +51,9 @@ object Prefs {
     /** Tags `series:<key>` hide every event of that series, including ones the source adds later. */
     const val CALENDAR = "pref:calendar"
     const val SERIES = "series:"
+
+    /** What the user customised ([Preferences]), one field per group. */
+    const val APP = "pref:app"
 
     /** Course tags `revised:<epoch day of the week's Monday>`: lecture weeks ticked off in exam prep. */
     const val REVISED = "revised:"
@@ -186,6 +190,12 @@ object UserFields {
     const val CHECKLIST = "checklist"
 
     /**
+     * Tasks: the user's own reminder times for this task, a JSON array of minutes before the deadline; an empty
+     * array means no reminders. Absent or null: the device's reminder settings.
+     */
+    const val REMIND = "remind"
+
+    /**
      * Lectures: the user's watched mark, set offline. The server forwards it to TUM Live on the next sync and then
      * clears it, so the source stays the single truth (and unmarking on the TUM Live website works).
      */
@@ -266,6 +276,8 @@ data class TaskView(
     val doneAt: Long? = null,
     /** Own repeating tasks: days to the next one ([UserFields.REPEAT_DAYS]). */
     val repeatDays: Int? = null,
+    /** Reminder times of this task in minutes before it is due ([UserFields.REMIND]); null: the device's settings. */
+    val remindMin: List<Int>? = null,
 )
 
 /** One step of a task's checklist. */
@@ -317,6 +329,11 @@ fun SyncRecord.toTaskView(): TaskView? {
                 ?.let { runCatching { ModelJson.decodeFromJsonElement(ListSerializer(CheckItem.serializer()), it) }.getOrNull() }
                 .orEmpty(),
         repeatDays = userInt(UserFields.REPEAT_DAYS)?.takeIf { it > 0 },
+        remindMin =
+            userField(UserFields.REMIND)
+                ?.takeIf { it !is JsonNull }
+                ?.let { runCatching { ModelJson.decodeFromJsonElement(ListSerializer(Int.serializer()), it) }.getOrNull() }
+                ?.filter { it > 0 },
         doneAt =
             user.fields[UserFields.DONE]
                 ?.takeIf { userBool(UserFields.DONE) == true }

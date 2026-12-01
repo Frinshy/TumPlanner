@@ -5,6 +5,7 @@ package app.tumplanner.ui.tasks
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -61,6 +63,7 @@ import app.tumplanner.data.label
 import app.tumplanner.shared.model.CheckItem
 import app.tumplanner.shared.model.Collections
 import app.tumplanner.shared.model.CourseView
+import app.tumplanner.shared.model.Reminders
 import app.tumplanner.shared.model.Source
 import app.tumplanner.shared.model.TaskView
 import app.tumplanner.ui.Fmt
@@ -71,6 +74,7 @@ import app.tumplanner.ui.components.END_OF_DAY
 import app.tumplanner.ui.components.Group
 import app.tumplanner.ui.components.InfoLine
 import app.tumplanner.ui.components.NotesField
+import app.tumplanner.ui.components.ReminderChips
 import app.tumplanner.ui.components.SegmentedToggle
 import app.tumplanner.ui.components.Tag
 import app.tumplanner.ui.components.TimeButton
@@ -87,6 +91,8 @@ fun TaskDetailsSheet(
 ) {
     val tasks by model.tasks.collectAsState()
     val courses by model.courses.collectAsState()
+    val prefs by model.prefs.collectAsState()
+    val estimates = prefs.tasks.estimates
     val task = tasks.firstOrNull { it.id == id }
     if (task == null) {
         LaunchedEffect(id) { onDismiss() }
@@ -125,19 +131,35 @@ fun TaskDetailsSheet(
         CoursePicker(model, task, courses)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Time needed", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                ESTIMATES.forEachIndexed { i, m ->
-                    ToggleButton(
-                        checked = task.estimateMin == m,
-                        onCheckedChange = { model.setEstimate(task, if (task.estimateMin == m) null else m) },
-                        shapes = connectedShapes(i, ESTIMATES.size),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        modifier = Modifier.weight(1f).semantics { contentDescription = Fmt.duration(m) },
-                    ) { Text(if (m < HOUR) "${m}m" else "${m / HOUR}h", maxLines = 1) }
+            val pick = { m: Int -> model.setEstimate(task, if (task.estimateMin == m) null else m) }
+            if (estimates.size <= CONNECTED_ESTIMATES) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                    estimates.forEachIndexed { i, m ->
+                        ToggleButton(
+                            checked = task.estimateMin == m,
+                            onCheckedChange = { pick(m) },
+                            shapes = connectedShapes(i, estimates.size),
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).semantics { contentDescription = Fmt.duration(m) },
+                        ) { Text(estimateLabel(m), maxLines = 1) }
+                    }
+                }
+            } else {
+                // More than fit one row on a phone: chips that wrap.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    estimates.forEach { m ->
+                        FilterChip(
+                            selected = task.estimateMin == m,
+                            onClick = { pick(m) },
+                            label = { Text(estimateLabel(m)) },
+                            modifier = Modifier.semantics { contentDescription = Fmt.duration(m) },
+                        )
+                    }
                 }
             }
         }
         Checklist(model, task)
+        if (task.due != null && !task.done) TaskReminders(model, task)
         if (own) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Repeat", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
@@ -328,6 +350,68 @@ private fun Checklist(
 private val TASK_REPEATS = listOf(0, 1, 7, 14)
 private val TASK_REPEAT_LABELS = mapOf(0 to "Never", 1 to "Daily", 7 to "Weekly", 14 to "2 weeks")
 private val REPEAT_GAP = mapOf(1 to "a day", 7 to "a week", 14 to "2 weeks")
-private val ESTIMATES = listOf(15, 30, 60, 120, 240)
+
+/** When this task reminds: as the notification settings say, its own times, or not at all. */
+@Composable
+private fun TaskReminders(
+    model: AppModel,
+    task: TaskView,
+) {
+    val notify by model.notify.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Reminders", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 4.dp))
+        val own = task.remindMin
+        val mode =
+            when {
+                own == null -> REMIND_DEFAULT
+                own.isEmpty() -> REMIND_NONE
+                else -> REMIND_OWN
+            }
+        SegmentedToggle(
+            listOf(REMIND_DEFAULT, REMIND_OWN, REMIND_NONE),
+            mode,
+            { it },
+            {
+                when (it) {
+                    REMIND_DEFAULT -> model.setTaskReminders(task, null)
+                    REMIND_NONE -> model.setTaskReminders(task, emptyList())
+                    // Starts from the usual times, to change from there.
+                    else -> if (mode != REMIND_OWN) model.setTaskReminders(task, notify.offsets)
+                }
+            },
+            Modifier.fillMaxWidth(),
+        )
+        when (mode) {
+            REMIND_OWN -> ReminderChips(own.orEmpty(), { model.setTaskReminders(task, it) }, keepOne = true)
+            else ->
+                Text(
+                    when {
+                        mode == REMIND_NONE -> "No reminders for this task."
+                        !notify.deadlines -> "Deadline reminders are off in Settings."
+                        else -> notify.offsets.sortedDescending().joinToString(", ") { Reminders.span(it) } + " before, as in Settings."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+        }
+    }
+}
+
+/** Up to this many estimates sit side by side as one button group; more wrap as chips. */
+private const val CONNECTED_ESTIMATES = 6
+
+private const val REMIND_DEFAULT = "Usual"
+private const val REMIND_OWN = "Own times"
+private const val REMIND_NONE = "None"
+
+/** "15m", "2h", "1h30". */
+internal fun estimateLabel(m: Int): String =
+    when {
+        m < HOUR -> "${m}m"
+        m % HOUR == 0 -> "${m / HOUR}h"
+        else -> "${m / HOUR}h${(m % HOUR).toString().padStart(2, '0')}"
+    }
+
 private const val HOUR = 60
 private const val SAVE_AFTER_MS = 1_000L

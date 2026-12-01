@@ -94,7 +94,7 @@ fun TimeButton(
         Text(Fmt.clock(minutes), maxLines = 1)
     }
     if (open) {
-        val state = rememberTimePickerState(minutes / HOUR, minutes % HOUR, is24Hour = true)
+        val state = rememberTimePickerState(minutes / HOUR, minutes % HOUR, is24Hour = !Fmt.hour12)
         TimePickerDialog(
             onDismissRequest = { open = false },
             title = { Text(label) },
