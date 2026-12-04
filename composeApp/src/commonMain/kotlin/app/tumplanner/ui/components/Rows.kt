@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -43,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,14 +78,14 @@ fun TaskRow(
     val detail = Detail.Task(task.id)
     val overdue = !task.done && (task.due ?: Long.MAX_VALUE) < now
     val course = remember(courses, task.courseId) { courses.firstOrNull { it.id == task.courseId } }
-    // Mandatory tasks stand out: a tinted row and a "!" beside the checkbox.
+    // Mandatory tasks stand out with a "!" and a filled tag, not a tinted row: the row keeps its
+    // normal colors so the text contrast stays intact in both themes.
     val mandatory = course?.tasksMandatory == true
     val c = MaterialTheme.colorScheme
     val facts =
         listOfNotNull(
             task.due?.let { (if (overdue) "Overdue · " else "") + Fmt.dueText(it) },
             course?.short ?: task.courseName,
-            "mandatory".takeIf { course?.tasksMandatory == true },
             task.origin.takeIf { it != Source.USER }?.label,
             task.estimateMin?.let { "~${Fmt.duration(it)}" },
             task.checklist.takeIf { it.isNotEmpty() }?.let { c -> "${c.count { it.done }}/${c.size}" },
@@ -108,29 +106,12 @@ fun TaskRow(
             onLongClick = { model.setPriority(task, if (task.priority > 0) 0 else 1) },
             onLongClickLabel = if (task.priority > 0) "Unmark important" else "Mark important",
             shapes = shapes,
-            colors =
-                if (mandatory) {
-                    // Tertiary container with its paired on-color: the default onSurface text is
-                    // unreadable on the bright tertiaryContainer in dark mode.
-                    ListItemDefaults.segmentedColors(
-                        containerColor = c.tertiaryContainer,
-                        contentColor = c.onTertiaryContainer,
-                        leadingContentColor = c.onTertiaryContainer,
-                        trailingContentColor = c.onTertiaryContainer,
-                        supportingContentColor = c.onTertiaryContainer,
-                        selectedContainerColor = c.tertiary,
-                        selectedContentColor = c.onTertiary,
-                        selectedLeadingContentColor = c.onTertiary,
-                        selectedTrailingContentColor = c.onTertiary,
-                        selectedSupportingContentColor = c.onTertiary,
-                    )
-                } else {
-                    groupColors()
-                },
+            colors = groupColors(),
+            overlineContent = if (mandatory) ({ Tag("mandatory", container = c.tertiary, content = c.onTertiary) }) else null,
             leadingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) })
-                    if (mandatory) Icon(Icons.Rounded.PriorityHigh, "Mandatory", tint = c.onTertiaryContainer)
+                    if (mandatory) Icon(Icons.Rounded.PriorityHigh, "Mandatory", tint = c.tertiary)
                 }
             },
             supportingContent =
@@ -138,30 +119,18 @@ fun TaskRow(
                     {
                         Text(
                             it,
-                            color =
-                                when {
-                                    overdue && !mandatory -> c.error
-                                    mandatory -> c.onTertiaryContainer
-                                    else -> c.onSurfaceVariant
-                                },
+                            color = if (overdue) c.error else c.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
-            trailingContent = {
-                StarToggle(
-                    task.priority > 0,
-                    { model.setPriority(task, if (it) 1 else 0) },
-                    onTint = if (mandatory) c.onTertiaryContainer else c.tertiary,
-                    offTint = if (mandatory) c.onTertiaryContainer else c.onSurfaceVariant,
-                )
-            },
+            trailingContent = { StarToggle(task.priority > 0) { model.setPriority(task, if (it) 1 else 0) } },
         ) {
             Text(
                 task.title,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                color = if (mandatory) c.onTertiaryContainer else if (task.done) c.onSurfaceVariant else c.onSurface,
+                color = if (task.done) c.onSurfaceVariant else c.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -235,8 +204,6 @@ private fun TaskSwipe(
 private fun StarToggle(
     on: Boolean,
     onChange: (Boolean) -> Unit,
-    onTint: Color = MaterialTheme.colorScheme.tertiary,
-    offTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val text = if (on) "Unmark important" else "Mark important"
     Tip(text) {
@@ -244,7 +211,7 @@ private fun StarToggle(
             Icon(
                 if (on) Icons.Rounded.Star else Icons.Outlined.StarOutline,
                 text,
-                tint = if (on) onTint else offTint,
+                tint = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
