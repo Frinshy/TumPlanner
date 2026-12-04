@@ -1,0 +1,1406 @@
+{
+  ".githooks/pre-commit": {
+    "mtime": 1795546869.8273041,
+    "seen": 1796421945.5074162,
+    "ast_hash": "8d3684e7f6d7148d3533cab217cf3839",
+    "semantic_hash": "8d3684e7f6d7148d3533cab217cf3839"
+  },
+  ".github/dependabot.yml": {
+    "mtime": 1795546869.8273041,
+    "seen": 1796421945.5074313,
+    "ast_hash": "1ed68a786e914f2ea0a6dc6476a9b3da",
+    "semantic_hash": "1ed68a786e914f2ea0a6dc6476a9b3da"
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1796121486.7446508,
+    "seen": 1796421945.5074377,
+    "ast_hash": "633ff031542eb36d46e9c8a7377821ab",
+    "semantic_hash": "633ff031542eb36d46e9c8a7377821ab"
+  },
+  "androidApp/build.gradle.kts": {
+    "mtime": 1796120744.577254,
+    "seen": 1796421945.507441,
+    "ast_hash": "357ab57a0e40b97680019b941d7ace2f",
+    "semantic_hash": "357ab57a0e40b97680019b941d7ace2f"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/AndroidNotifier.kt": {
+    "mtime": 1796419795.5802395,
+    "seen": 1796421945.5074441,
+    "ast_hash": "7803280066e2eef5ba60b6202a7a8270",
+    "semantic_hash": "7803280066e2eef5ba60b6202a7a8270"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/CatchUpWidget.kt": {
+    "mtime": 1796114287.7651265,
+    "seen": 1796421945.5074468,
+    "ast_hash": "e0c73325c11e97360be5c92adfea61b7",
+    "semantic_hash": "e0c73325c11e97360be5c92adfea61b7"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/DeadlinesWidget.kt": {
+    "mtime": 1796114288.3252356,
+    "seen": 1796421945.5074494,
+    "ast_hash": "d848f0fb249fb7ccdc4c92e20d0ae335",
+    "semantic_hash": "d848f0fb249fb7ccdc4c92e20d0ae335"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/ExamsWidget.kt": {
+    "mtime": 1796114288.8049734,
+    "seen": 1796421945.507451,
+    "ast_hash": "cf2a50ca67c67588785929303d6907ba",
+    "semantic_hash": "cf2a50ca67c67588785929303d6907ba"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/LocalNetwork.kt": {
+    "mtime": 1796120822.9903471,
+    "seen": 1796421945.5074532,
+    "ast_hash": "09cd9a1bc2e4e25d096b7cc71b7db88a",
+    "semantic_hash": "09cd9a1bc2e4e25d096b7cc71b7db88a"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/MainActivity.kt": {
+    "mtime": 1796120832.908639,
+    "seen": 1796421945.5074558,
+    "ast_hash": "421051143507dedc87ea9b6b0edc98fb",
+    "semantic_hash": "421051143507dedc87ea9b6b0edc98fb"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/ScheduleWidget.kt": {
+    "mtime": 1796114289.2353911,
+    "seen": 1796421945.5074575,
+    "ast_hash": "4817cb3061258b4aa7f51bf6396deadc",
+    "semantic_hash": "4817cb3061258b4aa7f51bf6396deadc"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/TimerTileService.kt": {
+    "mtime": 1796419795.5802395,
+    "seen": 1796421945.5074606,
+    "ast_hash": "395c87271b4e886eafc09ba21f76540f",
+    "semantic_hash": "395c87271b4e886eafc09ba21f76540f"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/TodayWidget.kt": {
+    "mtime": 1796114224.4213626,
+    "seen": 1796421945.5074625,
+    "ast_hash": "5f1900391f3b3a1d06bd9a08a571625d",
+    "semantic_hash": "5f1900391f3b3a1d06bd9a08a571625d"
+  },
+  "androidApp/src/main/kotlin/app/tumplanner/Widgets.kt": {
+    "mtime": 1796419795.5802395,
+    "seen": 1796421945.5074644,
+    "ast_hash": "1339167cf66d7af6f41058a5094396cf",
+    "semantic_hash": "1339167cf66d7af6f41058a5094396cf"
+  },
+  "build.gradle.kts": {
+    "mtime": 1796121382.588448,
+    "seen": 1796421945.5074663,
+    "ast_hash": "73ca12c4f6e74867785574b4234a081e",
+    "semantic_hash": "73ca12c4f6e74867785574b4234a081e"
+  },
+  "composeApp/build.gradle.kts": {
+    "mtime": 1796419795.5802395,
+    "seen": 1796421945.5074685,
+    "ast_hash": "363f4c0ad93460e6a3a3e21e48e3b48b",
+    "semantic_hash": "363f4c0ad93460e6a3a3e21e48e3b48b"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/data/AndroidOfflineVideos.kt": {
+    "mtime": 1796114224.4139502,
+    "seen": 1796421945.5074708,
+    "ast_hash": "5e5ad091662c6f8f59b3f697bd213ab9",
+    "semantic_hash": "5e5ad091662c6f8f59b3f697bd213ab9"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/data/Device.android.kt": {
+    "mtime": 1796419795.5812392,
+    "seen": 1796421945.5074732,
+    "ast_hash": "ec4daf9fd0110007df472949b37b98ec",
+    "semantic_hash": "ec4daf9fd0110007df472949b37b98ec"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/components/Scrollbar.android.kt": {
+    "mtime": 1796114224.4163907,
+    "seen": 1796421945.5074756,
+    "ast_hash": "89618185cae4395b9af28e7e078ae209",
+    "semantic_hash": "89618185cae4395b9af28e7e078ae209"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/lectures/Fullscreen.android.kt": {
+    "mtime": 1796114224.4151685,
+    "seen": 1796421945.5074775,
+    "ast_hash": "debe7fec116b89d68c71a4de1f3b457d",
+    "semantic_hash": "debe7fec116b89d68c71a4de1f3b457d"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/lectures/PlaybackService.kt": {
+    "mtime": 1796114224.4153345,
+    "seen": 1796421945.5074797,
+    "ast_hash": "b73ec575ff35ce01297bae61ab8bd7d1",
+    "semantic_hash": "b73ec575ff35ce01297bae61ab8bd7d1"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/lectures/Player.android.kt": {
+    "mtime": 1796114224.416176,
+    "seen": 1796421945.5074816,
+    "ast_hash": "804f94deca31e0b1d18a85c0a133255b",
+    "semantic_hash": "804f94deca31e0b1d18a85c0a133255b"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/settings/FilePorter.android.kt": {
+    "mtime": 1796114224.4145346,
+    "seen": 1796421945.507484,
+    "ast_hash": "8a75d71f0e781bae0167c1250d6fdeae",
+    "semantic_hash": "8a75d71f0e781bae0167c1250d6fdeae"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/settings/NotifyHint.android.kt": {
+    "mtime": 1796419795.5812392,
+    "seen": 1796421945.507486,
+    "ast_hash": "cc26b667235a9d9b68c4bda5ad2d0492",
+    "semantic_hash": "cc26b667235a9d9b68c4bda5ad2d0492"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/settings/SessionLogin.android.kt": {
+    "mtime": 1796114224.414935,
+    "seen": 1796421945.5074887,
+    "ast_hash": "2c999c1f6d10f0f3a4d9dae05dee67e0",
+    "semantic_hash": "2c999c1f6d10f0f3a4d9dae05dee67e0"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/shell/SystemBack.android.kt": {
+    "mtime": 1796114224.4166138,
+    "seen": 1796421945.5074906,
+    "ast_hash": "a8d6098057b65d633a04f27077b91af6",
+    "semantic_hash": "a8d6098057b65d633a04f27077b91af6"
+  },
+  "composeApp/src/androidMain/kotlin/app/tumplanner/ui/theme/Theme.android.kt": {
+    "mtime": 1796114224.4142272,
+    "seen": 1796421945.5074925,
+    "ast_hash": "016780e0d8442752dea891f7affe6d3a",
+    "semantic_hash": "016780e0d8442752dea891f7affe6d3a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/App.kt": {
+    "mtime": 1796419795.5812392,
+    "seen": 1796421945.5074947,
+    "ast_hash": "089be6d751fb6bd980d7008de1efe991",
+    "semantic_hash": "089be6d751fb6bd980d7008de1efe991"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/AppModel.kt": {
+    "mtime": 1796420826.8574615,
+    "seen": 1796421945.5074964,
+    "ast_hash": "2e1b1c9a6665574c4c799f50c7a21794",
+    "semantic_hash": "2e1b1c9a6665574c4c799f50c7a21794"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/AppState.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.507498,
+    "ast_hash": "7e15ecbf4f9ba0b07ed493e89e426a7a",
+    "semantic_hash": "7e15ecbf4f9ba0b07ed493e89e426a7a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/Device.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075,
+    "ast_hash": "3ac553666e66bd7d13e152f70d78a483",
+    "semantic_hash": "3ac553666e66bd7d13e152f70d78a483"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/Digest.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075018,
+    "ast_hash": "982f1714c1ff475a0bea8a7d27086aa7",
+    "semantic_hash": "982f1714c1ff475a0bea8a7d27086aa7"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/Messages.kt": {
+    "mtime": 1796114224.337269,
+    "seen": 1796421945.5075035,
+    "ast_hash": "c71262a175ecdbe819281c7d8e65d321",
+    "semantic_hash": "c71262a175ecdbe819281c7d8e65d321"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/Notifications.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075057,
+    "ast_hash": "2c962617d5f353a1ea14f6044c512527",
+    "semantic_hash": "2c962617d5f353a1ea14f6044c512527"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/OfflineVideos.kt": {
+    "mtime": 1796114224.3356829,
+    "seen": 1796421945.5075076,
+    "ast_hash": "7c47b17da23efab60a3fff2dbe326e64",
+    "semantic_hash": "7c47b17da23efab60a3fff2dbe326e64"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/Semester.kt": {
+    "mtime": 1796114224.3360724,
+    "seen": 1796421945.5075092,
+    "ast_hash": "43c40d3736f680362284d51f079472f8",
+    "semantic_hash": "43c40d3736f680362284d51f079472f8"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/data/WidgetFeed.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075111,
+    "ast_hash": "eeacd2bb47b2844532c85e90a78c37ad",
+    "semantic_hash": "eeacd2bb47b2844532c85e90a78c37ad"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/Derived.kt": {
+    "mtime": 1796114224.3483253,
+    "seen": 1796421945.507513,
+    "ast_hash": "4af9dcb0b3fc9b3c80e336ec68192f8b",
+    "semantic_hash": "4af9dcb0b3fc9b3c80e336ec68192f8b"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/Fmt.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075152,
+    "ast_hash": "326f3a36eda116381e350892a3a078a7",
+    "semantic_hash": "326f3a36eda116381e350892a3a078a7"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/calendar/CalendarAgenda.kt": {
+    "mtime": 1796114290.8821998,
+    "seen": 1796421945.507517,
+    "ast_hash": "5e065c0c5960ace04060f2610bc27c0f",
+    "semantic_hash": "5e065c0c5960ace04060f2610bc27c0f"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/calendar/CalendarScreen.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075195,
+    "ast_hash": "aadd2b9db5f5347f9c63a7d1041141b3",
+    "semantic_hash": "aadd2b9db5f5347f9c63a7d1041141b3"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/calendar/CalendarTimeGrid.kt": {
+    "mtime": 1796419795.582239,
+    "seen": 1796421945.5075216,
+    "ast_hash": "0b78a84ac3249db74ec72b761a4925e6",
+    "semantic_hash": "0b78a84ac3249db74ec72b761a4925e6"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/calendar/EventDetails.kt": {
+    "mtime": 1796114291.5268078,
+    "seen": 1796421945.5075233,
+    "ast_hash": "6af3a0074f94af08f998104f05ec9485",
+    "semantic_hash": "6af3a0074f94af08f998104f05ec9485"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Badges.kt": {
+    "mtime": 1796114224.3660514,
+    "seen": 1796421945.5075269,
+    "ast_hash": "c49e2cc99570845f3b313462ae4f4388",
+    "semantic_hash": "c49e2cc99570845f3b313462ae4f4388"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Cards.kt": {
+    "mtime": 1796125903.8407922,
+    "seen": 1796421945.5075288,
+    "ast_hash": "a930e2f37185dac136f32a4d683af349",
+    "semantic_hash": "a930e2f37185dac136f32a4d683af349"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Controls.kt": {
+    "mtime": 1796114224.3678095,
+    "seen": 1796421945.5075307,
+    "ast_hash": "d417075a4bdae4f86fe8e16a9633610c",
+    "semantic_hash": "d417075a4bdae4f86fe8e16a9633610c"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Forms.kt": {
+    "mtime": 1796419795.5832388,
+    "seen": 1796421945.5075328,
+    "ast_hash": "49f35f3d2ea3316c2fd1344b0dbd9d88",
+    "semantic_hash": "49f35f3d2ea3316c2fd1344b0dbd9d88"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Frame.kt": {
+    "mtime": 1796114348.308182,
+    "seen": 1796421945.5075347,
+    "ast_hash": "b5517d8acc91d113e55651762c4697ff",
+    "semantic_hash": "b5517d8acc91d113e55651762c4697ff"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Lists.kt": {
+    "mtime": 1796114224.3725183,
+    "seen": 1796421945.507537,
+    "ast_hash": "00563d8648f4d46b7d6dc946cee4c39a",
+    "semantic_hash": "00563d8648f4d46b7d6dc946cee4c39a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Motion.kt": {
+    "mtime": 1796114224.3729413,
+    "seen": 1796421945.5075388,
+    "ast_hash": "de28f050362b73bafecdca5a91f70b54",
+    "semantic_hash": "de28f050362b73bafecdca5a91f70b54"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Notes.kt": {
+    "mtime": 1796114292.1951902,
+    "seen": 1796421945.5075407,
+    "ast_hash": "dcb53c84a94c77fe59291ddadd65e28c",
+    "semantic_hash": "dcb53c84a94c77fe59291ddadd65e28c"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Rows.kt": {
+    "mtime": 1796420853.7260127,
+    "seen": 1796421945.5075426,
+    "ast_hash": "fcf12b5ac357517146c5e063f85fd5f6",
+    "semantic_hash": "fcf12b5ac357517146c5e063f85fd5f6"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/SettingControls.kt": {
+    "mtime": 1796419795.5832388,
+    "seen": 1796421945.5075445,
+    "ast_hash": "a751bb51477fb0911aaacb4563f5abef",
+    "semantic_hash": "a751bb51477fb0911aaacb4563f5abef"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/components/Sheets.kt": {
+    "mtime": 1796114292.50012,
+    "seen": 1796421945.507547,
+    "ast_hash": "0f7c5ed941865206426877bb50f9cff8",
+    "semantic_hash": "0f7c5ed941865206426877bb50f9cff8"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/courses/ActivityCard.kt": {
+    "mtime": 1796419795.5832388,
+    "seen": 1796421945.5075486,
+    "ast_hash": "4793bd51a408cf141ac4f572100d73b0",
+    "semantic_hash": "4793bd51a408cf141ac4f572100d73b0"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/courses/CourseScreen.kt": {
+    "mtime": 1796420849.0089588,
+    "seen": 1796421945.5075507,
+    "ast_hash": "3f273d56f0205e60b85c3f0289a1a917",
+    "semantic_hash": "3f273d56f0205e60b85c3f0289a1a917"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/courses/CoursesScreen.kt": {
+    "mtime": 1796114292.9892068,
+    "seen": 1796421945.5075526,
+    "ast_hash": "60086adb275eda019bd8834834018b57",
+    "semantic_hash": "60086adb275eda019bd8834834018b57"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/courses/ProgressScreen.kt": {
+    "mtime": 1796419795.5832388,
+    "seen": 1796421945.5075545,
+    "ast_hash": "bda765fcae1104ad4891861d825c3603",
+    "semantic_hash": "bda765fcae1104ad4891861d825c3603"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/lectures/Downloads.kt": {
+    "mtime": 1796114293.457212,
+    "seen": 1796421945.5075567,
+    "ast_hash": "ca536e32cea720c3788d8fef223f3501",
+    "semantic_hash": "ca536e32cea720c3788d8fef223f3501"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/lectures/LectureRows.kt": {
+    "mtime": 1796114293.6291938,
+    "seen": 1796421945.5075588,
+    "ast_hash": "e0f09c6a3302a3cb356c8192e64b0a70",
+    "semantic_hash": "e0f09c6a3302a3cb356c8192e64b0a70"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/lectures/LecturesScreen.kt": {
+    "mtime": 1796419795.5832388,
+    "seen": 1796421945.507561,
+    "ast_hash": "5c9e976e1ac0a5178988fc482acb8e11",
+    "semantic_hash": "5c9e976e1ac0a5178988fc482acb8e11"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/lectures/Player.kt": {
+    "mtime": 1796419795.5832388,
+    "seen": 1796421945.507563,
+    "ast_hash": "8aeef7b4f0815666fe6dc82c60f1772a",
+    "semantic_hash": "8aeef7b4f0815666fe6dc82c60f1772a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/lectures/PlayerControls.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.507565,
+    "ast_hash": "64395634068940bba53533ed36f44adc",
+    "semantic_hash": "64395634068940bba53533ed36f44adc"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/notices/NotificationsScreen.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.5075672,
+    "ast_hash": "0253cf05fa14da43ef155c6ef97512b8",
+    "semantic_hash": "0253cf05fa14da43ef155c6ef97512b8"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/CalendarFeedSettings.kt": {
+    "mtime": 1796114294.570522,
+    "seen": 1796421945.5075688,
+    "ast_hash": "bc25f65ed366cbf25ea7958504a3bb9a",
+    "semantic_hash": "bc25f65ed366cbf25ea7958504a3bb9a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/ConnectorSettings.kt": {
+    "mtime": 1796114294.7143946,
+    "seen": 1796421945.5075707,
+    "ast_hash": "4137169717e8bc949a037cb98985644d",
+    "semantic_hash": "4137169717e8bc949a037cb98985644d"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/CustomizeScreen.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.5075724,
+    "ast_hash": "52ccd635c2f24cf07f1d07b920f82c81",
+    "semantic_hash": "52ccd635c2f24cf07f1d07b920f82c81"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/FilePorter.kt": {
+    "mtime": 1796114224.3844104,
+    "seen": 1796421945.5075748,
+    "ast_hash": "2900dd3293eaa010c6d9f7eede7adbf6",
+    "semantic_hash": "2900dd3293eaa010c6d9f7eede7adbf6"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/GeneralSettings.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.507577,
+    "ast_hash": "f9226fbb7546655f936bfdfcf224ac77",
+    "semantic_hash": "f9226fbb7546655f936bfdfcf224ac77"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/NotificationSettings.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.5075788,
+    "ast_hash": "96ead778bd6052d2fb6de052e03516de",
+    "semantic_hash": "96ead778bd6052d2fb6de052e03516de"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/NotifyHint.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.5075812,
+    "ast_hash": "5826c441ef6fd2243ce2443d28db6312",
+    "semantic_hash": "5826c441ef6fd2243ce2443d28db6312"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/SessionLogin.kt": {
+    "mtime": 1796114294.984792,
+    "seen": 1796421945.5075831,
+    "ast_hash": "1a411bfe16552a39fda77e4536d6cdd2",
+    "semantic_hash": "1a411bfe16552a39fda77e4536d6cdd2"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/settings/SettingsScreen.kt": {
+    "mtime": 1796419795.5852382,
+    "seen": 1796421945.5075853,
+    "ast_hash": "3e7f4780c72c4f418ea5c6c43c132a67",
+    "semantic_hash": "3e7f4780c72c4f418ea5c6c43c132a67"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/shell/AppShell.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.507587,
+    "ast_hash": "926dc2bf4044c39c625cc1958cbd27b2",
+    "semantic_hash": "926dc2bf4044c39c625cc1958cbd27b2"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/shell/Back.kt": {
+    "mtime": 1796114224.361329,
+    "seen": 1796421945.5075889,
+    "ast_hash": "d08af4f8f0a017fa85840ef5d594c73e",
+    "semantic_hash": "d08af4f8f0a017fa85840ef5d594c73e"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/shell/NavChrome.kt": {
+    "mtime": 1796114348.3076675,
+    "seen": 1796421945.507591,
+    "ast_hash": "e7846b80a833629f1a729e9390a29a0f",
+    "semantic_hash": "e7846b80a833629f1a729e9390a29a0f"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/shell/Navigation.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.507593,
+    "ast_hash": "88c9694e89489e699219ca6d70410f27",
+    "semantic_hash": "88c9694e89489e699219ca6d70410f27"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/shell/SearchPalette.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5075948,
+    "ast_hash": "bc8ce63aa1c8eda6dd153fa14ec706dc",
+    "semantic_hash": "bc8ce63aa1c8eda6dd153fa14ec706dc"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/shell/SettingEntry.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.507597,
+    "ast_hash": "9e710e3cdd558adab906a6b7a4da567a",
+    "semantic_hash": "9e710e3cdd558adab906a6b7a4da567a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/signin/SignInScreen.kt": {
+    "mtime": 1796126781.0879586,
+    "seen": 1796421945.507599,
+    "ast_hash": "beb8fc99924bc91a579b1a7ce1713389",
+    "semantic_hash": "beb8fc99924bc91a579b1a7ce1713389"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/tasks/QuickTask.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076013,
+    "ast_hash": "bcde6ae72f9017cb6cc6b023c7713a35",
+    "semantic_hash": "bcde6ae72f9017cb6cc6b023c7713a35"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/tasks/TaskDetails.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.507603,
+    "ast_hash": "48465122fbc7716c31b951d7febe06fe",
+    "semantic_hash": "48465122fbc7716c31b951d7febe06fe"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/tasks/TasksScreen.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076048,
+    "ast_hash": "77611977981efd7f66358092067d0533",
+    "semantic_hash": "77611977981efd7f66358092067d0533"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/theme/Colors.kt": {
+    "mtime": 1796114224.3496315,
+    "seen": 1796421945.5076067,
+    "ast_hash": "d21fed47d5efeecd08d82ee351aa8470",
+    "semantic_hash": "d21fed47d5efeecd08d82ee351aa8470"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/theme/CourseColors.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076087,
+    "ast_hash": "dbc28b12bc1e1824018d77e51e4af53f",
+    "semantic_hash": "dbc28b12bc1e1824018d77e51e4af53f"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/theme/Theme.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076103,
+    "ast_hash": "ba31b52feccde69c3b9bcfd1d6b36d4a",
+    "semantic_hash": "ba31b52feccde69c3b9bcfd1d6b36d4a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/today/CatchUp.kt": {
+    "mtime": 1796114296.5554445,
+    "seen": 1796421945.507614,
+    "ast_hash": "590126847b57216413bed8d248a2744a",
+    "semantic_hash": "590126847b57216413bed8d248a2744a"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/today/ExamPrep.kt": {
+    "mtime": 1796114296.6540723,
+    "seen": 1796421945.5076158,
+    "ast_hash": "338371d055867ff156a7184aaa367267",
+    "semantic_hash": "338371d055867ff156a7184aaa367267"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/today/Exams.kt": {
+    "mtime": 1796114296.7107663,
+    "seen": 1796421945.5076175,
+    "ast_hash": "d2a210eaa92c0ba3f811cae1973b3163",
+    "semantic_hash": "d2a210eaa92c0ba3f811cae1973b3163"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/today/PlanWeek.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076194,
+    "ast_hash": "3b1fd7568d1d497fbfa8c0f2b57fe112",
+    "semantic_hash": "3b1fd7568d1d497fbfa8c0f2b57fe112"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/today/StudyTimer.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.507621,
+    "ast_hash": "a200d76a534edd70aa706e33153f1761",
+    "semantic_hash": "a200d76a534edd70aa706e33153f1761"
+  },
+  "composeApp/src/commonMain/kotlin/app/tumplanner/ui/today/TodayScreen.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.507623,
+    "ast_hash": "a7c29ed7e42e3ac64c8020747d74cbc9",
+    "semantic_hash": "a7c29ed7e42e3ac64c8020747d74cbc9"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/CalendarGridTest.kt": {
+    "mtime": 1796116809.8467388,
+    "seen": 1796421945.5076246,
+    "ast_hash": "3d09f3af382a393463052bd2fe043d11",
+    "semantic_hash": "3d09f3af382a393463052bd2fe043d11"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/DerivedTest.kt": {
+    "mtime": 1796114286.4099889,
+    "seen": 1796421945.5076265,
+    "ast_hash": "9ea9810b2b346a61b08b840b60e9dc60",
+    "semantic_hash": "9ea9810b2b346a61b08b840b60e9dc60"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/DigestTest.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076282,
+    "ast_hash": "d4fb6ae49c1e35d276603209931b91b1",
+    "semantic_hash": "d4fb6ae49c1e35d276603209931b91b1"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/FmtTest.kt": {
+    "mtime": 1796419795.5862381,
+    "seen": 1796421945.5076299,
+    "ast_hash": "5739c87457ee238d4ea23d320f934282",
+    "semantic_hash": "5739c87457ee238d4ea23d320f934282"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/PlanTest.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076315,
+    "ast_hash": "7cc216554fdc06e0e67516204483c045",
+    "semantic_hash": "7cc216554fdc06e0e67516204483c045"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/QuickAddTest.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076332,
+    "ast_hash": "77bc86cec9dcebf9c195349950b80fee",
+    "semantic_hash": "77bc86cec9dcebf9c195349950b80fee"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/RepeatTest.kt": {
+    "mtime": 1796114224.3246386,
+    "seen": 1796421945.5076349,
+    "ast_hash": "5e59fdfd32ff6d3d9c9cce42fe3def56",
+    "semantic_hash": "5e59fdfd32ff6d3d9c9cce42fe3def56"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/SemesterTest.kt": {
+    "mtime": 1796114224.3252811,
+    "seen": 1796421945.5076365,
+    "ast_hash": "6562b65abaf6b865425e7ae133518243",
+    "semantic_hash": "6562b65abaf6b865425e7ae133518243"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/SettingSearchTest.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076382,
+    "ast_hash": "66a9853b28f649d090efecda9a02078d",
+    "semantic_hash": "66a9853b28f649d090efecda9a02078d"
+  },
+  "composeApp/src/commonTest/kotlin/app/tumplanner/TimerTest.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076401,
+    "ast_hash": "305b1a2d07c71a60b3dfcec4294931fc",
+    "semantic_hash": "305b1a2d07c71a60b3dfcec4294931fc"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/DesktopNotifier.kt": {
+    "mtime": 1796114224.329456,
+    "seen": 1796421945.5076416,
+    "ast_hash": "8454d9d6384c184dbe9aec7792377234",
+    "semantic_hash": "8454d9d6384c184dbe9aec7792377234"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/Main.kt": {
+    "mtime": 1796114224.3307984,
+    "seen": 1796421945.5076432,
+    "ast_hash": "c8816f80864bb74e07dc2e8d165d3dd1",
+    "semantic_hash": "c8816f80864bb74e07dc2e8d165d3dd1"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ResumeRepaint.kt": {
+    "mtime": 1796114224.329783,
+    "seen": 1796421945.507645,
+    "ast_hash": "59e680160d4cdadd545aebb6dcc4767a",
+    "semantic_hash": "59e680160d4cdadd545aebb6dcc4767a"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/WindowMemory.kt": {
+    "mtime": 1796114224.3302307,
+    "seen": 1796421945.5076473,
+    "ast_hash": "549d49ea4ebc5e7e97030347a7c67143",
+    "semantic_hash": "549d49ea4ebc5e7e97030347a7c67143"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/data/Device.desktop.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.507649,
+    "ast_hash": "26d4f4cdddfe14fd3fe076a66a212644",
+    "semantic_hash": "26d4f4cdddfe14fd3fe076a66a212644"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/components/Scrollbar.desktop.kt": {
+    "mtime": 1796116874.685224,
+    "seen": 1796421945.5076513,
+    "ast_hash": "cf1ec3edbc046b99df262a139863b86b",
+    "semantic_hash": "cf1ec3edbc046b99df262a139863b86b"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/lectures/Fullscreen.desktop.kt": {
+    "mtime": 1796114287.7719288,
+    "seen": 1796421945.5076535,
+    "ast_hash": "abd5c31816f1820cb1f14143ce567848",
+    "semantic_hash": "abd5c31816f1820cb1f14143ce567848"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/lectures/Player.desktop.kt": {
+    "mtime": 1796114288.9969823,
+    "seen": 1796421945.5076551,
+    "ast_hash": "e709a9e51bbe54842998d914852ff8cb",
+    "semantic_hash": "e709a9e51bbe54842998d914852ff8cb"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/settings/FilePorter.desktop.kt": {
+    "mtime": 1796114224.3312607,
+    "seen": 1796421945.5076573,
+    "ast_hash": "b0b8f7bf2a630d6a942162d63eb084da",
+    "semantic_hash": "b0b8f7bf2a630d6a942162d63eb084da"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/settings/NotifyHint.desktop.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076592,
+    "ast_hash": "42be28d5889c67d830015f554ef5586e",
+    "semantic_hash": "42be28d5889c67d830015f554ef5586e"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/settings/SessionLogin.desktop.kt": {
+    "mtime": 1796114224.3318138,
+    "seen": 1796421945.507661,
+    "ast_hash": "f2d5c2ffc2ca8867c15e9ef5f2cafb05",
+    "semantic_hash": "f2d5c2ffc2ca8867c15e9ef5f2cafb05"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/shell/SystemBack.desktop.kt": {
+    "mtime": 1796114224.3336494,
+    "seen": 1796421945.5076628,
+    "ast_hash": "08b0fbb562ef4b757a7d36dee9ee96c6",
+    "semantic_hash": "08b0fbb562ef4b757a7d36dee9ee96c6"
+  },
+  "composeApp/src/desktopMain/kotlin/app/tumplanner/ui/theme/Theme.desktop.kt": {
+    "mtime": 1796114224.3309877,
+    "seen": 1796421945.507665,
+    "ast_hash": "53de7ed6d5bc3c4198c296c257a8a235",
+    "semantic_hash": "53de7ed6d5bc3c4198c296c257a8a235"
+  },
+  "composeApp/src/desktopTest/kotlin/app/tumplanner/screenshots/DemoData.kt": {
+    "mtime": 1796116856.9161086,
+    "seen": 1796421945.5076666,
+    "ast_hash": "aaec8808d6e0476f72f1bf4347c10916",
+    "semantic_hash": "aaec8808d6e0476f72f1bf4347c10916"
+  },
+  "composeApp/src/desktopTest/kotlin/app/tumplanner/screenshots/ReviewShots.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076687,
+    "ast_hash": "1dd09bf030938e4845175527075d24f4",
+    "semantic_hash": "1dd09bf030938e4845175527075d24f4"
+  },
+  "composeApp/src/desktopTest/kotlin/app/tumplanner/screenshots/Screenshots.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076706,
+    "ast_hash": "ad9b1f8e4c0b7af007612afe05fd7875",
+    "semantic_hash": "ad9b1f8e4c0b7af007612afe05fd7875"
+  },
+  "composeApp/src/wasmJsMain/kotlin/Main.kt": {
+    "mtime": 1796114224.3266964,
+    "seen": 1796421945.5076723,
+    "ast_hash": "43c51915bd357e757fbc4ca05409a5c5",
+    "semantic_hash": "43c51915bd357e757fbc4ca05409a5c5"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/WebNotifier.kt": {
+    "mtime": 1796114224.3271556,
+    "seen": 1796421945.5076742,
+    "ast_hash": "37928b3a48619980a831b467a0e7202b",
+    "semantic_hash": "37928b3a48619980a831b467a0e7202b"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/data/Device.wasmJs.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.507676,
+    "ast_hash": "b1400b00a7e2c80aaebc048c855ec56a",
+    "semantic_hash": "b1400b00a7e2c80aaebc048c855ec56a"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/components/Scrollbar.wasmJs.kt": {
+    "mtime": 1796114224.328877,
+    "seen": 1796421945.5076778,
+    "ast_hash": "eaba992184cf918d9971cc9ca18085bd",
+    "semantic_hash": "eaba992184cf918d9971cc9ca18085bd"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/lectures/Fullscreen.wasmJs.kt": {
+    "mtime": 1796114224.328129,
+    "seen": 1796421945.5076797,
+    "ast_hash": "b41922abea730780cecf9a8a8d287491",
+    "semantic_hash": "b41922abea730780cecf9a8a8d287491"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/lectures/Player.wasmJs.kt": {
+    "mtime": 1796114224.3286061,
+    "seen": 1796421945.5076816,
+    "ast_hash": "6e83b44e8f4bff6aa5e120acc54713bd",
+    "semantic_hash": "6e83b44e8f4bff6aa5e120acc54713bd"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/settings/FilePorter.wasmJs.kt": {
+    "mtime": 1796114224.3276114,
+    "seen": 1796421945.5076833,
+    "ast_hash": "bcf7dbcce1e9060f806b23470e8f0b9b",
+    "semantic_hash": "bcf7dbcce1e9060f806b23470e8f0b9b"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/settings/NotifyHint.wasmJs.kt": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796421945.5076854,
+    "ast_hash": "dc6f401c8c1cc269dc71441594ab3969",
+    "semantic_hash": "dc6f401c8c1cc269dc71441594ab3969"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/settings/SessionLogin.wasmJs.kt": {
+    "mtime": 1796114224.3278797,
+    "seen": 1796421945.507687,
+    "ast_hash": "db895b7dd0bc4a10f8a82390592718b2",
+    "semantic_hash": "db895b7dd0bc4a10f8a82390592718b2"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/shell/SystemBack.wasmJs.kt": {
+    "mtime": 1796114224.329056,
+    "seen": 1796421945.5076888,
+    "ast_hash": "42ed01aeafdeb53cae88febdb7dc2807",
+    "semantic_hash": "42ed01aeafdeb53cae88febdb7dc2807"
+  },
+  "composeApp/src/wasmJsMain/kotlin/app/tumplanner/ui/theme/Theme.wasmJs.kt": {
+    "mtime": 1796114224.327343,
+    "seen": 1796421945.5076904,
+    "ast_hash": "53de7ed6d5bc3c4198c296c257a8a235",
+    "semantic_hash": "53de7ed6d5bc3c4198c296c257a8a235"
+  },
+  "composeApp/src/wasmJsMain/resources/config.js": {
+    "mtime": 1795961336.466565,
+    "seen": 1796421945.5076923,
+    "ast_hash": "8cf99ff808be10c71401b6f02767334b",
+    "semantic_hash": "8cf99ff808be10c71401b6f02767334b"
+  },
+  "composeApp/src/wasmJsMain/resources/register-sw.js": {
+    "mtime": 1796126223.922337,
+    "seen": 1796421945.507694,
+    "ast_hash": "a8e4ea98556489191e8067d9aa486dc7",
+    "semantic_hash": "a8e4ea98556489191e8067d9aa486dc7"
+  },
+  "composeApp/src/wasmJsMain/resources/sw.js": {
+    "mtime": 1796126223.954254,
+    "seen": 1796421945.5076957,
+    "ast_hash": "e78b47403719914a1d4b303dbc6204e0",
+    "semantic_hash": "e78b47403719914a1d4b303dbc6204e0"
+  },
+  "config/detekt/detekt.yml": {
+    "mtime": 1796120523.9405875,
+    "seen": 1796421945.5076978,
+    "ast_hash": "52587cf0d5ca1bea10d088ddd431ecaa",
+    "semantic_hash": "52587cf0d5ca1bea10d088ddd431ecaa"
+  },
+  "deploy/build.sh": {
+    "mtime": 1796119604.2465677,
+    "seen": 1796421945.5077,
+    "ast_hash": "0db6f5cca3b2feb7ad7a32662a72fb7a",
+    "semantic_hash": "0db6f5cca3b2feb7ad7a32662a72fb7a"
+  },
+  "deploy/docker-compose.build.yml": {
+    "mtime": 1795961336.4678006,
+    "seen": 1796421945.5077024,
+    "ast_hash": "d5e68271c688787e8207f5f9e0b68206",
+    "semantic_hash": "d5e68271c688787e8207f5f9e0b68206"
+  },
+  "deploy/docker-compose.yml": {
+    "mtime": 1796120007.5566561,
+    "seen": 1796421945.507704,
+    "ast_hash": "f486a923a5c0045d4c752541c0e5fb07",
+    "semantic_hash": "f486a923a5c0045d4c752541c0e5fb07"
+  },
+  "deploy/setup.sh": {
+    "mtime": 1796126200.9280326,
+    "seen": 1796421945.5077057,
+    "ast_hash": "fb9451d728747e30fadfc1c6c8fa0653",
+    "semantic_hash": "fb9451d728747e30fadfc1c6c8fa0653"
+  },
+  "deploy/web/config.js": {
+    "mtime": 1795961336.4684038,
+    "seen": 1796421945.5077074,
+    "ast_hash": "d888bd4e65da641c0ab00334d54af392",
+    "semantic_hash": "d888bd4e65da641c0ab00334d54af392"
+  },
+  "docker-compose.yml": {
+    "mtime": 1795961336.4686046,
+    "seen": 1796421945.5077095,
+    "ast_hash": "f1f8ed159b952a42d363e335fe3ed874",
+    "semantic_hash": "f1f8ed159b952a42d363e335fe3ed874"
+  },
+  "gradlew": {
+    "mtime": 1796120393.0840967,
+    "seen": 1796421945.5077112,
+    "ast_hash": "a43be8432bac3ffd05b3769aa42fe996",
+    "semantic_hash": "a43be8432bac3ffd05b3769aa42fe996"
+  },
+  "packaging/arch/install.sh": {
+    "mtime": 1795961336.4690464,
+    "seen": 1796421945.5077128,
+    "ast_hash": "c257259630da63591c38ca561d4f6239",
+    "semantic_hash": "c257259630da63591c38ca561d4f6239"
+  },
+  "server/build.gradle.kts": {
+    "mtime": 1796126011.9568748,
+    "seen": 1796421945.5077145,
+    "ast_hash": "9d008c09a72ce39d5a571efa32684abf",
+    "semantic_hash": "9d008c09a72ce39d5a571efa32684abf"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/CalendarFeeds.kt": {
+    "mtime": 1795961336.4697292,
+    "seen": 1796421945.5077164,
+    "ast_hash": "2bcd144bd2e3b29a3af1f353727ed121",
+    "semantic_hash": "2bcd144bd2e3b29a3af1f353727ed121"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/Config.kt": {
+    "mtime": 1795961336.469946,
+    "seen": 1796421945.5077178,
+    "ast_hash": "ac3267c6e49ec8c2e3cb3f49d5abd096",
+    "semantic_hash": "ac3267c6e49ec8c2e3cb3f49d5abd096"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/ConnectorService.kt": {
+    "mtime": 1796125376.0141656,
+    "seen": 1796421945.5077195,
+    "ast_hash": "54fe978ba668a554464e372bf8501460",
+    "semantic_hash": "54fe978ba668a554464e372bf8501460"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/Database.kt": {
+    "mtime": 1795961336.4709995,
+    "seen": 1796421945.5077212,
+    "ast_hash": "7f99be666ac216b30279a1fb59c21a5f",
+    "semantic_hash": "7f99be666ac216b30279a1fb59c21a5f"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/Main.kt": {
+    "mtime": 1796126133.5808012,
+    "seen": 1796421945.5077229,
+    "ast_hash": "83eb63494e988c51aaa1e8e4f379968c",
+    "semantic_hash": "83eb63494e988c51aaa1e8e4f379968c"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/SecretBox.kt": {
+    "mtime": 1795961336.4718468,
+    "seen": 1796421945.5077245,
+    "ast_hash": "c0ea6098c7a1fc33041f1f22e891ea9a",
+    "semantic_hash": "c0ea6098c7a1fc33041f1f22e891ea9a"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/SyncRepository.kt": {
+    "mtime": 1795961336.4723606,
+    "seen": 1796421945.5077264,
+    "ast_hash": "d1f3d51aade8ca3d3ba4ed8245f3823b",
+    "semantic_hash": "d1f3d51aade8ca3d3ba4ed8245f3823b"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/ArtemisConnector.kt": {
+    "mtime": 1795961336.4730093,
+    "seen": 1796421945.5077279,
+    "ast_hash": "3fb3632888e9d2086c04cf9f379b7d38",
+    "semantic_hash": "3fb3632888e9d2086c04cf9f379b7d38"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/Connector.kt": {
+    "mtime": 1796125347.357018,
+    "seen": 1796421945.5077298,
+    "ast_hash": "245503967f9c7fc51b280fb8eb8e22fb",
+    "semantic_hash": "245503967f9c7fc51b280fb8eb8e22fb"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/Ical.kt": {
+    "mtime": 1795961336.4737463,
+    "seen": 1796421945.5077317,
+    "ast_hash": "6805b5d43cb4085c024dfdba7cdd81d2",
+    "semantic_hash": "6805b5d43cb4085c024dfdba7cdd81d2"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/IcalConnectors.kt": {
+    "mtime": 1795961336.4740577,
+    "seen": 1796421945.5077333,
+    "ast_hash": "b47f579671bb4e2dae7db3ed604d985c",
+    "semantic_hash": "b47f579671bb4e2dae7db3ed604d985c"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/SessionCookie.kt": {
+    "mtime": 1795961336.4742296,
+    "seen": 1796421945.507735,
+    "ast_hash": "d48b4634dc654ed1a18cd4955b278e94",
+    "semantic_hash": "d48b4634dc654ed1a18cd4955b278e94"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/TumLiveConnector.kt": {
+    "mtime": 1795961336.4747584,
+    "seen": 1796421945.507737,
+    "ast_hash": "91c82a5efafdf9528893250b7b4eff02",
+    "semantic_hash": "91c82a5efafdf9528893250b7b4eff02"
+  },
+  "server/src/main/kotlin/app/tumplanner/server/connectors/TumOnlineConnector.kt": {
+    "mtime": 1795961336.4754179,
+    "seen": 1796421945.5077386,
+    "ast_hash": "d36d75ff78ed5068d848449bab5ae5d2",
+    "semantic_hash": "d36d75ff78ed5068d848449bab5ae5d2"
+  },
+  "server/src/test/kotlin/app/tumplanner/server/ApiTest.kt": {
+    "mtime": 1796126029.4967515,
+    "seen": 1796421945.5077407,
+    "ast_hash": "c513ee9e7984dc856491d8b6bdfa97eb",
+    "semantic_hash": "c513ee9e7984dc856491d8b6bdfa97eb"
+  },
+  "server/src/test/kotlin/app/tumplanner/server/IcalTest.kt": {
+    "mtime": 1795961336.476726,
+    "seen": 1796421945.5077424,
+    "ast_hash": "63b0b90742ebc7ed7817ea4b2aed1b34",
+    "semantic_hash": "63b0b90742ebc7ed7817ea4b2aed1b34"
+  },
+  "server/src/test/kotlin/app/tumplanner/server/IcsTest.kt": {
+    "mtime": 1795961336.4769282,
+    "seen": 1796421945.507745,
+    "ast_hash": "eb5a54babd9a4309b65cf94ed970db32",
+    "semantic_hash": "eb5a54babd9a4309b65cf94ed970db32"
+  },
+  "server/src/test/kotlin/app/tumplanner/server/RedactTest.kt": {
+    "mtime": 1796125357.41007,
+    "seen": 1796421945.507747,
+    "ast_hash": "723ddc97c8e66f97550ad98a9024e215",
+    "semantic_hash": "723ddc97c8e66f97550ad98a9024e215"
+  },
+  "server/src/test/kotlin/app/tumplanner/server/SessionConnectorsTest.kt": {
+    "mtime": 1795961336.477612,
+    "seen": 1796421945.5077486,
+    "ast_hash": "4eb7c31c38a4f038b7693fb12a3da01a",
+    "semantic_hash": "4eb7c31c38a4f038b7693fb12a3da01a"
+  },
+  "server/src/test/kotlin/app/tumplanner/server/TumOnlineTest.kt": {
+    "mtime": 1796114566.276764,
+    "seen": 1796421945.5077507,
+    "ast_hash": "b06719b17422eb57bb8c669efed774b3",
+    "semantic_hash": "b06719b17422eb57bb8c669efed774b3"
+  },
+  "settings.gradle.kts": {
+    "mtime": 1795961336.4782872,
+    "seen": 1796421945.5077524,
+    "ast_hash": "b29b539568d09c7e1d1c4befaf37f1e7",
+    "semantic_hash": "b29b539568d09c7e1d1c4befaf37f1e7"
+  },
+  "shared/build.gradle.kts": {
+    "mtime": 1796115411.454442,
+    "seen": 1796421945.5077546,
+    "ast_hash": "a23f4930090bb9698fdc838e8ac9dd84",
+    "semantic_hash": "a23f4930090bb9698fdc838e8ac9dd84"
+  },
+  "shared/karma.config.d/timeout.js": {
+    "mtime": 1795546869.8420572,
+    "seen": 1796421945.5077562,
+    "ast_hash": "c258462398c2c34fe5cf80fc52bef0f8",
+    "semantic_hash": "c258462398c2c34fe5cf80fc52bef0f8"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/api/Api.kt": {
+    "mtime": 1795961336.4787176,
+    "seen": 1796421945.5077581,
+    "ast_hash": "131d72478cb9286f1016e1b33b531280",
+    "semantic_hash": "131d72478cb9286f1016e1b33b531280"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/client/AuthClient.kt": {
+    "mtime": 1795961336.479367,
+    "seen": 1796421945.5077598,
+    "ast_hash": "edf6390fecdfce8b14b2ccfdff672566",
+    "semantic_hash": "edf6390fecdfce8b14b2ccfdff672566"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/client/BlobStore.kt": {
+    "mtime": 1796114418.719071,
+    "seen": 1796421945.5077617,
+    "ast_hash": "b4c7b2f44399ff1d22cdbc1851c31870",
+    "semantic_hash": "b4c7b2f44399ff1d22cdbc1851c31870"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/client/PersistentSyncStore.kt": {
+    "mtime": 1795961336.4797053,
+    "seen": 1796421945.5077634,
+    "ast_hash": "8b160c1dcb633ce3a1bc4d8329debae0",
+    "semantic_hash": "8b160c1dcb633ce3a1bc4d8329debae0"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/client/ServerAddress.kt": {
+    "mtime": 1796125877.2166624,
+    "seen": 1796421945.5077655,
+    "ast_hash": "0bcad8f1fb72ec6cd271094cfa85dd98",
+    "semantic_hash": "0bcad8f1fb72ec6cd271094cfa85dd98"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/client/ServerApi.kt": {
+    "mtime": 1795961336.4804776,
+    "seen": 1796421945.5077672,
+    "ast_hash": "6e44d93de87281a1aab3e4705f52bee1",
+    "semantic_hash": "6e44d93de87281a1aab3e4705f52bee1"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Activity.kt": {
+    "mtime": 1795961336.4806323,
+    "seen": 1796421945.5077724,
+    "ast_hash": "0e193a2c2d81150e19ecce39842b9d40",
+    "semantic_hash": "0e193a2c2d81150e19ecce39842b9d40"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Backup.kt": {
+    "mtime": 1795961336.4809577,
+    "seen": 1796421945.507774,
+    "ast_hash": "c3db90810ce077de9284cbce8b1dee43",
+    "semantic_hash": "c3db90810ce077de9284cbce8b1dee43"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Bookmarks.kt": {
+    "mtime": 1795961336.4811456,
+    "seen": 1796421945.507776,
+    "ast_hash": "fee9a43fc573c3169f981e68c11f2023",
+    "semantic_hash": "fee9a43fc573c3169f981e68c11f2023"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/CourseMatcher.kt": {
+    "mtime": 1795961336.4814477,
+    "seen": 1796421945.5077775,
+    "ast_hash": "bc174fc25b7d789cca02438716555cf8",
+    "semantic_hash": "bc174fc25b7d789cca02438716555cf8"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Models.kt": {
+    "mtime": 1796420815.8490133,
+    "seen": 1796421945.5077796,
+    "ast_hash": "a99752408c63d7ae8a99bf010f486da0",
+    "semantic_hash": "a99752408c63d7ae8a99bf010f486da0"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Notices.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.5077813,
+    "ast_hash": "009353e92f71ca01eea113bb70f972d1",
+    "semantic_hash": "009353e92f71ca01eea113bb70f972d1"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Preferences.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.5077837,
+    "ast_hash": "ed306da427162e9690440de64e5de7ea",
+    "semantic_hash": "ed306da427162e9690440de64e5de7ea"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Progress.kt": {
+    "mtime": 1795961336.4825668,
+    "seen": 1796421945.5077858,
+    "ast_hash": "7d1a68b04a2e75a6b0a5bc2fb8c69d7c",
+    "semantic_hash": "7d1a68b04a2e75a6b0a5bc2fb8c69d7c"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Reminders.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.5077875,
+    "ast_hash": "fff334efe48d478639f76b859ba73f57",
+    "semantic_hash": "fff334efe48d478639f76b859ba73f57"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Rooms.kt": {
+    "mtime": 1795961336.4829674,
+    "seen": 1796421945.5077896,
+    "ast_hash": "10f1892f4971832b1bd57820d693410d",
+    "semantic_hash": "10f1892f4971832b1bd57820d693410d"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/Study.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.5077913,
+    "ast_hash": "478e9bf8f1008e539023fc42ec3f9086",
+    "semantic_hash": "478e9bf8f1008e539023fc42ec3f9086"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/StudyPlanner.kt": {
+    "mtime": 1795961336.4835584,
+    "seen": 1796421945.507793,
+    "ast_hash": "1a9db2f9dfec396f25899d9c3e25e09f",
+    "semantic_hash": "1a9db2f9dfec396f25899d9c3e25e09f"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/model/TimeGrid.kt": {
+    "mtime": 1795961336.4837103,
+    "seen": 1796421945.5077946,
+    "ast_hash": "5da77a2df77ba7b67fd630a9e576bb33",
+    "semantic_hash": "5da77a2df77ba7b67fd630a9e576bb33"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/sync/Conflicts.kt": {
+    "mtime": 1795961336.484046,
+    "seen": 1796421945.5077968,
+    "ast_hash": "208783ff32ad9c281075e75a14c78235",
+    "semantic_hash": "208783ff32ad9c281075e75a14c78235"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/sync/Hlc.kt": {
+    "mtime": 1795961336.4841857,
+    "seen": 1796421945.5077984,
+    "ast_hash": "178eb6b4ff819af6c3e916b35fbfacb7",
+    "semantic_hash": "178eb6b4ff819af6c3e916b35fbfacb7"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/sync/MemorySyncStore.kt": {
+    "mtime": 1795961336.484587,
+    "seen": 1796421945.5078003,
+    "ast_hash": "e8514b4c85f4a3c9242eb546ea237278",
+    "semantic_hash": "e8514b4c85f4a3c9242eb546ea237278"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/sync/Protocol.kt": {
+    "mtime": 1795961336.484866,
+    "seen": 1796421945.507802,
+    "ast_hash": "3ca075e68437291e4eba350c412da9e8",
+    "semantic_hash": "3ca075e68437291e4eba350c412da9e8"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/sync/RecordState.kt": {
+    "mtime": 1795961336.4851072,
+    "seen": 1796421945.5078042,
+    "ast_hash": "6077f1dd999d062513b63b1158eb1a15",
+    "semantic_hash": "6077f1dd999d062513b63b1158eb1a15"
+  },
+  "shared/src/commonMain/kotlin/app/tumplanner/shared/sync/SyncEngine.kt": {
+    "mtime": 1795961336.4854658,
+    "seen": 1796421945.507806,
+    "ast_hash": "7373898c264c2c4b484c94c9529ca145",
+    "semantic_hash": "7373898c264c2c4b484c94c9529ca145"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/client/ClientTest.kt": {
+    "mtime": 1795961336.4856358,
+    "seen": 1796421945.5078077,
+    "ast_hash": "2b110b59b479ea559f0b4ae4b6c68dea",
+    "semantic_hash": "2b110b59b479ea559f0b4ae4b6c68dea"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/client/MemoryBlobStore.kt": {
+    "mtime": 1796114418.7192621,
+    "seen": 1796421945.5078096,
+    "ast_hash": "8131c68503cf2b78c44797b27929b083",
+    "semantic_hash": "8131c68503cf2b78c44797b27929b083"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/client/ServerAddressTest.kt": {
+    "mtime": 1796125877.451339,
+    "seen": 1796421945.5078113,
+    "ast_hash": "c60f8b0fa8f687290534b065177aa027",
+    "semantic_hash": "c60f8b0fa8f687290534b065177aa027"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/BackupTest.kt": {
+    "mtime": 1795961336.486432,
+    "seen": 1796421945.5078132,
+    "ast_hash": "585df035947b394922e54c1dad025ef8",
+    "semantic_hash": "585df035947b394922e54c1dad025ef8"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/CourseMatcherTest.kt": {
+    "mtime": 1796114522.0606706,
+    "seen": 1796421945.507815,
+    "ast_hash": "e19004bc08cb6c984dd88f4f78e08852",
+    "semantic_hash": "e19004bc08cb6c984dd88f4f78e08852"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/NoticesTest.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.5078168,
+    "ast_hash": "226245c92de3e99916c7b1e4a6c05002",
+    "semantic_hash": "226245c92de3e99916c7b1e4a6c05002"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/PreferencesTest.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.507819,
+    "ast_hash": "6f8f0bb500c7d445960ddfba89ec2e89",
+    "semantic_hash": "6f8f0bb500c7d445960ddfba89ec2e89"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/ProgressTest.kt": {
+    "mtime": 1795961336.4868395,
+    "seen": 1796421945.5078208,
+    "ast_hash": "7575457a7d12959297655c995ee31d99",
+    "semantic_hash": "7575457a7d12959297655c995ee31d99"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/RemindersTest.kt": {
+    "mtime": 1796419795.5882375,
+    "seen": 1796421945.5078228,
+    "ast_hash": "b46b638b70b1518254948506f9b7821f",
+    "semantic_hash": "b46b638b70b1518254948506f9b7821f"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/RoomsTest.kt": {
+    "mtime": 1795961336.4874113,
+    "seen": 1796421945.5078247,
+    "ast_hash": "d66ec42027205721baf87175aadc4a3f",
+    "semantic_hash": "d66ec42027205721baf87175aadc4a3f"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/StudyPlannerTest.kt": {
+    "mtime": 1795961336.4877293,
+    "seen": 1796421945.5078263,
+    "ast_hash": "41339b21a5d64cd2b1acdd2418d90927",
+    "semantic_hash": "41339b21a5d64cd2b1acdd2418d90927"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/model/TimeGridTest.kt": {
+    "mtime": 1795961336.487877,
+    "seen": 1796421945.5078285,
+    "ast_hash": "3658cf5277f170df83e4e8352f8b075a",
+    "semantic_hash": "3658cf5277f170df83e4e8352f8b075a"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/sync/ConflictsTest.kt": {
+    "mtime": 1795961336.4880483,
+    "seen": 1796421945.5078306,
+    "ast_hash": "50619345132b9eaaeeff7c24030c8c88",
+    "semantic_hash": "50619345132b9eaaeeff7c24030c8c88"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/sync/MemoryServer.kt": {
+    "mtime": 1795961336.4884863,
+    "seen": 1796421945.5078323,
+    "ast_hash": "29a2f05f4c4444078833055a58712879",
+    "semantic_hash": "29a2f05f4c4444078833055a58712879"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/sync/SyncSimulation.kt": {
+    "mtime": 1795961336.4889143,
+    "seen": 1796421945.5078342,
+    "ast_hash": "4411bec8d004d1e1a597d9b17592a288",
+    "semantic_hash": "4411bec8d004d1e1a597d9b17592a288"
+  },
+  "shared/src/commonTest/kotlin/app/tumplanner/shared/sync/SyncTest.kt": {
+    "mtime": 1795961336.4890902,
+    "seen": 1796421945.507836,
+    "ast_hash": "bb874a4f8102e4afc549eb2a9024d519",
+    "semantic_hash": "bb874a4f8102e4afc549eb2a9024d519"
+  },
+  "shared/src/jvmSharedMain/kotlin/app/tumplanner/shared/client/FileBlobStore.kt": {
+    "mtime": 1795961336.4894168,
+    "seen": 1796421945.507838,
+    "ast_hash": "77156e7879d1ec1d87e94b83f892687e",
+    "semantic_hash": "77156e7879d1ec1d87e94b83f892687e"
+  },
+  "shared/src/wasmJsMain/kotlin/app/tumplanner/shared/client/LocalStorageBlobStore.kt": {
+    "mtime": 1795961358.660995,
+    "seen": 1796421945.5078397,
+    "ast_hash": "839f398d40fca9cf469b80a435862abb",
+    "semantic_hash": "839f398d40fca9cf469b80a435862abb"
+  },
+  "tools/make-icon.py": {
+    "mtime": 1795961336.489736,
+    "seen": 1796421945.5078416,
+    "ast_hash": "cfa19d5a0caa13172f07b590c11a88b0",
+    "semantic_hash": "cfa19d5a0caa13172f07b590c11a88b0"
+  },
+  "README.md": {
+    "mtime": 1796419795.5802395,
+    "seen": 1796422610.9037712,
+    "ast_hash": "4faffc38786b9e86952ad69f986f9521",
+    "semantic_hash": ""
+  },
+  "composeApp/src/commonMain/composeResources/files/licenses/RobotoFlex-OFL.txt": {
+    "mtime": 1795736707.8138723,
+    "seen": 1796422610.9037762,
+    "ast_hash": "3d60fbaca88ccd23db0c88106f1aca46",
+    "semantic_hash": ""
+  },
+  "composeApp/src/wasmJsMain/resources/index.html": {
+    "mtime": 1796126223.9540591,
+    "seen": 1796422610.903779,
+    "ast_hash": "1a73ef100ecf1fbb985eb15488a2c71d",
+    "semantic_hash": ""
+  },
+  "deploy/README.md": {
+    "mtime": 1796126442.1823804,
+    "seen": 1796422610.9037817,
+    "ast_hash": "88e13fca14905f9b2506ad96012af58f",
+    "semantic_hash": ""
+  },
+  "docs/architecture.md": {
+    "mtime": 1796419795.5872378,
+    "seen": 1796422610.903784,
+    "ast_hash": "245a2c1342594c3365babb7622bfa6fe",
+    "semantic_hash": ""
+  },
+  "docs/integrations.md": {
+    "mtime": 1796115078.5363736,
+    "seen": 1796422610.903786,
+    "ast_hash": "dd739d265ac42fd90311201b858f0dda",
+    "semantic_hash": ""
+  },
+  "androidApp/src/main/res/mipmap-hdpi/ic_launcher.png": {
+    "mtime": 1795736964.5858936,
+    "seen": 1796422610.9037879,
+    "ast_hash": "f4050f1a6fa37a2c4c7e0fe807a767a7",
+    "semantic_hash": ""
+  },
+  "androidApp/src/main/res/mipmap-mdpi/ic_launcher.png": {
+    "mtime": 1795736964.5858936,
+    "seen": 1796422610.9037902,
+    "ast_hash": "7a4a742e70365cd64b28742fa8ae2e85",
+    "semantic_hash": ""
+  },
+  "androidApp/src/main/res/mipmap-xhdpi/ic_launcher.png": {
+    "mtime": 1795736964.5858936,
+    "seen": 1796422610.9037924,
+    "ast_hash": "21356c74291cfd8601d597253529b3f4",
+    "semantic_hash": ""
+  },
+  "androidApp/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
+    "mtime": 1795736964.5858936,
+    "seen": 1796422610.9037948,
+    "ast_hash": "88714c2c33af48c1714d4eb5ac9fe141",
+    "semantic_hash": ""
+  },
+  "androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
+    "mtime": 1795736964.5858936,
+    "seen": 1796422610.9037967,
+    "ast_hash": "dbdd0bc5831b2ca76a5199873f1f51d8",
+    "semantic_hash": ""
+  },
+  "composeApp/icons/icon.png": {
+    "mtime": 1795736964.5869598,
+    "seen": 1796422610.903799,
+    "ast_hash": "5cc774bf843761fb3cf6dda962c4f552",
+    "semantic_hash": ""
+  },
+  "composeApp/src/desktopMain/resources/icon.png": {
+    "mtime": 1795736964.58896,
+    "seen": 1796422610.9038007,
+    "ast_hash": "d0ba5e6dce9d6cf38de8d1218942d889",
+    "semantic_hash": ""
+  },
+  "composeApp/src/wasmJsMain/resources/icon-192.png": {
+    "mtime": 1795796954.8666072,
+    "seen": 1796422610.9038029,
+    "ast_hash": "2d3e1c29a22ad5ea787c247f8b9e717e",
+    "semantic_hash": ""
+  },
+  "composeApp/src/wasmJsMain/resources/icon-512.png": {
+    "mtime": 1795796954.867607,
+    "seen": 1796422610.9038053,
+    "ast_hash": "5cc774bf843761fb3cf6dda962c4f552",
+    "semantic_hash": ""
+  },
+  "composeApp/src/wasmJsMain/resources/icon.png": {
+    "mtime": 1795736964.5899599,
+    "seen": 1796422610.9038074,
+    "ast_hash": "d0ba5e6dce9d6cf38de8d1218942d889",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/calendar.png": {
+    "mtime": 1796116902.5437179,
+    "seen": 1796422610.9038093,
+    "ast_hash": "93043001f158f5013cd4f11c6f87ff06",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/desktop-calendar.png": {
+    "mtime": 1796116913.100452,
+    "seen": 1796422610.9038112,
+    "ast_hash": "8795cf551be2e01db3de309573207bd6",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/desktop-lectures.png": {
+    "mtime": 1796116918.3738084,
+    "seen": 1796422610.9038136,
+    "ast_hash": "37dc027d8a5012fbbe731dbe7c157205",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/desktop-tasks.png": {
+    "mtime": 1796116915.7222211,
+    "seen": 1796422610.9038162,
+    "ast_hash": "7aa14f0ae2662da85d9914e58709a8b1",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/desktop-today.png": {
+    "mtime": 1796116910.4615088,
+    "seen": 1796422610.9038188,
+    "ast_hash": "b761f22cf2aca20f103ed192ff708c35",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/lectures.png": {
+    "mtime": 1796116907.725407,
+    "seen": 1796422610.9038208,
+    "ast_hash": "00705b128cffc169a0d964b22e447c13",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/tasks.png": {
+    "mtime": 1796116905.1395311,
+    "seen": 1796422610.9038227,
+    "ast_hash": "13bc2d4a4aa9b548b2dbef25606657a5",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/today.png": {
+    "mtime": 1796116899.950052,
+    "seen": 1796422610.9038246,
+    "ast_hash": "0afabd5b9bd51e94a61bd665aee52c66",
+    "semantic_hash": ""
+  },
+  "kotlin-js-store/wasm/yarn.lock": {
+    "mtime": 1796121382.589448,
+    "seen": 1796421945.5078433,
+    "ast_hash": "371e3f55db4f4e83e98cf12c16146040",
+    "semantic_hash": "371e3f55db4f4e83e98cf12c16146040"
+  }
+}
