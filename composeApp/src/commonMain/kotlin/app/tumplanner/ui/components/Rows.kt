@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -109,9 +110,19 @@ fun TaskRow(
             shapes = shapes,
             colors =
                 if (mandatory) {
+                    // Tertiary container with its paired on-color: the default onSurface text is
+                    // unreadable on the bright tertiaryContainer in dark mode.
                     ListItemDefaults.segmentedColors(
                         containerColor = c.tertiaryContainer,
+                        contentColor = c.onTertiaryContainer,
+                        leadingContentColor = c.onTertiaryContainer,
+                        trailingContentColor = c.onTertiaryContainer,
+                        supportingContentColor = c.onTertiaryContainer,
                         selectedContainerColor = c.tertiary,
+                        selectedContentColor = c.onTertiary,
+                        selectedLeadingContentColor = c.onTertiary,
+                        selectedTrailingContentColor = c.onTertiary,
+                        selectedSupportingContentColor = c.onTertiary,
                     )
                 } else {
                     groupColors()
@@ -119,7 +130,7 @@ fun TaskRow(
             leadingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) })
-                    if (mandatory) Icon(Icons.Rounded.PriorityHigh, "Mandatory", tint = c.tertiary)
+                    if (mandatory) Icon(Icons.Rounded.PriorityHigh, "Mandatory", tint = c.onTertiaryContainer)
                 }
             },
             supportingContent =
@@ -127,18 +138,30 @@ fun TaskRow(
                     {
                         Text(
                             it,
-                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color =
+                                when {
+                                    overdue && !mandatory -> c.error
+                                    mandatory -> c.onTertiaryContainer
+                                    else -> c.onSurfaceVariant
+                                },
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
-            trailingContent = { StarToggle(task.priority > 0) { model.setPriority(task, if (it) 1 else 0) } },
+            trailingContent = {
+                StarToggle(
+                    task.priority > 0,
+                    { model.setPriority(task, if (it) 1 else 0) },
+                    onTint = if (mandatory) c.onTertiaryContainer else c.tertiary,
+                    offTint = if (mandatory) c.onTertiaryContainer else c.onSurfaceVariant,
+                )
+            },
         ) {
             Text(
                 task.title,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (mandatory) c.onTertiaryContainer else if (task.done) c.onSurfaceVariant else c.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -212,6 +235,8 @@ private fun TaskSwipe(
 private fun StarToggle(
     on: Boolean,
     onChange: (Boolean) -> Unit,
+    onTint: Color = MaterialTheme.colorScheme.tertiary,
+    offTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val text = if (on) "Unmark important" else "Mark important"
     Tip(text) {
@@ -219,7 +244,7 @@ private fun StarToggle(
             Icon(
                 if (on) Icons.Rounded.Star else Icons.Outlined.StarOutline,
                 text,
-                tint = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (on) onTint else offTint,
             )
         }
     }
