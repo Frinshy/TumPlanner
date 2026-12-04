@@ -39,7 +39,3 @@ deploy/web/site/
 deploy/db-data/
 deploy/db-config/
 deploy/backups/
-
-# Graphify: keep the graph and report tracked, ignore build cache and scratch files
-graphify-out/cache/
-graphify-out/.graphify_*
