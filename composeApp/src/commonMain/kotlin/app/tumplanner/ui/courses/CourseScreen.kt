@@ -240,8 +240,8 @@ fun CourseScreen(
 }
 
 /**
- * Show in calendar, the short name the week grid uses (blank goes back to the automatic one) and the course's Artemis
- * calendar link.
+ * Show in calendar, whether the course's tasks are mandatory, the short name the week grid uses (blank goes back to
+ * the automatic one) and the course's Artemis calendar link.
  */
 @Composable
 private fun CourseSettings(
@@ -252,24 +252,31 @@ private fun CourseSettings(
     var editing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        ColorRow(model, c, ListItemDefaults.segmentedShapes(0, 4))
+        ColorRow(model, c, ListItemDefaults.segmentedShapes(0, 5))
         SwitchRow(
             "Show in calendar",
             !c.hidden,
             { model.setCourseHidden(c.id, !it) },
-            ListItemDefaults.segmentedShapes(1, 4),
+            ListItemDefaults.segmentedShapes(1, 5),
             "Off hides its sessions from Calendar and Today. Tasks stay.",
+        )
+        SwitchRow(
+            "Tasks mandatory",
+            c.tasksMandatory,
+            { model.setCourseTasksMandatory(c.id, it) },
+            ListItemDefaults.segmentedShapes(2, 5),
+            "On marks this course's tasks as mandatory.",
         )
         SegmentedListItem(
             onClick = { editing = true },
-            shapes = ListItemDefaults.segmentedShapes(2, 4),
+            shapes = ListItemDefaults.segmentedShapes(3, 5),
             colors = groupColors(),
             supportingContent = { Text(if (c.shortManual) c.short else "${c.short} (automatic)") },
             trailingContent = { Icon(Icons.Rounded.Edit, "Edit short name") },
         ) { Text("Short name") }
         SegmentedListItem(
             onClick = { linking = true },
-            shapes = ListItemDefaults.segmentedShapes(3, 4),
+            shapes = ListItemDefaults.segmentedShapes(4, 5),
             colors = groupColors(),
             supportingContent = { Text(if (artemisLinked) "Linked: deadlines, exams and tutorials show here" else "Not linked") },
             trailingContent = { Icon(Icons.Rounded.Edit, "Edit Artemis calendar link") },

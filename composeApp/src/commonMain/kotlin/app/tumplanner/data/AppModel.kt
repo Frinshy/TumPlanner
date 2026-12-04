@@ -661,6 +661,12 @@ class AppModel(
         index: Int?,
     ) = edit(courseId, Edit(set = mapOf(UserFields.COLOR to (index?.let(::JsonPrimitive) ?: JsonNull))), Collections.COURSE)
 
+    /** Marks the course's tasks as mandatory (or not); the flag shows on its tasks. */
+    fun setCourseTasksMandatory(
+        courseId: String,
+        mandatory: Boolean,
+    ) = edit(courseId, Edit(set = mapOf(UserFields.TASKS_MANDATORY to JsonPrimitive(mandatory))), Collections.COURSE)
+
     fun addTask(
         title: String,
         due: Long?,

@@ -171,6 +171,9 @@ object UserFields {
     /** Short course name for tight spots like the week grid. */
     const val SHORT = "short"
 
+    /** Courses: whether the course's tasks are mandatory, shown on its tasks. */
+    const val TASKS_MANDATORY = "tasksMandatory"
+
     /** Own events. Times in epoch ms, like [EventSource]. */
     const val START = "start"
     const val END = "end"
@@ -458,6 +461,8 @@ data class CourseView(
     val sourceTitle: String = title,
     /** Index into the app's course palette the user picked; null: one picked from the id. */
     val color: Int? = null,
+    /** The user marked the course's tasks as mandatory. */
+    val tasksMandatory: Boolean = false,
     /** Lecture weeks revised for the exam, as epoch days of their Mondays ([Prefs.REVISED]). */
     val revised: Set<Long> = emptySet(),
 ) {
@@ -478,6 +483,7 @@ fun SyncRecord.toCourseView(): CourseView? {
         shortManual = short != null,
         sourceTitle = s.title,
         color = userInt(UserFields.COLOR)?.takeIf { it >= 0 },
+        tasksMandatory = userBool(UserFields.TASKS_MANDATORY) == true,
         revised =
             user
                 .tags()

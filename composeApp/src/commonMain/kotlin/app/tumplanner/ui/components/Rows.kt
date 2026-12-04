@@ -81,6 +81,7 @@ fun TaskRow(
         listOfNotNull(
             task.due?.let { (if (overdue) "Overdue · " else "") + Fmt.dueText(it) },
             course?.short ?: task.courseName,
+            "mandatory".takeIf { course?.tasksMandatory == true },
             task.origin.takeIf { it != Source.USER }?.label,
             task.estimateMin?.let { "~${Fmt.duration(it)}" },
             task.checklist.takeIf { it.isNotEmpty() }?.let { c -> "${c.count { it.done }}/${c.size}" },
