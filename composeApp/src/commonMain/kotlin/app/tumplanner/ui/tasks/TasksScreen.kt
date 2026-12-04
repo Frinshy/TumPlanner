@@ -13,13 +13,16 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,6 +54,7 @@ import app.tumplanner.ui.components.SegmentedToggle
 import app.tumplanner.ui.components.TaskRow
 import app.tumplanner.ui.components.Tip
 import app.tumplanner.ui.components.group
+import app.tumplanner.ui.isMandatory
 import app.tumplanner.ui.shell.CommonActions
 import app.tumplanner.ui.shell.LocalNavigator
 import app.tumplanner.ui.shell.Shortcuts
@@ -114,15 +118,18 @@ fun TasksScreen(
     val nav = LocalNavigator.current
     val tab = nav.taskTab
     var byCourse by rememberSaveable { mutableStateOf(false) }
+    var mandatoryOnly by rememberSaveable { mutableStateOf(false) }
     // Splitting, sorting and grouping run once per change of the data, not on every recomposition (scroll, typing).
     val now = remember(tasks) { Fmt.now() }
-    val open = remember(tasks) { tasks.filter { !it.done } }
+    val open = remember(tasks, courses, mandatoryOnly) { tasks.filter { !it.done && (!mandatoryOnly || it.isMandatory(courses)) } }
     val prefs by model.prefs.collectAsState()
     // Done tasks older than the user's limit leave the list; nothing is deleted.
     val keepDone = prefs.tasks.hideDoneAfterDays?.let { Fmt.now() - it * DAY_MS }
     val done =
-        remember(tasks, keepDone) {
-            tasks.filter { it.done && (keepDone == null || (it.doneAt ?: Long.MAX_VALUE) >= keepDone) }.sortedByDescending { it.due ?: 0 }
+        remember(tasks, courses, keepDone, mandatoryOnly) {
+            tasks
+                .filter { it.done && (keepDone == null || (it.doneAt ?: Long.MAX_VALUE) >= keepDone) && (!mandatoryOnly || it.isMandatory(courses)) }
+                .sortedByDescending { it.due ?: 0 }
         }
     val total = remember(open) { open.sumOf { it.estimateMin ?: 0 } }
     val subtitle =
@@ -144,6 +151,14 @@ fun TasksScreen(
         subtitle = subtitle,
         maxWidth = if (board) null else Dimens.readable,
         actions = {
+            if (tab == TaskTab.TODO) {
+                FilterChip(
+                    selected = mandatoryOnly,
+                    onClick = { mandatoryOnly = !mandatoryOnly },
+                    label = { Text("Mandatory") },
+                    leadingIcon = { Icon(Icons.Rounded.PriorityHigh, null) },
+                )
+            }
             val grouping = if (byCourse) "Group by due date" else "Group by course"
             Tip(grouping) {
                 IconToggleButton(checked = byCourse, onCheckedChange = { byCourse = it }) {
@@ -199,6 +214,7 @@ fun TasksScreen(
                         "Nothing to do yet. Connect Moodle and Artemis to get deadlines, or add your own.",
                         Icons.Rounded.DoneAll,
                     )
+                mandatoryOnly -> Empty("No mandatory tasks open.", Icons.Rounded.PriorityHigh)
                 else -> Empty("All done. Nice.", Icons.Rounded.DoneAll)
             }
         }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
@@ -34,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +45,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,8 +83,10 @@ import app.tumplanner.ui.components.Section
 import app.tumplanner.ui.components.SeeAll
 import app.tumplanner.ui.components.StatTile
 import app.tumplanner.ui.components.TaskRow
+import app.tumplanner.ui.components.Tip
 import app.tumplanner.ui.components.group
 import app.tumplanner.ui.continueWatching
+import app.tumplanner.ui.isMandatory
 import app.tumplanner.ui.label
 import app.tumplanner.ui.lectures.LectureCard
 import app.tumplanner.ui.lectures.LectureCarousel
@@ -134,8 +140,18 @@ fun TodayScreen(model: AppModel) {
     val current = visible.firstOrNull { !it.source.allDay && now in it.source.start until it.source.end }
     val next = visible.firstOrNull { !it.source.allDay && it.source.start > now }
     val week = tasks.filter { it.dueWithin(now, tp.deadlineDays * DAY) }.sortedForWork()
-    val deadlines = week.take(tp.maxDeadlines)
-    val noDue = if (tp.deadlineDays == 1) "No deadlines in the next day." else "No deadlines in the next ${tp.deadlineDays} days."
+    // The "Due soon" list can be narrowed to mandatory tasks only.
+    var mandatoryOnly by rememberSaveable { mutableStateOf(false) }
+    val dueShown = if (mandatoryOnly) week.filter { it.isMandatory(courses) } else week
+    val deadlines = dueShown.take(tp.maxDeadlines)
+    val noDue =
+        if (mandatoryOnly) {
+            if (tp.deadlineDays == 1) "No mandatory deadlines in the next day." else "No mandatory deadlines in the next ${tp.deadlineDays} days."
+        } else if (tp.deadlineDays == 1) {
+            "No deadlines in the next day."
+        } else {
+            "No deadlines in the next ${tp.deadlineDays} days."
+        }
     val problems = connectors.filter { it.state.needsAttention() }
     val nothingConnected = connectors.isNotEmpty() && connectors.all { it.state == ConnectorState.NOT_CONNECTED }
     val backlog = lectures.backlog()
@@ -190,7 +206,20 @@ fun TodayScreen(model: AppModel) {
         Section("Schedule", count = todays.size.takeIf { it > 0 }, action = { SeeAll("Calendar") { nav.select(Dest.CALENDAR) } })
     }
     val dueHeader: @Composable () -> Unit = {
-        Section("Due soon", count = week.size.takeIf { it > 0 }, action = { SeeAll("All tasks") { nav.select(Dest.TASKS, TaskTab.TODO) } })
+        Section(
+            "Due soon",
+            count = dueShown.size.takeIf { it > 0 },
+            action = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tip(if (mandatoryOnly) "Show all deadlines" else "Mandatory only") {
+                        IconToggleButton(checked = mandatoryOnly, onCheckedChange = { mandatoryOnly = it }) {
+                            Icon(Icons.Rounded.PriorityHigh, "Mandatory only")
+                        }
+                    }
+                    SeeAll("All tasks") { nav.select(Dest.TASKS, TaskTab.TODO) }
+                }
+            },
+        )
     }
     val catchUpHeader: @Composable () -> Unit = {
         Column {

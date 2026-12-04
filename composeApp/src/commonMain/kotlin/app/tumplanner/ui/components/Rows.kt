@@ -17,12 +17,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -77,6 +79,9 @@ fun TaskRow(
     val detail = Detail.Task(task.id)
     val overdue = !task.done && (task.due ?: Long.MAX_VALUE) < now
     val course = remember(courses, task.courseId) { courses.firstOrNull { it.id == task.courseId } }
+    // Mandatory tasks stand out: a tinted row and a "!" beside the checkbox.
+    val mandatory = course?.tasksMandatory == true
+    val c = MaterialTheme.colorScheme
     val facts =
         listOfNotNull(
             task.due?.let { (if (overdue) "Overdue · " else "") + Fmt.dueText(it) },
@@ -102,8 +107,21 @@ fun TaskRow(
             onLongClick = { model.setPriority(task, if (task.priority > 0) 0 else 1) },
             onLongClickLabel = if (task.priority > 0) "Unmark important" else "Mark important",
             shapes = shapes,
-            colors = groupColors(),
-            leadingContent = { Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) }) },
+            colors =
+                if (mandatory) {
+                    ListItemDefaults.segmentedColors(
+                        containerColor = c.tertiaryContainer,
+                        selectedContainerColor = c.tertiary,
+                    )
+                } else {
+                    groupColors()
+                },
+            leadingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(checked = task.done, onCheckedChange = { model.setDone(task, it) })
+                    if (mandatory) Icon(Icons.Rounded.PriorityHigh, "Mandatory", tint = c.tertiary)
+                }
+            },
             supportingContent =
                 facts.takeIf { it.isNotEmpty() }?.let {
                     {
