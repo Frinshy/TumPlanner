@@ -36,10 +36,19 @@ internal class WindowMemory(
         val props = runCatching { Properties().apply { Files.newInputStream(file).use(::load) } }.getOrNull()
         val w = props?.getProperty("width")?.toFloatOrNull()
         val h = props?.getProperty("height")?.toFloatOrNull()
-        // A saved size from a bigger monitor that is gone now would open partly off screen.
-        val size = if (w != null && h != null) DpSize(minOf(w.dp, screen.width), minOf(h.dp, screen.height)) else fallback
+        // A saved size from a bigger monitor that is gone now would open partly off screen; never smaller
+        // than a phone-sized column. All in dp, so it scales with the display density.
+        val size = clamp(if (w != null && h != null) DpSize(w.dp, h.dp) else fallback, screen)
         return Saved(size, props?.getProperty("maximized") == "true")
     }
+
+    private fun clamp(
+        size: DpSize,
+        screen: DpSize,
+    ) = DpSize(
+        maxOf(MIN_WIDTH, minOf(size.width, screen.width)),
+        maxOf(MIN_HEIGHT, minOf(size.height, screen.height)),
+    )
 
     /** Writes the size whenever it settles. Only floating sizes count, so un-maximizing goes back to the last one. */
     @OptIn(FlowPreview::class)
@@ -79,5 +88,7 @@ internal class WindowMemory(
     private companion object {
         val DEFAULT_WIDTH = 1440.dp
         val DEFAULT_HEIGHT = 960.dp
+        val MIN_WIDTH = 360.dp
+        val MIN_HEIGHT = 560.dp
     }
 }

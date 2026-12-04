@@ -4,6 +4,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.configureSwingGlobalsForCompose
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
@@ -15,13 +17,18 @@ import app.tumplanner.shared.client.FileBlobStore
 import app.tumplanner.ui.lectures.LocalAppWindow
 import app.tumplanner.ui.shell.Shortcuts
 import org.jetbrains.skia.Image
-import java.awt.Dimension
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.nio.file.Files
 import java.nio.file.Path
 
+@OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // Before anything touches AWT: this is what sets sun.java2d.uiScale on Linux, so the window gets the
+    // display's real scale (Density > 1). The Gradle `run`/jpackage tasks pass
+    // -Dcompose.application.configure.swing.globals=true and application {} would do this itself; an IDE
+    // run configuration (hot reload) does not, and the whole UI then renders at 1x = tiny on HiDPI screens.
+    configureSwingGlobalsForCompose()
     val model = createModel(FileBlobStore(dataDir()), desktopNotifier())
     val windowMemory = WindowMemory(dataDir())
     application {
@@ -53,7 +60,6 @@ fun main() {
             onKeyEvent = Shortcuts::handle,
         ) {
             LaunchedEffect(Unit) {
-                window.minimumSize = Dimension(MIN_WIDTH, MIN_HEIGHT)
                 // Coming back to the window catches up with what changed meanwhile; minimised, it syncs rarely.
                 window.addWindowFocusListener(
                     object : WindowAdapter() {
@@ -74,9 +80,6 @@ fun main() {
         }
     }
 }
-
-private const val MIN_WIDTH = 360
-private const val MIN_HEIGHT = 560
 
 /**
  * Per-user app data folder: %APPDATA% on Windows, Application Support on macOS, XDG data home elsewhere. The app was
