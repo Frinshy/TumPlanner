@@ -19,7 +19,8 @@ fun List<TaskView>.sortedForWork(): List<TaskView> =
     sortedWith(compareByDescending<TaskView> { it.priority > 0 }.thenBy { it.due ?: Long.MAX_VALUE }.thenBy { it.title })
 
 /** The task's course is marked as having mandatory tasks. */
-fun TaskView.isMandatory(courses: List<CourseView>): Boolean = courseId != null && courses.firstOrNull { it.id == courseId }?.tasksMandatory == true
+fun TaskView.isMandatory(courses: List<CourseView>): Boolean =
+    courseId != null && courses.firstOrNull { it.id == courseId }?.tasksMandatory == true
 
 /** Unwatched recordings, oldest first: the catch-up backlog. */
 fun List<LectureView>.backlog(): List<LectureView> = filter { !it.watched }

@@ -145,12 +145,11 @@ fun TodayScreen(model: AppModel) {
     val dueShown = if (mandatoryOnly) week.filter { it.isMandatory(courses) } else week
     val deadlines = dueShown.take(tp.maxDeadlines)
     val noDue =
-        if (mandatoryOnly) {
-            if (tp.deadlineDays == 1) "No mandatory deadlines in the next day." else "No mandatory deadlines in the next ${tp.deadlineDays} days."
-        } else if (tp.deadlineDays == 1) {
-            "No deadlines in the next day."
-        } else {
-            "No deadlines in the next ${tp.deadlineDays} days."
+        when {
+            mandatoryOnly && tp.deadlineDays == 1 -> "No mandatory deadlines in the next day."
+            mandatoryOnly -> "No mandatory deadlines in the next ${tp.deadlineDays} days."
+            tp.deadlineDays == 1 -> "No deadlines in the next day."
+            else -> "No deadlines in the next ${tp.deadlineDays} days."
         }
     val problems = connectors.filter { it.state.needsAttention() }
     val nothingConnected = connectors.isNotEmpty() && connectors.all { it.state == ConnectorState.NOT_CONNECTED }

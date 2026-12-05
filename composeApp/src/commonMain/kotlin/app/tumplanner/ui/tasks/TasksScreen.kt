@@ -128,8 +128,11 @@ fun TasksScreen(
     val done =
         remember(tasks, courses, keepDone, mandatoryOnly) {
             tasks
-                .filter { it.done && (keepDone == null || (it.doneAt ?: Long.MAX_VALUE) >= keepDone) && (!mandatoryOnly || it.isMandatory(courses)) }
-                .sortedByDescending { it.due ?: 0 }
+                .filter {
+                    it.done &&
+                        (keepDone == null || (it.doneAt ?: Long.MAX_VALUE) >= keepDone) &&
+                        (!mandatoryOnly || it.isMandatory(courses))
+                }.sortedByDescending { it.due ?: 0 }
         }
     val total = remember(open) { open.sumOf { it.estimateMin ?: 0 } }
     val subtitle =
