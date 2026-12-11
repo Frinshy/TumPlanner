@@ -70,6 +70,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -162,11 +163,18 @@ internal fun BoxScope.VideoOverlay(
             .matchParentSize()
             .pointerInput(Unit) {
                 awaitPointerEventScope {
+                    // Only a real change of position counts as interaction. Desktop delivers Move events even
+                    // when the pointer stands still (re-dispatched while the video redraws), and each one would
+                    // restart the auto-hide timer, so the controls would never hide.
+                    var last: Offset? = null
                     while (true) {
                         val e = awaitPointerEvent(PointerEventPass.Initial)
                         val change = e.changes.firstOrNull() ?: continue
                         mouse = change.type == PointerType.Mouse
-                        if (mouse && e.type == PointerEventType.Move) chrome.poke()
+                        if (mouse && e.type == PointerEventType.Move && change.position != last) {
+                            last = change.position
+                            chrome.poke()
+                        }
                     }
                 }
             }.pointerInput(Unit) {
