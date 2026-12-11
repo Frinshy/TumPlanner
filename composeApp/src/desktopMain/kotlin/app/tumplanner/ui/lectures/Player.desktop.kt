@@ -15,31 +15,19 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import app.tumplanner.ui.settings.Fx
-import com.sun.media.jfxmedia.control.VideoDataBuffer
-import com.sun.media.jfxmedia.control.VideoFormat
-import com.sun.media.jfxmedia.events.NewFrameEvent
-import com.sun.media.jfxmedia.events.VideoRendererListener
-import javafx.application.Platform
-import javafx.scene.media.Media
-import javafx.scene.media.MediaPlayer
-import javafx.util.Duration
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * JavaFX Media, shipped with the app like the login window's WebView. It plays TUM Live's HLS (MPEG-TS, H.264 and
- * AAC) directly. The frames are copied out of the decoder and drawn by Compose, not shown in a Swing panel: a Swing
- * panel always covers Compose (on Linux even with interop blending), so nothing could be drawn over the video.
+ * libmpv (see [MpvVideo]), shipped with the app as a single native library. It plays TUM Live's HLS directly, and
+ * because mpv time-stretches audio at higher speeds, the voice keeps its pitch. Frames come out of mpv's software
+ * renderer and are drawn by Compose, not shown in a native window: a native video window always covers Compose
+ * (on Linux even with interop blending), so nothing could be drawn over the video.
  */
 @Composable
 actual fun VideoSurface(
@@ -52,16 +40,13 @@ actual fun VideoSurface(
     onPlayer: (VideoPlayer) -> Unit,
     onState: (Playback) -> Unit,
 ) {
-    val fx = remember { FxVideo(url, startSec, rate) }
-    DisposableEffect(fx) { onDispose { fx.dispose() } }
-    LaunchedEffect(fx, rate) { fx.rate(rate) }
-    LaunchedEffect(fx) {
-        // Off the event thread: starting JavaFX there can crash Compose (see Fx.start).
-        withContext(Dispatchers.IO) { Fx.start() }
-        fx.open()
-        onPlayer(fx)
+    val mpv = remember { MpvVideo(url, startSec, rate) }
+    DisposableEffect(mpv) { onDispose { mpv.dispose() } }
+    LaunchedEffect(mpv, rate) { mpv.rate(rate) }
+    LaunchedEffect(mpv) {
+        onPlayer(mpv)
         while (true) {
-            onState(fx.snapshot)
+            onState(mpv.snapshot)
             delay(POLL_MS)
         }
     }
@@ -69,15 +54,15 @@ actual fun VideoSurface(
     val image = remember(bitmap) { bitmap.asComposeImageBitmap() }
     var shown by remember { mutableIntStateOf(0) }
     DisposableEffect(bitmap) { onDispose { bitmap.close() } }
-    // Take the newest decoded frame once per display frame; older ones were skipped by the decoder thread.
-    LaunchedEffect(fx) {
+    // Take the newest rendered frame once per display frame; older ones were skipped by the mpv thread.
+    LaunchedEffect(mpv) {
         while (true) {
             withFrameNanos { }
-            val f = fx.takeFrame() ?: continue
+            val f = mpv.takeFrame() ?: continue
             val info = ImageInfo(f.width, f.height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
             if (bitmap.width != f.width || bitmap.height != f.height) bitmap.allocPixels(info)
             bitmap.installPixels(info, f.bytes, f.stride)
-            fx.recycle(f)
+            mpv.recycle(f)
             shown++
         }
     }
@@ -98,132 +83,4 @@ actual fun VideoSurface(
     }
 }
 
-/** One decoded frame as premultiplied BGRA rows. */
-private class Frame(
-    val bytes: ByteArray,
-    val width: Int,
-    val height: Int,
-    val stride: Int,
-)
-
-private class FxVideo(
-    private val url: String,
-    private val startSec: Double,
-    @Volatile private var rate: Float,
-) : VideoPlayer {
-    @Volatile private var player: MediaPlayer? = null
-
-    /** JavaFX runs; before that, Platform.runLater throws. */
-    @Volatile private var started = false
-
-    @Volatile private var disposed = false
-
-    @Volatile var snapshot = Playback()
-        private set
-
-    private val latest = AtomicReference<Frame?>(null)
-
-    /** Spent frame buffers, so a playing video does not allocate a new one per frame. */
-    private val spare = ArrayBlockingQueue<ByteArray>(SPARE_BUFFERS)
-
-    private val frames =
-        object : VideoRendererListener {
-            override fun videoFrameUpdated(e: NewFrameEvent) {
-                val src = e.frameData ?: return
-                val bgra = if (src.format == VideoFormat.BGRA_PRE) src else src.convertToFormat(VideoFormat.BGRA_PRE) ?: return
-                try {
-                    copy(bgra)
-                } finally {
-                    if (bgra !== src) bgra.releaseFrame()
-                }
-            }
-
-            override fun releaseVideoFrames() = Unit
-        }
-
-    /** Creates the player. Call once JavaFX runs (Fx.start). */
-    fun open() {
-        started = true
-        Platform.runLater {
-            if (disposed) return@runLater
-            val p = MediaPlayer(Media(url))
-            p.rate = rate.toDouble()
-            p.setOnReady {
-                jfxPlayer(p)?.videoRenderControl?.addVideoRendererListener(frames)
-                if (startSec > 0) p.seek(Duration.seconds(startSec))
-                p.play()
-            }
-            p.currentTimeProperty().addListener { _, _, _ -> update(p) }
-            p.statusProperty().addListener { _, _, _ -> update(p) }
-            p.setOnError { snapshot = snapshot.copy(error = p.error?.message ?: "cannot play", buffering = false) }
-            player = p
-        }
-    }
-
-    private fun copy(frame: VideoDataBuffer) {
-        val stride = frame.getStrideForPlane(VideoDataBuffer.PACKED_FORMAT_PLANE)
-        val size = stride * frame.height
-        val bytes = spare.poll()?.takeIf { it.size == size } ?: ByteArray(size)
-        frame
-            .getBufferForPlane(VideoDataBuffer.PACKED_FORMAT_PLANE)
-            .duplicate()
-            .apply { rewind() }
-            .get(bytes, 0, size)
-        latest.getAndSet(Frame(bytes, frame.width, frame.height, stride))?.let { recycle(it) }
-    }
-
-    fun takeFrame(): Frame? = latest.getAndSet(null)
-
-    fun recycle(f: Frame) {
-        spare.offer(f.bytes)
-    }
-
-    private fun update(p: MediaPlayer) {
-        val status = p.status
-        snapshot =
-            Playback(
-                positionSec = p.currentTime.toSeconds(),
-                durationSec = p.totalDuration?.toSeconds()?.takeIf { it.isFinite() && it > 0 } ?: 0.0,
-                playing = status == MediaPlayer.Status.PLAYING,
-                buffering = status == MediaPlayer.Status.STALLED || status == MediaPlayer.Status.UNKNOWN,
-                error = p.error?.message,
-            )
-    }
-
-    /** Runs [block] on the JavaFX thread; skipped before [open], when there is no player yet anyway. */
-    private fun fx(block: () -> Unit) {
-        if (started) Platform.runLater(block)
-    }
-
-    override fun play() = fx { player?.play() }
-
-    override fun pause() = fx { player?.pause() }
-
-    override fun seek(sec: Double) = fx { player?.seek(Duration.seconds(sec)) }
-
-    fun rate(r: Float) {
-        rate = r
-        fx { player?.rate = r.toDouble() }
-    }
-
-    fun dispose() {
-        disposed = true
-        fx {
-            player?.let { p -> jfxPlayer(p)?.videoRenderControl?.removeVideoRendererListener(frames) }
-            player?.dispose()
-            player = null
-        }
-    }
-}
-
-/** The decoder behind a JavaFX MediaPlayer: the same hook JavaFX's own MediaView takes its frames from. */
-private fun jfxPlayer(p: MediaPlayer): com.sun.media.jfxmedia.MediaPlayer? =
-    runCatching {
-        MediaPlayer::class.java
-            .getDeclaredMethod("retrieveJfxPlayer")
-            .apply { isAccessible = true }
-            .invoke(p) as? com.sun.media.jfxmedia.MediaPlayer
-    }.getOrNull()
-
 private const val POLL_MS = 250L
-private const val SPARE_BUFFERS = 3
