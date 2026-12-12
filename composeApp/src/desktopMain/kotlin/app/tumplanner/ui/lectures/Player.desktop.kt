@@ -40,7 +40,9 @@ actual fun VideoSurface(
     onPlayer: (VideoPlayer) -> Unit,
     onState: (Playback) -> Unit,
 ) {
-    val mpv = remember { MpvVideo(url, startSec, rate) }
+    // libmpv is built without TLS and cannot open https itself; play through the localhost proxy (see HttpsProxy).
+    val playUrl = remember(url) { HttpsProxy.wrap(url) }
+    val mpv = remember(playUrl) { MpvVideo(playUrl, startSec, rate) }
     DisposableEffect(mpv) { onDispose { mpv.dispose() } }
     LaunchedEffect(mpv, rate) { mpv.rate(rate) }
     LaunchedEffect(mpv) {

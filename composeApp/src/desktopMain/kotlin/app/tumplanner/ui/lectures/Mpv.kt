@@ -54,6 +54,9 @@ private interface MpvLib : Library {
 
     fun mpv_free(data: Pointer)
 
+    /** A static string for an mpv_error code; do not free. */
+    fun mpv_error_string(code: Int): String?
+
     /** Returns the `mpv_event*`; event_id is the int at offset 0, error the int at offset 4. */
     fun mpv_wait_event(
         ctx: Pointer,
@@ -110,6 +113,9 @@ private const val EVENT_SHUTDOWN = 1
 private const val EVENT_END_FILE = 7
 private const val EVENT_FILE_LOADED = 8
 private const val EVENT_VIDEO_RECONFIG = 17
+
+// mpv_event_end_file.reason; only ERROR means the load/playback failed (EOF and STOP are normal ends).
+private const val END_FILE_REASON_ERROR = 4
 
 /** One decoded frame as BGRA rows. */
 internal class Frame(
@@ -180,8 +186,14 @@ internal class MpvVideo(
             when (ev?.getInt(0)) {
                 EVENT_SHUTDOWN -> running = false
                 EVENT_END_FILE -> {
-                    val err = ev.getInt(4)
-                    if (err < 0) snapshot = snapshot.copy(error = "playback stopped (mpv error $err)", buffering = false)
+                    // reason and error live in the event's data (mpv_event_end_file), not in the event header.
+                    val data = ev.getPointer(16)
+                    val reason = data?.getInt(0) ?: -1
+                    val err = data?.getInt(4) ?: ev.getInt(4)
+                    if (err < 0 || reason == END_FILE_REASON_ERROR) {
+                        snapshot =
+                            snapshot.copy(error = lib.mpv_error_string(err) ?: "playback stopped (mpv error $err)", buffering = false)
+                    }
                 }
                 EVENT_FILE_LOADED -> {
                     snapshot = snapshot.copy(error = null)
@@ -243,7 +255,7 @@ internal class MpvVideo(
                 positionSec = pos,
                 durationSec = dur,
                 playing = !paused && !idle && !eof,
-                buffering = cache || idle,
+                buffering = (cache || idle) && !eof,
                 error = snapshot.error,
             )
     }
