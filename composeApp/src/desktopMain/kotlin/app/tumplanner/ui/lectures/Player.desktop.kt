@@ -33,13 +33,15 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * JavaFX Media, shipped with the app like the login window's WebView. It plays TUM Live's HLS (MPEG-TS, H.264 and
- * AAC) directly. The frames are copied out of the decoder and drawn by Compose, not shown in a Swing panel: a Swing
- * panel always covers Compose (on Linux even with interop blending), so nothing could be drawn over the video.
+ * The desktop player is a pair: JavaFX Media plays TUM Live's HLS (MPEG-TS, H.264 and AAC) for the video frames,
+ * muted, drawn by Compose (a Swing panel always covers Compose, so nothing could be drawn over the video), and
+ * libmpv audio-only (see [MpvAudio]) plays the sound with pitch-corrected speed. The two are kept in step by
+ * re-seeking the audio whenever it drifts from the video position.
  */
 @Composable
 actual fun VideoSurface(
@@ -53,15 +55,34 @@ actual fun VideoSurface(
     onState: (Playback) -> Unit,
 ) {
     val fx = remember { FxVideo(url, startSec, rate) }
-    DisposableEffect(fx) { onDispose { fx.dispose() } }
-    LaunchedEffect(fx, rate) { fx.rate(rate) }
-    LaunchedEffect(fx) {
+    val audio = remember { MpvAudio(url, startSec, rate) }
+    DisposableEffect(fx, audio) {
+        onDispose {
+            fx.dispose()
+            audio.dispose()
+        }
+    }
+    val player = remember(fx, audio) { DesktopPlayer(fx, audio) }
+    LaunchedEffect(fx, audio, rate) { player.rate(rate) }
+    LaunchedEffect(fx, audio) {
         // Off the event thread: starting JavaFX there can crash Compose (see Fx.start).
         withContext(Dispatchers.IO) { Fx.start() }
         fx.open()
-        onPlayer(fx)
+        onPlayer(player)
         while (true) {
-            onState(fx.snapshot)
+            val s = fx.snapshot
+            if (s.playing && !s.buffering && s.error == null) {
+                // Keep the pitch-corrected audio in step with the video; if mpv cannot play, fall back to
+                // JavaFX's own (pitched) audio rather than staying silent.
+                if (audio.error !=
+                    null
+                ) {
+                    fx.setMuted(false)
+                } else if (abs(s.positionSec - audio.positionSec) > RESYNC_SEC) {
+                    audio.seek(s.positionSec)
+                }
+            }
+            onState(s)
             delay(POLL_MS)
         }
     }
@@ -95,6 +116,32 @@ actual fun VideoSurface(
             dstSize = IntSize(w, h),
             filterQuality = FilterQuality.Medium,
         )
+    }
+}
+
+/** Video and pitch-corrected audio together: every command goes to both. */
+private class DesktopPlayer(
+    private val video: FxVideo,
+    private val audio: MpvAudio,
+) : VideoPlayer {
+    override fun play() {
+        video.play()
+        audio.play()
+    }
+
+    override fun pause() {
+        video.pause()
+        audio.pause()
+    }
+
+    override fun seek(sec: Double) {
+        video.seek(sec)
+        audio.seek(sec)
+    }
+
+    fun rate(r: Float) {
+        video.rate(r)
+        audio.rate(r)
     }
 }
 
@@ -148,6 +195,7 @@ private class FxVideo(
             if (disposed) return@runLater
             val p = MediaPlayer(Media(url))
             p.rate = rate.toDouble()
+            p.volume = 0.0 // audio comes from MpvAudio (pitch-corrected); unmuted again if that fails
             p.setOnReady {
                 jfxPlayer(p)?.videoRenderControl?.addVideoRendererListener(frames)
                 if (startSec > 0) p.seek(Duration.seconds(startSec))
@@ -206,6 +254,9 @@ private class FxVideo(
         fx { player?.rate = r.toDouble() }
     }
 
+    /** Audio comes from MpvAudio while it works; unmute JavaFX's own audio as a fallback. */
+    fun setMuted(muted: Boolean) = fx { player?.volume = if (muted) 0.0 else 1.0 }
+
     fun dispose() {
         disposed = true
         fx {
@@ -227,3 +278,6 @@ private fun jfxPlayer(p: MediaPlayer): com.sun.media.jfxmedia.MediaPlayer? =
 
 private const val POLL_MS = 250L
 private const val SPARE_BUFFERS = 3
+
+/** Re-seek the audio when it drifts this far from the video position. */
+private const val RESYNC_SEC = 0.5

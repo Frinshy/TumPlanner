@@ -69,8 +69,8 @@ TumPlanner uses tokens and secret links where they exist, and otherwise only ses
   exist only for integrations a course admin approves.
 - **Playback:** the server fetches the signed stream URLs with the stored session; clients stream straight from
   `edge.live.rbg.tum.de` (HLS, MPEG-TS H.264/AAC, signature in the query, valid for hours,
-  `Access-Control-Allow-Origin: *`). Players: Media3 ExoPlayer on Android, JavaFX Media on desktop, `<video>` with
-  hls.js on the web.
+  `Access-Control-Allow-Origin: *`). Players: Media3 ExoPlayer on Android, libmpv on desktop (pitch-preserving
+  speed), `<video>` with hls.js on the web.
 
 ## Artemis (artemis.tum.de)
 
