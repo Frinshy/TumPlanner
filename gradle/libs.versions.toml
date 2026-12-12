@@ -2,7 +2,7 @@
 kotlin = "2.4.21"
 agp = "9.5.3"
 androidx-activity = "1.13.0"
-compose = "1.13.0-rc01"
+compose = "1.13.0"
 ktor = "3.6.2"
 serialization = "1.13.0"
 logback = "1.6.8"
