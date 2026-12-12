@@ -1,10 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig.DevServer
-import java.net.URI
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -71,57 +67,6 @@ val generateAppConfig by tasks.registering {
     }
 }
 
-/**
- * Downloads the self-contained libmpv binary for this OS (mpv-natives release, LGPL) into
- * `build/libmpv-native/native/`, which is a desktopMain resources dir, so the desktop jar carries it and the
- * app loads it at runtime without any download. Desktop builds are made on the OS they target (see
- * [javafxPlatform]); there are x86_64 builds for Linux/Windows and a universal one for macOS.
- */
-val fetchLibmpv by tasks.registering {
-    val libmpvVersion = libs.versions.libmpv.get()
-    val asset =
-        when (javafxPlatform) {
-            "win" -> "mpv-natives-windows-x86_64-$libmpvVersion.dll"
-            "mac", "mac-aarch64" -> "mpv-natives-macos-universal-$libmpvVersion.dylib"
-            "linux" -> "mpv-natives-linux-x86_64-$libmpvVersion.so"
-            else -> error("No libmpv binary for platform '$javafxPlatform' (only windows/linux x86_64 and macOS universal)")
-        }
-    val out = layout.buildDirectory.dir("libmpv-native/native")
-    outputs.dir(out)
-    inputs.property("libmpvAsset", asset)
-    doLast {
-        val base = "https://github.com/kirbylink/mpv-natives/releases/download/v$libmpvVersion"
-        val checksums =
-            URI("$base/checksums.txt")
-                .toURL()
-                .readText()
-                .lineSequence()
-                .mapNotNull { line: String -> line.split(' ', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }
-                .toMap()
-        val dir = out.get().asFile
-        dir.mkdirs()
-        val ext = asset.substringAfterLast('.')
-        val target = dir.resolve("libmpv.$ext")
-        // Keep a previously fetched, checksum-verified copy; only download when missing or changed.
-        val want0 = checksums[asset]
-        if (target.exists() && want0 != null && sha256(target) == want0.lowercase()) return@doLast
-        URI("$base/$asset")
-            .toURL()
-            .openStream()
-            .use { Files.copy(it, target.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-        val want = checksums[asset]
-        if (want != null) {
-            check(sha256(target) == want.lowercase()) { "SHA-256 mismatch for $asset: expected $want, got ${sha256(target)}" }
-        }
-    }
-}
-
-private fun sha256(file: File): String =
-    MessageDigest
-        .getInstance("SHA-256")
-        .digest(file.readBytes())
-        .joinToString("") { "%02x".format(it) }
-
 kotlin {
     android {
         namespace = "app.tumplanner.ui"
@@ -177,13 +122,12 @@ kotlin {
         val desktopMain by getting
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
-            // JavaFX WebView for the TUM login window (Artemis, TUM Live). The recording player is libmpv via JNA.
+            // JavaFX WebView for the TUM login window (Artemis, TUM Live) and JavaFX Media for the recording player.
             // Platform jars, so nothing downloads at runtime.
             val javafxVersion = libs.versions.javafx.get()
-            listOf("base", "graphics", "web", "swing").forEach {
+            listOf("base", "graphics", "controls", "media", "web", "swing").forEach {
                 implementation("org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform")
             }
-            implementation(libs.jna)
         }
     }
 }
@@ -223,14 +167,6 @@ tasks.register<JavaExec>("reviewShots") {
     )
 }
 
-// The libmpv binary fetched by fetchLibmpv ships inside the jar as native/libmpv.<ext>.
-kotlin
-    .sourceSets
-    .getByName("desktopMain")
-    .resources
-    .srcDir(layout.buildDirectory.dir("libmpv-native"))
-tasks.matching { it.name == "desktopProcessResources" }.configureEach { dependsOn(fetchLibmpv) }
-
 compose.resources {
     packageOfResClass = "app.tumplanner.ui.resources"
     publicResClass = false
@@ -247,7 +183,7 @@ compose.desktop {
             packageVersion = "1.0.${providers.environmentVariable("APP_BUILD").getOrElse("0")}"
             description = "Study planner for TUM: TUMonline, Moodle, Artemis and TUM Live in one place"
             vendor = "TumPlanner"
-            // From `suggestRuntimeModules`; JavaFX (login window) and libmpv (player) come as jars/native in the app.
+            // From `suggestRuntimeModules`; JavaFX (login window, player) comes as jars on the class path.
             modules(
                 "java.instrument",
                 "java.management",
